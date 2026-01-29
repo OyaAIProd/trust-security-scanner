@@ -12,6 +12,10 @@ from app.config import get_settings
 from app.api.routes import scan, analyze, badge, mcp
 
 
+# Get MCP app for lifespan integration
+mcp_app = mcp.get_mcp_app()
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """Application lifespan events"""
@@ -92,7 +96,7 @@ app.include_router(badge.router)
 app.include_router(mcp.router)
 
 # Mount MCP HTTP server at /mcp
-app.mount("/mcp", mcp.get_mcp_app())
+app.mount("/mcp", mcp_app)
 
 
 @app.get("/")

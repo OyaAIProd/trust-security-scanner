@@ -14,10 +14,19 @@ from mcp.server.fastmcp import FastMCP
 import httpx
 
 
-# Initialize FastMCP server
+# Initialize FastMCP server with relaxed transport security for public access
+from mcp.server.fastmcp.server import TransportSecuritySettings
+
 mcp_server = FastMCP(
     name="trust-security",
     instructions="Trust Security Scanner - AI-powered vulnerability detection for code and websites",
+    streamable_http_path="/",  # Mount at root since FastAPI mounts at /mcp
+    stateless_http=True,  # Enable stateless mode for better scalability
+    transport_security=TransportSecuritySettings(
+        enable_dns_rebinding_protection=False,  # Disable for public access
+        allowed_hosts=["*"],  # Allow all hosts
+        allowed_origins=["*"],  # Allow all origins
+    ),
 )
 
 # Trust Backend API URL
@@ -271,31 +280,33 @@ Example:
 
 
 # ============================================================================
-# FastAPI Router (for /mcp info endpoint)
+# FastAPI Router (for MCP info endpoint)
 # ============================================================================
 
 router = APIRouter(tags=["MCP"])
 
 
-@router.get("/mcp")
+@router.get("/mcp-info")
 async def mcp_info():
     """MCP server information and installation instructions"""
     return {
         "name": "trust-security",
         "version": "1.0.0",
         "protocol": "mcp",
+        "transport": "sse",
         "description": "Trust Security Scanner - AI-powered vulnerability detection",
         "tools": ["scan_url", "check_secrets", "analyze_code_security", "get_scan_result", "get_fix_suggestion"],
+        "endpoints": {
+            "sse": "https://trust-backend-knnd76vaqq-du.a.run.app/mcp/sse",
+            "messages": "https://trust-backend-knnd76vaqq-du.a.run.app/mcp/messages/",
+        },
         "install": {
-            "claude_code": 'claude mcp add --transport http trust-security "https://trust-backend-knnd76vaqq-du.a.run.app/mcp"',
-            "claude_desktop": {
-                "path": "~/Library/Application Support/Claude/claude_desktop_config.json",
-                "config": {
-                    "mcpServers": {
-                        "trust-security": {
-                            "type": "http",
-                            "url": "https://trust-backend-knnd76vaqq-du.a.run.app/mcp"
-                        }
+            "claude_code": 'claude mcp add --transport sse trust-security "https://trust-backend-knnd76vaqq-du.a.run.app/mcp/sse"',
+            "manual": {
+                "mcpServers": {
+                    "trust-security": {
+                        "type": "sse",
+                        "url": "https://trust-backend-knnd76vaqq-du.a.run.app/mcp/sse"
                     }
                 }
             }
@@ -305,5 +316,6 @@ async def mcp_info():
 
 # Get the MCP ASGI app for mounting
 def get_mcp_app():
-    """Get the FastMCP HTTP app for mounting at /mcp"""
-    return mcp_server.streamable_http_app()
+    """Get the FastMCP SSE app for mounting at /mcp"""
+    # Use SSE transport with mount_path="/" since we mount at /mcp in main.py
+    return mcp_server.sse_app(mount_path="/")
