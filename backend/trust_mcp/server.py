@@ -7,6 +7,7 @@ import asyncio
 import json
 import re
 import os
+import sys
 from typing import Any
 
 import httpx
@@ -17,6 +18,21 @@ from mcp.types import (
     TextContent,
     CallToolResult,
 )
+
+
+def print_progress(message: str, progress: int = 0, total: int = 100):
+    """Print progress to stderr (visible in terminal but not captured by MCP)"""
+    bar_length = 30
+    filled = int(bar_length * progress / total)
+    bar = "█" * filled + "░" * (bar_length - filled)
+    sys.stderr.write(f"\r🔍 {message} [{bar}] {progress}%")
+    sys.stderr.flush()
+
+
+def clear_progress():
+    """Clear the progress line"""
+    sys.stderr.write("\r" + " " * 80 + "\r")
+    sys.stderr.flush()
 
 
 # Trust Backend API URL
@@ -175,7 +191,7 @@ async def list_tools() -> list[Tool]:
     return [
         Tool(
             name="scan_url",
-            description="Scan a website URL for security vulnerabilities using Nuclei. Returns vulnerability findings with severity levels.",
+            description="Scan a website URL for security vulnerabilities using Nuclei. Waits for scan completion (up to 3 minutes) and returns results directly. Progress is shown in the terminal.",
             inputSchema={
                 "type": "object",
                 "properties": {
@@ -289,7 +305,7 @@ async def call_tool(name: str, arguments: dict[str, Any]) -> list[TextContent]:
 
 
 async def handle_scan_url(arguments: dict) -> list[TextContent]:
-    """Start a URL security scan"""
+    """Start a URL security scan and wait for completion with progress"""
     url = arguments.get("url", "")
     mode = arguments.get("mode", "quick")
 
@@ -301,31 +317,101 @@ async def handle_scan_url(arguments: dict) -> list[TextContent]:
         url = f"https://{url}"
 
     try:
-        async with httpx.AsyncClient(timeout=30.0) as client:
+        async with httpx.AsyncClient(timeout=300.0) as client:  # 5 minute timeout
+            # Start the scan
+            print_progress("Starting scan...", 0, 100)
             response = await client.post(
                 f"{API_BASE_URL}/api/scan",
                 json={"target_url": url, "scan_mode": mode},
             )
 
-            if response.status_code == 200:
-                data = response.json()
-                scan_id = data.get("scan_id")
-
-                result_text = f"""🔍 Security scan started!
-
-**Scan ID:** `{scan_id}`
-**Target:** {url}
-**Mode:** {mode}
-
-The scan is running in the background. Use `get_scan_result` with the scan ID to check results.
-
-Tip: Quick scans usually complete in 30-60 seconds. Full scans may take 2-3 minutes."""
-
-                return [TextContent(type="text", text=result_text)]
-            else:
+            if response.status_code != 200:
+                clear_progress()
                 return [TextContent(type="text", text=f"Error starting scan: {response.text}")]
 
+            data = response.json()
+            scan_id = data.get("scan_id")
+
+            # Poll for results with progress bar
+            max_wait_time = 180  # 3 minutes max
+            poll_interval = 5  # Check every 5 seconds
+            elapsed = 0
+
+            while elapsed < max_wait_time:
+                # Update progress (estimate based on elapsed time)
+                # Quick scan ~60s, Full scan ~120s
+                expected_time = 60 if mode == "quick" else 120
+                progress = min(95, int((elapsed / expected_time) * 100))
+                print_progress(f"Scanning {url}...", progress, 100)
+
+                await asyncio.sleep(poll_interval)
+                elapsed += poll_interval
+
+                # Check scan status
+                result_response = await client.get(f"{API_BASE_URL}/api/scan/{scan_id}")
+
+                if result_response.status_code == 200:
+                    result_data = result_response.json()
+                    status = result_data.get("status")
+
+                    if status == "completed":
+                        print_progress("Scan complete!", 100, 100)
+                        clear_progress()
+
+                        # Format and return results
+                        score = result_data.get("score", 0)
+                        grade = result_data.get("grade", "N/A")
+                        vulnerabilities = result_data.get("vulnerabilities", [])
+
+                        grade_emoji = {"A": "🏆", "B+": "✨", "B": "👍", "B-": "👌", "C": "⚠️", "D": "🔶", "F": "🚨"}.get(grade, "❓")
+
+                        result_text = f"""🔍 **Scan Results**
+
+**Score:** {score}/100 {grade_emoji} Grade {grade}
+**Target:** {url}
+**Mode:** {mode}
+**Completed:** {result_data.get('completed_at', 'N/A')}
+
+---
+**Vulnerabilities Found:** {len(vulnerabilities)}
+
+"""
+                        if vulnerabilities:
+                            for vuln in vulnerabilities[:10]:
+                                severity = vuln.get("severity", "info")
+                                severity_icon = {"critical": "🔴", "high": "🟠", "medium": "🟡", "low": "🟢", "info": "🔵"}.get(severity, "⚪")
+                                result_text += f"""{severity_icon} **{vuln.get('name', 'Unknown')}** [{severity.upper()}]
+   {vuln.get('description', 'No description')[:100]}
+   Template: `{vuln.get('template_id', 'N/A')}`
+
+"""
+                            if len(vulnerabilities) > 10:
+                                result_text += f"\n... and {len(vulnerabilities) - 10} more findings.\n"
+                        else:
+                            result_text += "No vulnerabilities detected! 🎉\n"
+
+                        return [TextContent(type="text", text=result_text)]
+
+                    elif status == "failed":
+                        clear_progress()
+                        return [TextContent(type="text", text=f"""❌ **Scan failed**
+
+Error: {result_data.get('error', 'Unknown error')}
+
+Please try again or check if the target URL is accessible.""")]
+
+            # Timeout - return scan_id for manual checking
+            clear_progress()
+            return [TextContent(type="text", text=f"""⏳ **Scan taking longer than expected**
+
+**Scan ID:** `{scan_id}`
+
+The scan is still running. You can check results later with `get_scan_result`.
+
+This can happen with large websites or slow targets.""")]
+
     except Exception as e:
+        clear_progress()
         return [TextContent(type="text", text=f"Error connecting to Trust API: {str(e)}")]
 
 

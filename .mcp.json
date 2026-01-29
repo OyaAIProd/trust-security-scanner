@@ -5,7 +5,7 @@
       "url": "https://mcp.supabase.com/mcp"
     },
     "trust-security": {
-      "command": "python",
+      "command": "/Users/jaden/Documents/해커톤/2026빌더톤/backend/venv/bin/python",
       "args": ["-m", "backend.trust_mcp.server"],
       "env": {
         "TRUST_API_URL": "https://trust-backend-knnd76vaqq-du.a.run.app"
