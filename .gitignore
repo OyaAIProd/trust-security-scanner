@@ -46,7 +46,7 @@ dist/
 downloads/
 eggs/
 .eggs/
-lib/
+# lib/ - removed (frontend lib/ now tracked)
 lib64/
 parts/
 sdist/
@@ -89,9 +89,3 @@ logs/
 
 # Ignore folder
 ignore/
-
-# Root level copies from proto (source is in proto/)
-# These are copied for Next.js compatibility
-/app/
-/components/
-/lib/

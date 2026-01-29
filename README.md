@@ -74,18 +74,21 @@ AWS, GitHub, OpenAI, Anthropic, Stripe, Slack, Discord, Google, Firebase, Supaba
 
 ```
 .
-├── proto/                    # Frontend 소스
-│   ├── app/                  # Next.js App Router
-│   │   ├── layout.tsx
-│   │   ├── page.tsx
-│   │   └── globals.css
-│   └── components/           # React 컴포넌트
-│       ├── trust/            # 주요 뷰 컴포넌트
-│       │   ├── landing-view.tsx
-│       │   ├── scanning-view.tsx
-│       │   ├── dashboard-view.tsx
-│       │   └── mcp-view.tsx
-│       └── ui/               # 공통 UI 컴포넌트
+├── app/                      # Next.js App Router
+│   ├── layout.tsx
+│   ├── page.tsx
+│   └── globals.css
+├── components/               # React 컴포넌트
+│   ├── trust/                # 주요 뷰 컴포넌트
+│   │   ├── landing-view.tsx
+│   │   ├── scanning-view.tsx
+│   │   ├── dashboard-view.tsx
+│   │   └── mcp-view.tsx
+│   └── ui/                   # 공통 UI 컴포넌트
+├── lib/                      # 유틸리티 및 API 클라이언트
+│   ├── api.ts
+│   ├── types.ts
+│   └── utils.ts
 │
 ├── backend/                  # Backend 소스
 │   ├── app/

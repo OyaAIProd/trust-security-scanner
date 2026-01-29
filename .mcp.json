@@ -8,7 +8,7 @@
       "command": "python",
       "args": ["-m", "backend.trust_mcp.server"],
       "env": {
-        "TRUST_API_URL": "https://trust-api-144011703035.asia-northeast3.run.app"
+        "TRUST_API_URL": "https://trust-backend-knnd76vaqq-du.a.run.app"
       }
     }
   }

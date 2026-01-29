@@ -175,7 +175,7 @@
 | Dockerfile | ✅ | ✅ Done | |
 | Nuclei 설치 in Docker | ✅ | ✅ Done | |
 | `gcloud builds submit` | ✅ | ✅ Done | Image: gcr.io/gen-lang-client-0572075678/trust-api |
-| `gcloud run deploy` | ✅ | ✅ Done | https://trust-api-144011703035.asia-northeast3.run.app |
+| `gcloud run deploy` | ✅ | ✅ Done | https://trust-backend-knnd76vaqq-du.a.run.app |
 
 ### 5.2 Frontend 배포 (Vercel)
 
@@ -233,7 +233,7 @@
 - [x] Database schema via Supabase MCP
 - [x] DATABASE_SCHEMA.md documentation
 - [x] .gitignore
-- [x] **Cloud Run deployment** - https://trust-api-144011703035.asia-northeast3.run.app
+- [x] **Cloud Run deployment** - https://trust-backend-knnd76vaqq-du.a.run.app
 - [x] **Vercel deployment** - https://trust-security.vercel.app
 - [x] **Trust Badge generation** (shields.io style with HTML/Markdown embed codes)
 - [x] **E2E test** - Full flow verified with testphp.vulnweb.com
@@ -259,9 +259,9 @@
 
 ## Deployment URLs
 
-- **Backend (Cloud Run)**: https://trust-api-144011703035.asia-northeast3.run.app
+- **Backend (Cloud Run)**: https://trust-backend-knnd76vaqq-du.a.run.app
 - **Frontend (Vercel)**: https://trust-security.vercel.app
-- **Health Check**: https://trust-api-144011703035.asia-northeast3.run.app/health
+- **Health Check**: https://trust-backend-knnd76vaqq-du.a.run.app/health
 
 ## E2E Test Results (2026-01-29)
 

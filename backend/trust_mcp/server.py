@@ -20,7 +20,7 @@ from mcp.types import (
 
 
 # Trust Backend API URL
-API_BASE_URL = os.environ.get("TRUST_API_URL", "https://trust-api-144011703035.asia-northeast3.run.app")
+API_BASE_URL = os.environ.get("TRUST_API_URL", "https://trust-backend-knnd76vaqq-du.a.run.app")
 
 # Initialize MCP server
 server = Server("trust-security")
