@@ -1,0 +1,271 @@
+"""
+Trust Backend Supabase Client
+Database operations for scans, vulnerabilities, and AI cache
+"""
+
+from datetime import datetime
+from typing import Optional
+from supabase import create_client, Client
+
+from app.config import get_settings
+from app.models.schemas import (
+    ScanCreate,
+    VulnerabilityCreate,
+    VulnerabilitySummary,
+    ScanStatus,
+)
+
+
+class SupabaseService:
+    """Service for Supabase database operations"""
+
+    def __init__(self):
+        settings = get_settings()
+        self.client: Client = create_client(
+            settings.supabase_url,
+            settings.supabase_service_role_key
+        )
+
+    # ==================== SCANS ====================
+
+    async def create_scan(self, scan_data: ScanCreate) -> dict:
+        """Create a new scan record"""
+        result = self.client.table("scans").insert({
+            "target_url": scan_data.target_url,
+            "scan_mode": scan_data.scan_mode,
+            "status": scan_data.status,
+            "created_at": datetime.utcnow().isoformat(),
+        }).execute()
+
+        if result.data:
+            return result.data[0]
+        raise Exception("Failed to create scan")
+
+    async def get_scan(self, scan_id: str) -> Optional[dict]:
+        """Get a scan by ID"""
+        result = self.client.table("scans").select("*").eq("id", scan_id).execute()
+
+        if result.data:
+            return result.data[0]
+        return None
+
+    async def update_scan_status(
+        self,
+        scan_id: str,
+        status: ScanStatus,
+        **kwargs
+    ) -> dict:
+        """Update scan status and optional fields"""
+        update_data = {"status": status.value}
+
+        if "score" in kwargs:
+            update_data["score"] = kwargs["score"]
+        if "grade" in kwargs:
+            update_data["grade"] = kwargs["grade"]
+        if "summary" in kwargs:
+            update_data["summary"] = kwargs["summary"]
+        if "started_at" in kwargs:
+            update_data["started_at"] = kwargs["started_at"]
+        if "completed_at" in kwargs:
+            update_data["completed_at"] = kwargs["completed_at"]
+        if "error_message" in kwargs:
+            update_data["error_message"] = kwargs["error_message"]
+
+        result = self.client.table("scans").update(update_data).eq("id", scan_id).execute()
+
+        if result.data:
+            return result.data[0]
+        raise Exception(f"Failed to update scan {scan_id}")
+
+    # ==================== VULNERABILITIES ====================
+
+    async def create_vulnerability(self, vuln_data: VulnerabilityCreate) -> dict:
+        """Create a new vulnerability record"""
+        result = self.client.table("vulnerabilities").insert({
+            "scan_id": vuln_data.scan_id,
+            "template_id": vuln_data.template_id,
+            "name": vuln_data.name,
+            "severity": vuln_data.severity,
+            "matched_at": vuln_data.matched_at,
+            "extracted_results": vuln_data.extracted_results,
+            "ai_analyzed": False,
+            "created_at": datetime.utcnow().isoformat(),
+        }).execute()
+
+        if result.data:
+            return result.data[0]
+        raise Exception("Failed to create vulnerability")
+
+    async def create_vulnerabilities_batch(
+        self,
+        scan_id: str,
+        vulnerabilities: list[dict]
+    ) -> list[dict]:
+        """Create multiple vulnerability records"""
+        if not vulnerabilities:
+            return []
+
+        records = [
+            {
+                "scan_id": scan_id,
+                "template_id": v.get("template_id", "unknown"),
+                "name": v.get("name", "unknown"),
+                "severity": v.get("severity", "info"),
+                "matched_at": v.get("matched_at", ""),
+                "extracted_results": v.get("extracted_results", []),
+                "ai_analyzed": False,
+                "created_at": datetime.utcnow().isoformat(),
+            }
+            for v in vulnerabilities
+        ]
+
+        result = self.client.table("vulnerabilities").insert(records).execute()
+
+        if result.data:
+            return result.data
+        return []
+
+    async def get_vulnerabilities_by_scan(self, scan_id: str) -> list[dict]:
+        """Get all vulnerabilities for a scan"""
+        result = (
+            self.client.table("vulnerabilities")
+            .select("*")
+            .eq("scan_id", scan_id)
+            .order("severity", desc=False)
+            .execute()
+        )
+
+        return result.data or []
+
+    async def get_vulnerabilities_by_ids(self, vuln_ids: list[str]) -> list[dict]:
+        """Get specific vulnerabilities by IDs"""
+        result = (
+            self.client.table("vulnerabilities")
+            .select("*")
+            .in_("id", vuln_ids)
+            .execute()
+        )
+
+        return result.data or []
+
+    async def update_vulnerability_analysis(
+        self,
+        vuln_id: str,
+        analysis: dict
+    ) -> dict:
+        """Update vulnerability with AI analysis"""
+        update_data = {
+            "ai_analyzed": True,
+            "category": analysis.get("category"),
+            "description": analysis.get("description"),
+            "before_code": analysis.get("before_code"),
+            "after_code": analysis.get("after_code"),
+        }
+
+        result = (
+            self.client.table("vulnerabilities")
+            .update(update_data)
+            .eq("id", vuln_id)
+            .execute()
+        )
+
+        if result.data:
+            return result.data[0]
+        raise Exception(f"Failed to update vulnerability {vuln_id}")
+
+    # ==================== AI CACHE ====================
+
+    async def get_cached_analysis(self, template_id: str) -> Optional[dict]:
+        """Get cached AI analysis for a template"""
+        result = (
+            self.client.table("ai_cache")
+            .select("*")
+            .eq("template_id", template_id)
+            .execute()
+        )
+
+        if result.data:
+            # Update usage stats
+            cache_entry = result.data[0]
+            self.client.table("ai_cache").update({
+                "usage_count": cache_entry["usage_count"] + 1,
+                "last_used_at": datetime.utcnow().isoformat(),
+            }).eq("template_id", template_id).execute()
+
+            return cache_entry.get("cached_response")
+        return None
+
+    async def save_cached_analysis(self, template_id: str, analysis: dict) -> dict:
+        """Save AI analysis to cache"""
+        result = self.client.table("ai_cache").upsert({
+            "template_id": template_id,
+            "cached_response": analysis,
+            "usage_count": 1,
+            "created_at": datetime.utcnow().isoformat(),
+            "last_used_at": datetime.utcnow().isoformat(),
+        }).execute()
+
+        if result.data:
+            return result.data[0]
+        raise Exception(f"Failed to cache analysis for {template_id}")
+
+    # ==================== TRUST BADGES ====================
+
+    async def create_trust_badge(self, scan_id: str, badge_url: str, embed_code: str) -> dict:
+        """Create a trust badge for a scan"""
+        result = self.client.table("trust_badges").insert({
+            "scan_id": scan_id,
+            "badge_url": badge_url,
+            "embed_code": embed_code,
+            "issued_at": datetime.utcnow().isoformat(),
+        }).execute()
+
+        if result.data:
+            return result.data[0]
+        raise Exception("Failed to create trust badge")
+
+    async def get_trust_badge(self, scan_id: str) -> Optional[dict]:
+        """Get trust badge for a scan"""
+        result = (
+            self.client.table("trust_badges")
+            .select("*")
+            .eq("scan_id", scan_id)
+            .execute()
+        )
+
+        if result.data:
+            return result.data[0]
+        return None
+
+    # ==================== UTILITY ====================
+
+    def calculate_summary(self, vulnerabilities: list[dict]) -> VulnerabilitySummary:
+        """Calculate vulnerability summary by severity"""
+        summary = VulnerabilitySummary()
+
+        for vuln in vulnerabilities:
+            severity = vuln.get("severity", "info").lower()
+            if severity == "critical":
+                summary.critical += 1
+            elif severity == "high":
+                summary.high += 1
+            elif severity == "medium":
+                summary.medium += 1
+            elif severity == "low":
+                summary.low += 1
+            else:
+                summary.info += 1
+
+        return summary
+
+
+# Singleton instance
+_supabase_service: Optional[SupabaseService] = None
+
+
+def get_supabase_service() -> SupabaseService:
+    """Get or create Supabase service instance"""
+    global _supabase_service
+    if _supabase_service is None:
+        _supabase_service = SupabaseService()
+    return _supabase_service

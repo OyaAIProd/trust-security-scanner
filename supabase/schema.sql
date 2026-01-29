@@ -1,0 +1,105 @@
+-- Trust Backend Database Schema
+-- Run this SQL in the Supabase SQL Editor
+
+-- Enable UUID extension (if not already enabled)
+CREATE EXTENSION IF NOT EXISTS "pgcrypto";
+
+-- ==================== SCANS TABLE ====================
+CREATE TABLE IF NOT EXISTS scans (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  target_url TEXT NOT NULL,
+  scan_mode TEXT DEFAULT 'quick',
+  status TEXT DEFAULT 'pending',
+  score INTEGER,
+  grade TEXT,
+  summary JSONB,
+  error_message TEXT,
+  started_at TIMESTAMPTZ,
+  completed_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+-- Index for status queries
+CREATE INDEX IF NOT EXISTS idx_scans_status ON scans(status);
+CREATE INDEX IF NOT EXISTS idx_scans_created_at ON scans(created_at DESC);
+
+-- ==================== VULNERABILITIES TABLE ====================
+CREATE TABLE IF NOT EXISTS vulnerabilities (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  scan_id UUID REFERENCES scans(id) ON DELETE CASCADE,
+  template_id TEXT NOT NULL,
+  name TEXT NOT NULL,
+  severity TEXT NOT NULL,
+  matched_at TEXT,
+  extracted_results JSONB DEFAULT '[]'::jsonb,
+  category TEXT,
+  description TEXT,
+  impact TEXT,
+  before_code TEXT,
+  after_code TEXT,
+  fix_steps JSONB DEFAULT '[]'::jsonb,
+  fix_complexity TEXT,
+  reference_urls JSONB DEFAULT '[]'::jsonb,
+  ai_analyzed BOOLEAN DEFAULT FALSE,
+  created_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+-- Index for scan lookup
+CREATE INDEX IF NOT EXISTS idx_vulnerabilities_scan_id ON vulnerabilities(scan_id);
+CREATE INDEX IF NOT EXISTS idx_vulnerabilities_severity ON vulnerabilities(severity);
+
+-- ==================== AI CACHE TABLE ====================
+CREATE TABLE IF NOT EXISTS ai_cache (
+  template_id TEXT PRIMARY KEY,
+  cached_response JSONB NOT NULL,
+  usage_count INTEGER DEFAULT 1,
+  created_at TIMESTAMPTZ DEFAULT NOW(),
+  last_used_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+-- Index for cache cleanup (expired entries)
+CREATE INDEX IF NOT EXISTS idx_ai_cache_last_used ON ai_cache(last_used_at);
+
+-- ==================== TRUST BADGES TABLE ====================
+CREATE TABLE IF NOT EXISTS trust_badges (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  scan_id UUID REFERENCES scans(id) ON DELETE CASCADE,
+  badge_url TEXT,
+  embed_code TEXT,
+  issued_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+-- Index for badge lookup
+CREATE INDEX IF NOT EXISTS idx_trust_badges_scan_id ON trust_badges(scan_id);
+
+-- ==================== ROW LEVEL SECURITY ====================
+-- Enable RLS (optional - for public access without auth)
+-- ALTER TABLE scans ENABLE ROW LEVEL SECURITY;
+-- ALTER TABLE vulnerabilities ENABLE ROW LEVEL SECURITY;
+-- ALTER TABLE ai_cache ENABLE ROW LEVEL SECURITY;
+-- ALTER TABLE trust_badges ENABLE ROW LEVEL SECURITY;
+
+-- Public read/write policies (for demo purposes - restrict in production)
+-- CREATE POLICY "Allow public access" ON scans FOR ALL USING (true);
+-- CREATE POLICY "Allow public access" ON vulnerabilities FOR ALL USING (true);
+-- CREATE POLICY "Allow public access" ON ai_cache FOR ALL USING (true);
+-- CREATE POLICY "Allow public access" ON trust_badges FOR ALL USING (true);
+
+-- ==================== COMMENTS ====================
+COMMENT ON TABLE scans IS 'Security scan records';
+COMMENT ON TABLE vulnerabilities IS 'Detected vulnerabilities for each scan';
+COMMENT ON TABLE ai_cache IS 'Cache for Claude AI analysis results';
+COMMENT ON TABLE trust_badges IS 'Trust badges issued for scans';
+
+-- ==================== SAMPLE DATA (for testing) ====================
+-- Uncomment to insert test data
+
+-- INSERT INTO scans (target_url, scan_mode, status, score, grade, summary)
+-- VALUES (
+--   'http://testphp.vulnweb.com',
+--   'quick',
+--   'completed',
+--   72,
+--   'B',
+--   '{"critical": 0, "high": 1, "medium": 3, "low": 5, "info": 12}'::jsonb
+-- );

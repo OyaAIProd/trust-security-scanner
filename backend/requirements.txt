@@ -1,0 +1,21 @@
+# Trust Backend Dependencies
+
+# FastAPI framework
+fastapi>=0.109.0
+uvicorn[standard]>=0.27.0
+
+# Data validation
+pydantic>=2.5.0
+
+# Supabase client
+supabase>=2.3.0
+
+# Anthropic Claude API
+anthropic>=0.18.0
+
+# Async support
+httpx>=0.26.0
+python-multipart>=0.0.6
+
+# Environment variables
+python-dotenv>=1.0.0

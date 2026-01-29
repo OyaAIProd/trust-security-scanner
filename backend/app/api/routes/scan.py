@@ -1,0 +1,217 @@
+"""
+Trust Backend Scan API Routes
+POST /api/scan - Start a new scan
+GET /api/scan/{scan_id} - Get scan status and results
+"""
+
+import asyncio
+from datetime import datetime
+from typing import Optional
+
+from fastapi import APIRouter, HTTPException, BackgroundTasks
+
+from app.models.schemas import (
+    ScanRequest,
+    ScanStartResponse,
+    ScanStatusResponse,
+    ScanStatus,
+    ScanMode,
+    ScanCreate,
+    VulnerabilityBase,
+    VulnerabilitySummary,
+)
+from app.services.supabase_client import get_supabase_service
+from app.services.nuclei_scanner import NucleiScanner, calculate_score, diagnose_nuclei_environment
+
+router = APIRouter(prefix="/api", tags=["scan"])
+
+
+@router.post("/scan", response_model=ScanStartResponse)
+async def start_scan(
+    request: ScanRequest,
+    background_tasks: BackgroundTasks
+):
+    """
+    Start a new security scan
+
+    - **target_url**: URL to scan
+    - **scan_mode**: Scan mode (tech, quick, full, critical)
+    """
+    supabase = get_supabase_service()
+
+    # Validate URL
+    target_url = request.target_url.strip()
+    if not target_url:
+        raise HTTPException(status_code=400, detail="Target URL is required")
+
+    # Normalize URL
+    if not target_url.startswith(("http://", "https://")):
+        target_url = f"https://{target_url}"
+
+    # Create scan record
+    scan_data = ScanCreate(
+        target_url=target_url,
+        scan_mode=request.scan_mode.value,
+        status="pending"
+    )
+
+    try:
+        scan = await supabase.create_scan(scan_data)
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Failed to create scan: {str(e)}")
+
+    # Start scan in background
+    background_tasks.add_task(
+        run_scan_background,
+        scan["id"],
+        target_url,
+        request.scan_mode
+    )
+
+    return ScanStartResponse(
+        scan_id=scan["id"],
+        status=ScanStatus.PROCESSING,
+        target_url=target_url,
+        created_at=datetime.fromisoformat(scan["created_at"].replace("Z", "+00:00"))
+    )
+
+
+@router.get("/scan/{scan_id}", response_model=ScanStatusResponse)
+async def get_scan_status(scan_id: str):
+    """
+    Get scan status and results
+
+    - **scan_id**: UUID of the scan
+    """
+    supabase = get_supabase_service()
+
+    # Get scan record
+    scan = await supabase.get_scan(scan_id)
+
+    if not scan:
+        raise HTTPException(status_code=404, detail="Scan not found")
+
+    # Get vulnerabilities if scan is completed
+    vulnerabilities = []
+    summary = None
+
+    if scan["status"] in ["completed", "processing"]:
+        vuln_records = await supabase.get_vulnerabilities_by_scan(scan_id)
+        vulnerabilities = [
+            VulnerabilityBase(
+                id=v["id"],
+                template_id=v["template_id"],
+                name=v["name"],
+                severity=v["severity"],
+                matched_at=v["matched_at"],
+                extracted_results=v.get("extracted_results", []),
+                ai_analyzed=v.get("ai_analyzed", False)
+            )
+            for v in vuln_records
+        ]
+
+        if scan["summary"]:
+            summary = VulnerabilitySummary(**scan["summary"])
+
+    # Calculate progress for processing scans
+    progress = None
+    current_stage = None
+
+    if scan["status"] == "processing":
+        # Estimate progress based on time elapsed
+        if scan.get("started_at"):
+            started = datetime.fromisoformat(scan["started_at"].replace("Z", "+00:00"))
+            elapsed = (datetime.utcnow().replace(tzinfo=started.tzinfo) - started).total_seconds()
+            # Assume ~3 minute average scan time
+            progress = min(int((elapsed / 180) * 90), 90)
+        else:
+            progress = 10
+        current_stage = "scanning"
+
+    elif scan["status"] == "completed":
+        progress = 100
+        current_stage = "complete"
+
+    return ScanStatusResponse(
+        scan_id=scan_id,
+        status=ScanStatus(scan["status"]),
+        target_url=scan["target_url"],
+        progress=progress,
+        current_stage=current_stage,
+        score=scan.get("score"),
+        grade=scan.get("grade"),
+        summary=summary,
+        vulnerabilities=vulnerabilities,
+        error_message=scan.get("error_message"),
+        started_at=datetime.fromisoformat(scan["started_at"].replace("Z", "+00:00")) if scan.get("started_at") else None,
+        completed_at=datetime.fromisoformat(scan["completed_at"].replace("Z", "+00:00")) if scan.get("completed_at") else None
+    )
+
+
+async def run_scan_background(
+    scan_id: str,
+    target_url: str,
+    scan_mode: ScanMode
+):
+    """Background task to run Nuclei scan"""
+    supabase = get_supabase_service()
+
+    try:
+        # Update status to processing
+        await supabase.update_scan_status(
+            scan_id,
+            ScanStatus.PROCESSING,
+            started_at=datetime.utcnow().isoformat()
+        )
+
+        # Run Nuclei scan
+        scanner = NucleiScanner(target_url, scan_id)
+        findings = await scanner.run_scan(mode=scan_mode)
+
+        # Save vulnerabilities to database
+        if findings:
+            await supabase.create_vulnerabilities_batch(scan_id, findings)
+
+        # Calculate score and summary
+        score, grade = calculate_score(findings)
+        summary = supabase.calculate_summary(
+            [{"severity": f.get("severity", "info")} for f in findings]
+        )
+
+        # Update scan as completed
+        await supabase.update_scan_status(
+            scan_id,
+            ScanStatus.COMPLETED,
+            score=score,
+            grade=grade,
+            summary=summary.model_dump(),
+            completed_at=datetime.utcnow().isoformat()
+        )
+
+    except Exception as e:
+        # Update scan as failed
+        await supabase.update_scan_status(
+            scan_id,
+            ScanStatus.FAILED,
+            error_message=str(e),
+            completed_at=datetime.utcnow().isoformat()
+        )
+
+
+@router.get("/diagnose")
+async def diagnose():
+    """
+    Diagnose Nuclei environment
+    Use this endpoint to troubleshoot Cloud Run issues
+    """
+    try:
+        diagnostics = await diagnose_nuclei_environment()
+        return {
+            "status": "ok",
+            "diagnostics": diagnostics
+        }
+    except Exception as e:
+        return {
+            "status": "error",
+            "error": str(e)
+        }
