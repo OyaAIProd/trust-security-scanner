@@ -203,8 +203,9 @@ export function MCPView({ onNavigate }: MCPViewProps) {
                 </pre>
                 <Button
                   onClick={copyConfig}
-                  className="absolute top-3 right-3 bg-secondary/80 hover:bg-secondary"
+                  variant="outline"
                   size="sm"
+                  className="absolute top-3 right-3 border-[#00f3ff]/50 text-[#00f3ff] hover:bg-[#00f3ff]/10 hover:border-[#00f3ff] bg-background/80"
                 >
                   {copiedConfig ? (
                     <>
