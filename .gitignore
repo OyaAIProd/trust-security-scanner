@@ -46,7 +46,7 @@ dist/
 downloads/
 eggs/
 .eggs/
-# lib/ - NOT ignored (needed for frontend)
+lib/
 lib64/
 parts/
 sdist/
@@ -90,4 +90,8 @@ logs/
 # Ignore folder
 ignore/
 
-# Note: app/, components/, lib/ are NOT ignored - they are needed for Next.js
+# Root level copies from proto (source is in proto/)
+# These are copied for Next.js compatibility
+/app/
+/components/
+/lib/
