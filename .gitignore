@@ -46,7 +46,7 @@ dist/
 downloads/
 eggs/
 .eggs/
-lib/
+# lib/ - NOT ignored (needed for frontend)
 lib64/
 parts/
 sdist/
