@@ -60,8 +60,6 @@ jobs:
             --region ${{ env.REGION }} \
             --allow-unauthenticated \
             --no-cpu-throttling \
-            --min-instances 1 \
-            --max-instances 1 \
             --memory 2Gi \
             --cpu 2 \
             --timeout 600 \
