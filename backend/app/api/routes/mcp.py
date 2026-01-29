@@ -14,10 +14,11 @@ from mcp.server.fastmcp import FastMCP
 import httpx
 
 
-# Initialize FastMCP server
+# Initialize FastMCP server with stateless HTTP support
 mcp_server = FastMCP(
     name="trust-security",
     instructions="Trust Security Scanner - AI-powered vulnerability detection for code and websites",
+    stateless_http=True,  # Enable stateless HTTP for Cloud Run
 )
 
 # Trust Backend API URL
