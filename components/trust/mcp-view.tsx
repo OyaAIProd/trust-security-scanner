@@ -197,28 +197,21 @@ export function MCPView({ onNavigate }: MCPViewProps) {
                   </span>
                 )}
               </div>
-              <div className="relative">
-                <pre className="bg-[#0a0a0f] rounded-xl p-4 font-mono text-sm overflow-x-auto pr-24">
+              <div className="relative group">
+                <pre className="bg-[#0a0a0f] rounded-xl p-4 font-mono text-sm overflow-x-auto">
                   <code className="text-foreground">{currentConfig.config}</code>
                 </pre>
-                <Button
+                <button
                   onClick={copyConfig}
-                  variant="outline"
-                  size="sm"
-                  className="absolute top-3 right-3 border-[#00f3ff]/50 text-[#00f3ff] hover:bg-[#00f3ff]/10 hover:border-[#00f3ff] bg-background/80"
+                  className="absolute top-3 right-3 p-1.5 rounded-md text-muted-foreground/60 hover:text-foreground hover:bg-white/10 transition-colors"
+                  title={copiedConfig ? "Copied!" : "Copy to clipboard"}
                 >
                   {copiedConfig ? (
-                    <>
-                      <Check className="w-4 h-4 mr-1 text-green-400" />
-                      Copied!
-                    </>
+                    <Check className="w-4 h-4 text-green-400" />
                   ) : (
-                    <>
-                      <Copy className="w-4 h-4 mr-1" />
-                      Copy
-                    </>
+                    <Copy className="w-4 h-4" />
                   )}
-                </Button>
+                </button>
               </div>
             </div>
           </div>
