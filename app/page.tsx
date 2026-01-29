@@ -60,7 +60,7 @@ export default function TrustApp() {
     <main className="min-h-screen bg-background overflow-hidden relative">
       {/* Background grid pattern */}
       <div
-        className="fixed inset-0 opacity-[0.02]"
+        className="fixed inset-0 opacity-[0.02] pointer-events-none"
         style={{
           backgroundImage: `
             linear-gradient(rgba(0, 243, 255, 0.5) 1px, transparent 1px),
