@@ -247,19 +247,10 @@ export function MCPView({ onNavigate }: MCPViewProps) {
               href="https://modelcontextprotocol.io/introduction"
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-[#00f3ff] transition-colors mr-6"
+              className="inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-[#00f3ff] transition-colors"
             >
               <Book className="w-4 h-4" />
               Learn about MCP
-              <ExternalLink className="w-4 h-4" />
-            </a>
-            <a
-              href="https://github.com/anthropics/anthropic-cookbook/tree/main/misc/model_context_protocol"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-[#00f3ff] transition-colors"
-            >
-              MCP Examples
               <ExternalLink className="w-4 h-4" />
             </a>
           </div>
