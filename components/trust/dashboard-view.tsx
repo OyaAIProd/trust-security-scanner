@@ -215,10 +215,13 @@ export function DashboardView({ scanResult, onNavigate, onNewScan }: DashboardVi
     <div className="min-h-screen">
       {/* Header */}
       <header className="flex items-center justify-between px-6 py-4 md:px-12 border-b border-border/50">
-        <div className="flex items-center gap-3">
+        <button
+          onClick={onNewScan}
+          className="flex items-center gap-3 hover:opacity-80 transition-opacity cursor-pointer"
+        >
           <Shield className="w-7 h-7 text-[#00f3ff]" />
           <span className="text-lg font-semibold text-foreground">Trust</span>
-        </div>
+        </button>
         <div className="flex items-center gap-4">
           <Button
             variant="outline"
@@ -252,11 +255,6 @@ export function DashboardView({ scanResult, onNavigate, onNewScan }: DashboardVi
             className="lg:col-span-1 glass rounded-2xl p-6 flex flex-col items-center justify-center"
           >
             <div className="relative w-44 h-44">
-              {/* Glow */}
-              <div className="absolute inset-0 flex items-center justify-center">
-                <div className="w-32 h-32 bg-[#00f3ff]/20 rounded-full blur-2xl" />
-              </div>
-
               <svg className="w-full h-full transform -rotate-90" viewBox="0 0 180 180">
                 <circle
                   cx="90"
@@ -278,7 +276,6 @@ export function DashboardView({ scanResult, onNavigate, onNewScan }: DashboardVi
                   strokeWidth="12"
                   strokeLinecap="round"
                   strokeDasharray={circumference}
-                  className="drop-shadow-[0_0_15px_rgba(0,243,255,0.6)]"
                 />
               </svg>
 
@@ -437,7 +434,7 @@ export function DashboardView({ scanResult, onNavigate, onNewScan }: DashboardVi
                                 {"What's wrong?"}
                               </h4>
                               {vuln.ai_analyzed && vuln.description ? (
-                                <p className="text-sm text-muted-foreground leading-relaxed">
+                                <p className="text-sm text-foreground/90 leading-relaxed">
                                   {vuln.description}
                                 </p>
                               ) : (
@@ -478,7 +475,7 @@ export function DashboardView({ scanResult, onNavigate, onNewScan }: DashboardVi
                                       Before (Vulnerable)
                                     </span>
                                   </div>
-                                  <pre className="bg-secondary/50 p-4 text-sm font-mono text-muted-foreground overflow-x-auto">
+                                  <pre className="bg-secondary/50 p-4 text-sm font-mono text-red-300 overflow-x-auto">
                                     <code>{vuln.before_code}</code>
                                   </pre>
                                 </div>
@@ -490,7 +487,7 @@ export function DashboardView({ scanResult, onNavigate, onNewScan }: DashboardVi
                                       After (AI-Secured)
                                     </span>
                                   </div>
-                                  <pre className="bg-secondary/50 p-4 text-sm font-mono text-muted-foreground overflow-x-auto">
+                                  <pre className="bg-secondary/50 p-4 text-sm font-mono text-green-300 overflow-x-auto">
                                     <code>{vuln.after_code}</code>
                                   </pre>
                                 </div>
@@ -503,7 +500,7 @@ export function DashboardView({ scanResult, onNavigate, onNewScan }: DashboardVi
                                 <h4 className="text-sm font-medium text-green-400 mb-2">
                                   How to Fix
                                 </h4>
-                                <ol className="list-decimal list-inside space-y-1 text-sm text-muted-foreground">
+                                <ol className="list-decimal list-inside space-y-1 text-sm text-foreground/90">
                                   {vuln.fix_steps.map((step, i) => (
                                     <li key={i}>{step}</li>
                                   ))}

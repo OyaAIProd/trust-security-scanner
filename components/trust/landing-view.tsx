@@ -161,7 +161,7 @@ export function LandingView({ onStartScan }: LandingViewProps) {
                 key={example}
                 type="button"
                 onClick={() => setInputValue(example)}
-                className="text-sm text-[#00f3ff]/70 hover:text-[#00f3ff] underline underline-offset-2 transition-colors cursor-pointer"
+                className="text-sm text-[#00f3ff]/70 hover:text-[#00f3ff] underline underline-offset-2 cursor-pointer transition-colors"
               >
                 {example}
               </button>

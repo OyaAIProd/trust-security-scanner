@@ -1,10 +1,10 @@
 "use client";
 
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState, useCallback, useRef } from "react";
 import { motion } from "framer-motion";
 import { Shield, AlertCircle, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import type { ScanResult } from "@/lib/types";
+import type { ScanResult, NucleiVulnerability } from "@/lib/types";
 import { getScanStatus } from "@/lib/api";
 
 interface ScanningViewProps {
@@ -13,6 +13,90 @@ interface ScanningViewProps {
   onComplete: (result: ScanResult) => void;
   onError: (error: string) => void;
   initialError?: string | null;
+  onGoHome?: () => void;
+}
+
+// Category to template/tag mapping for vulnerability classification
+const CATEGORY_KEYWORDS: Record<string, string[]> = {
+  "API Security": ["exposure", "api", "token", "key", "secret", "credential", "leak", "env"],
+  "Authentication": ["auth", "login", "session", "jwt", "oauth", "password", "cookie"],
+  "Data Protection": ["misconfig", "headers", "ssl", "tls", "csrf", "cors", "security-headers", "hsts"],
+  "Dependencies": ["cve", "eol", "outdated", "version", "php-eol", "nginx-eol", "apache-eol"],
+};
+
+// Security categories list
+const SECURITY_CATEGORIES = ["API Security", "Authentication", "Data Protection", "Dependencies"];
+
+// Category status type
+interface CategoryStatus {
+  hasIssue: boolean;
+  maxSeverity: string | null;
+}
+
+// Classify vulnerabilities into categories
+function categorizeVulnerabilities(vulnerabilities: NucleiVulnerability[]): Record<string, CategoryStatus> {
+  const categories: Record<string, CategoryStatus> = {
+    "API Security": { hasIssue: false, maxSeverity: null },
+    "Authentication": { hasIssue: false, maxSeverity: null },
+    "Data Protection": { hasIssue: false, maxSeverity: null },
+    "Dependencies": { hasIssue: false, maxSeverity: null },
+  };
+
+  const severityOrder: Record<string, number> = { critical: 4, high: 3, medium: 2, low: 1, info: 0 };
+
+  for (const vuln of vulnerabilities) {
+    const templateId = vuln.template_id?.toLowerCase() || "";
+    const name = vuln.name?.toLowerCase() || "";
+    const severity = vuln.severity?.toLowerCase() || "info";
+
+    for (const [category, keywords] of Object.entries(CATEGORY_KEYWORDS)) {
+      const matches = keywords.some(k => templateId.includes(k) || name.includes(k));
+
+      if (matches) {
+        categories[category].hasIssue = true;
+        // Update max severity
+        const currentMax = categories[category].maxSeverity;
+        if (!currentMax || severityOrder[severity] > severityOrder[currentMax]) {
+          categories[category].maxSeverity = severity;
+        }
+      }
+    }
+  }
+
+  return categories;
+}
+
+// Get color class based on category status
+function getCategoryColorClass(
+  category: string,
+  progress: number,
+  index: number,
+  categoryStatus: Record<string, CategoryStatus> | null
+): string {
+  // Still scanning this category
+  if (progress <= (index + 1) * 25) {
+    return "bg-[#00f3ff]"; // Cyan: in progress
+  }
+
+  // Check if we have status info
+  if (!categoryStatus || !categoryStatus[category]) {
+    return "bg-green-400"; // Default to green if no data
+  }
+
+  const status = categoryStatus[category];
+
+  // No issues found
+  if (!status.hasIssue) {
+    return "bg-green-400"; // Green: passed
+  }
+
+  // Has issues - color based on severity
+  const severity = status.maxSeverity;
+  if (severity === "critical" || severity === "high" || severity === "medium") {
+    return "bg-orange-400"; // Orange: warning (medium+)
+  }
+
+  return "bg-yellow-400"; // Yellow: caution (info/low)
 }
 
 // Simulated log messages that match the scan stages
@@ -20,18 +104,6 @@ const scanStageMessages: Record<string, { prefix: string; message: string }[]> =
   initializing: [
     { prefix: "[Trust]", message: "Initializing security scanner..." },
     { prefix: "[Nuclei]", message: "Loading vulnerability templates..." },
-  ],
-  scanning: [
-    { prefix: "[Nuclei]", message: "Scanning for API Key leaks..." },
-    { prefix: "[Trust AI]", message: "Analyzing OAuth flow patterns..." },
-    { prefix: "[Security]", message: "Checking CSRF & CORS configurations..." },
-    { prefix: "[Nuclei]", message: "Detecting exposed environment variables..." },
-    { prefix: "[Trust AI]", message: "Analyzing authentication endpoints..." },
-    { prefix: "[Security]", message: "Scanning for SQL injection vectors..." },
-    { prefix: "[Trust AI]", message: "Evaluating input sanitization..." },
-    { prefix: "[Nuclei]", message: "Checking for XSS vulnerabilities..." },
-    { prefix: "[Trust AI]", message: "Analyzing session management..." },
-    { prefix: "[Security]", message: "Scanning dependency vulnerabilities..." },
   ],
   parsing: [
     { prefix: "[Trust]", message: "Parsing scan results..." },
@@ -41,23 +113,83 @@ const scanStageMessages: Record<string, { prefix: string; message: string }[]> =
   ],
 };
 
+// Continuous scanning log messages for active scanning effect
+const continuousScanMessages: { prefix: string; message: string }[] = [
+  { prefix: "[Nuclei]", message: "Scanning for API Key leaks..." },
+  { prefix: "[Trust AI]", message: "Analyzing OAuth flow patterns..." },
+  { prefix: "[Security]", message: "Checking CSRF & CORS configurations..." },
+  { prefix: "[Nuclei]", message: "Detecting exposed environment variables..." },
+  { prefix: "[Trust AI]", message: "Analyzing authentication endpoints..." },
+  { prefix: "[Security]", message: "Scanning for SQL injection vectors..." },
+  { prefix: "[Trust AI]", message: "Evaluating input sanitization..." },
+  { prefix: "[Nuclei]", message: "Checking for XSS vulnerabilities..." },
+  { prefix: "[Trust AI]", message: "Analyzing session management..." },
+  { prefix: "[Security]", message: "Scanning dependency vulnerabilities..." },
+  { prefix: "[Nuclei]", message: "Testing for open redirects..." },
+  { prefix: "[Trust AI]", message: "Checking JWT token validation..." },
+  { prefix: "[Security]", message: "Scanning for SSRF vulnerabilities..." },
+  { prefix: "[Nuclei]", message: "Detecting misconfigured headers..." },
+  { prefix: "[Trust AI]", message: "Analyzing rate limiting policies..." },
+  { prefix: "[Security]", message: "Checking for directory traversal..." },
+  { prefix: "[Nuclei]", message: "Scanning for information disclosure..." },
+  { prefix: "[Trust AI]", message: "Evaluating error handling patterns..." },
+  { prefix: "[Security]", message: "Testing for IDOR vulnerabilities..." },
+  { prefix: "[Nuclei]", message: "Checking SSL/TLS configurations..." },
+  { prefix: "[Trust AI]", message: "Analyzing cookie security flags..." },
+  { prefix: "[Security]", message: "Scanning for XXE injection..." },
+  { prefix: "[Nuclei]", message: "Detecting exposed admin panels..." },
+  { prefix: "[Trust AI]", message: "Checking Content-Security-Policy..." },
+  { prefix: "[Security]", message: "Testing for command injection..." },
+  { prefix: "[Nuclei]", message: "Scanning for prototype pollution..." },
+  { prefix: "[Trust AI]", message: "Analyzing CORS misconfiguration..." },
+  { prefix: "[Security]", message: "Checking for clickjacking vectors..." },
+  { prefix: "[Nuclei]", message: "Detecting exposed .git directories..." },
+  { prefix: "[Trust AI]", message: "Evaluating authentication bypass..." },
+];
+
 export function ScanningView({
   target,
   scanId,
   onComplete,
   onError,
   initialError,
+  onGoHome,
 }: ScanningViewProps) {
   const [progress, setProgress] = useState(0);
   const [currentStage, setCurrentStage] = useState("initializing");
   const [visibleLogs, setVisibleLogs] = useState<{ prefix: string; message: string }[]>([]);
   const [error, setError] = useState<string | null>(initialError || null);
   const [retrying, setRetrying] = useState(false);
+  const [categoryStatus, setCategoryStatus] = useState<Record<string, CategoryStatus> | null>(null);
+
+  // Ref for auto-scrolling log container
+  const logContainerRef = useRef<HTMLDivElement>(null);
+  const logIndexRef = useRef(0);
 
   // Add log message
   const addLog = useCallback((log: { prefix: string; message: string }) => {
     setVisibleLogs((prev) => [...prev, log]);
   }, []);
+
+  // Auto-scroll to bottom when new logs are added
+  useEffect(() => {
+    if (logContainerRef.current) {
+      logContainerRef.current.scrollTop = logContainerRef.current.scrollHeight;
+    }
+  }, [visibleLogs]);
+
+  // Continuous log generation during scanning
+  useEffect(() => {
+    if (error || currentStage === "complete" || currentStage === "parsing") return;
+
+    const interval = setInterval(() => {
+      const message = continuousScanMessages[logIndexRef.current % continuousScanMessages.length];
+      addLog(message);
+      logIndexRef.current++;
+    }, 1500); // Add new log every 1.5 seconds
+
+    return () => clearInterval(interval);
+  }, [error, currentStage, addLog]);
 
   // Poll scan status
   useEffect(() => {
@@ -65,7 +197,6 @@ export function ScanningView({
 
     let isMounted = true;
     let pollInterval: NodeJS.Timeout;
-    let logIndex = 0;
 
     // Add initial logs
     scanStageMessages.initializing.forEach((log, i) => {
@@ -84,11 +215,15 @@ export function ScanningView({
         setProgress(result.progress || 0);
         setCurrentStage(result.current_stage || "scanning");
 
-        // Add stage-appropriate log messages
-        const stageLogs = scanStageMessages[result.current_stage || "scanning"] || [];
-        if (logIndex < stageLogs.length) {
-          addLog(stageLogs[logIndex]);
-          logIndex++;
+        // Add parsing stage log
+        if (result.current_stage === "parsing") {
+          scanStageMessages.parsing.forEach((log) => addLog(log));
+        }
+
+        // Update category status in real-time as vulnerabilities are found
+        if (result.vulnerabilities && result.vulnerabilities.length > 0) {
+          const status = categorizeVulnerabilities(result.vulnerabilities);
+          setCategoryStatus(status);
         }
 
         // Check completion
@@ -99,7 +234,7 @@ export function ScanningView({
 
           setTimeout(() => {
             if (isMounted) onComplete(result);
-          }, 1000);
+          }, 1500);
 
           return; // Stop polling
         }
@@ -133,18 +268,6 @@ export function ScanningView({
     };
   }, [scanId, error, onComplete, onError, addLog]);
 
-  // Simulated progress for when scanId is not available yet
-  useEffect(() => {
-    if (scanId || error) return;
-
-    // Show initial loading animation while waiting for scanId
-    const interval = setInterval(() => {
-      setProgress((prev) => Math.min(prev + 1, 10));
-    }, 100);
-
-    return () => clearInterval(interval);
-  }, [scanId, error]);
-
   const handleRetry = () => {
     setRetrying(true);
     setError(null);
@@ -166,10 +289,13 @@ export function ScanningView({
           animate={{ opacity: 1, y: 0 }}
           className="text-center mb-12"
         >
-          <div className="flex items-center justify-center gap-3 mb-4">
+          <button
+            onClick={onGoHome}
+            className="flex items-center justify-center gap-3 mb-4 hover:opacity-80 transition-opacity cursor-pointer mx-auto"
+          >
             <Shield className="w-8 h-8 text-[#00f3ff]" />
             <span className="text-xl font-semibold text-foreground">Trust</span>
-          </div>
+          </button>
           <p className="text-muted-foreground">
             Scanning:{" "}
             <span className="text-[#00f3ff] font-mono">{target}</span>
@@ -237,7 +363,9 @@ export function ScanningView({
                   strokeWidth="8"
                   strokeLinecap="round"
                   strokeDasharray={circumference}
-                  strokeDashoffset={strokeDashoffset}
+                  initial={{ strokeDashoffset: circumference }}
+                  animate={{ strokeDashoffset }}
+                  transition={{ duration: 0.8, ease: "easeOut" }}
                   className="drop-shadow-[0_0_10px_rgba(0,243,255,0.5)]"
                 />
               </svg>
@@ -274,7 +402,10 @@ export function ScanningView({
                 </span>
               </div>
 
-              <div className="font-mono text-sm space-y-2 overflow-y-auto h-48 pr-2">
+              <div
+                ref={logContainerRef}
+                className="font-mono text-sm space-y-2 overflow-y-auto h-48 pr-2 scroll-smooth"
+              >
                 {visibleLogs.map((log, index) => (
                   <motion.div
                     key={`log-${index}`}
@@ -318,37 +449,33 @@ export function ScanningView({
             transition={{ delay: 0.5 }}
             className="flex flex-wrap justify-center gap-4"
           >
-            {[
-              "API Security",
-              "Authentication",
-              "Data Protection",
-              "Dependencies",
-            ].map((item, index) => (
-              <motion.div
-                key={item}
-                initial={{ opacity: 0, scale: 0.9 }}
-                animate={{ opacity: 1, scale: 1 }}
-                transition={{ delay: 0.6 + index * 0.1 }}
-                className="flex items-center gap-2 px-4 py-2 glass rounded-full"
-              >
+            {SECURITY_CATEGORIES.map((item, index) => {
+              const colorClass = getCategoryColorClass(item, progress, index, categoryStatus);
+              const isComplete = progress > (index + 1) * 25;
+
+              return (
                 <motion.div
-                  animate={{
-                    opacity: progress > (index + 1) * 25 ? 1 : [0.3, 1, 0.3],
-                  }}
-                  transition={
-                    progress > (index + 1) * 25
-                      ? {}
-                      : { duration: 1.5, repeat: Number.POSITIVE_INFINITY }
-                  }
-                  className={`w-2 h-2 rounded-full ${
-                    progress > (index + 1) * 25
-                      ? "bg-green-400"
-                      : "bg-[#00f3ff]"
-                  }`}
-                />
-                <span className="text-sm text-muted-foreground">{item}</span>
-              </motion.div>
-            ))}
+                  key={item}
+                  initial={{ opacity: 0, scale: 0.9 }}
+                  animate={{ opacity: 1, scale: 1 }}
+                  transition={{ delay: 0.6 + index * 0.1 }}
+                  className="flex items-center gap-2 px-4 py-2 glass rounded-full"
+                >
+                  <motion.div
+                    animate={{
+                      opacity: isComplete ? 1 : [0.3, 1, 0.3],
+                    }}
+                    transition={
+                      isComplete
+                        ? {}
+                        : { duration: 1.5, repeat: Number.POSITIVE_INFINITY }
+                    }
+                    className={`w-2 h-2 rounded-full ${colorClass}`}
+                  />
+                  <span className="text-sm text-muted-foreground">{item}</span>
+                </motion.div>
+              );
+            })}
           </motion.div>
         )}
       </div>

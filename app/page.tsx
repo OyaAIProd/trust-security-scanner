@@ -101,6 +101,7 @@ export default function TrustApp() {
               onComplete={handleScanComplete}
               onError={handleScanError}
               initialError={scanError}
+              onGoHome={handleNewScan}
             />
           </motion.div>
         )}
