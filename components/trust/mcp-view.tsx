@@ -4,6 +4,7 @@ import { useState } from "react";
 import { motion } from "framer-motion";
 import {
   Shield,
+  FileCode,
   Check,
   Book,
   ChevronLeft,
@@ -45,7 +46,6 @@ const mcpConfigs = {
     icon: Terminal,
     path: "Terminal (one-liner)",
     config: `claude mcp add --transport http trust-security "${MCP_URL}"`,
-    isCommand: true,
   },
   cursor: {
     name: "Cursor IDE",
@@ -84,13 +84,16 @@ const tools = [
 ];
 
 export function MCPView({ onNavigate }: MCPViewProps) {
-  const [copiedConfig, setCopiedConfig] = useState<string | null>(null);
+  const [selectedConfig, setSelectedConfig] = useState<keyof typeof mcpConfigs>("claudeDesktop");
+  const [copiedConfig, setCopiedConfig] = useState(false);
 
-  const copyConfig = async (key: string, config: string) => {
-    await navigator.clipboard.writeText(config);
-    setCopiedConfig(key);
-    setTimeout(() => setCopiedConfig(null), 2000);
+  const copyConfig = async () => {
+    await navigator.clipboard.writeText(mcpConfigs[selectedConfig].config);
+    setCopiedConfig(true);
+    setTimeout(() => setCopiedConfig(false), 2000);
   };
+
+  const currentConfig = mcpConfigs[selectedConfig];
 
   return (
     <div className="min-h-screen flex flex-col">
@@ -156,52 +159,66 @@ export function MCPView({ onNavigate }: MCPViewProps) {
 
           {/* Configuration */}
           <div className="glass rounded-2xl p-6 mb-8">
-            <h2 className="text-lg font-semibold text-foreground mb-6 flex items-center gap-2">
+            <h2 className="text-lg font-semibold text-foreground mb-4 flex items-center gap-2">
               <Settings className="w-5 h-5 text-[#00f3ff]" />
               Add to Your Environment
             </h2>
 
-            <div className="space-y-4">
+            {/* Environment Selector */}
+            <div className="flex gap-2 mb-6">
               {(Object.keys(mcpConfigs) as Array<keyof typeof mcpConfigs>).map((key) => {
                 const config = mcpConfigs[key];
                 const Icon = config.icon;
                 return (
-                  <div key={key} className="bg-secondary/30 rounded-xl p-4 border border-border/50">
-                    <div className="flex items-center gap-2 mb-3">
-                      <Icon className="w-5 h-5 text-[#00f3ff]" />
-                      <span className="font-medium text-foreground">{config.name}</span>
-                      <span className="text-xs text-muted-foreground ml-2">
-                        {config.path}
-                        {key === "claudeDesktop" && (
-                          <span className="ml-1">(Win: {config.pathWindows})</span>
-                        )}
-                      </span>
-                    </div>
-                    <div className="relative">
-                      <pre className="bg-[#0a0a0f] rounded-lg p-3 font-mono text-sm overflow-x-auto pr-20">
-                        <code className="text-foreground">{config.config}</code>
-                      </pre>
-                      <Button
-                        onClick={() => copyConfig(key, config.config)}
-                        className="absolute top-2 right-2 bg-secondary/80 hover:bg-secondary"
-                        size="sm"
-                      >
-                        {copiedConfig === key ? (
-                          <>
-                            <Check className="w-4 h-4 mr-1 text-green-400" />
-                            Copied!
-                          </>
-                        ) : (
-                          <>
-                            <Copy className="w-4 h-4 mr-1" />
-                            Copy
-                          </>
-                        )}
-                      </Button>
-                    </div>
-                  </div>
+                  <button
+                    key={key}
+                    onClick={() => setSelectedConfig(key)}
+                    className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition-all ${
+                      selectedConfig === key
+                        ? "bg-[#00f3ff]/10 text-[#00f3ff] border border-[#00f3ff]/30"
+                        : "bg-secondary/50 text-muted-foreground hover:text-foreground border border-transparent"
+                    }`}
+                  >
+                    <Icon className="w-4 h-4" />
+                    {config.name}
+                  </button>
                 );
               })}
+            </div>
+
+            {/* Config Display */}
+            <div className="space-y-3">
+              <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                <FileCode className="w-4 h-4" />
+                <span className="font-mono">{currentConfig.path}</span>
+                {selectedConfig === "claudeDesktop" && (
+                  <span className="text-xs">
+                    (Windows: <code className="font-mono">{mcpConfigs.claudeDesktop.pathWindows}</code>)
+                  </span>
+                )}
+              </div>
+              <div className="relative">
+                <pre className="bg-[#0a0a0f] rounded-xl p-4 font-mono text-sm overflow-x-auto pr-24">
+                  <code className="text-foreground">{currentConfig.config}</code>
+                </pre>
+                <Button
+                  onClick={copyConfig}
+                  className="absolute top-3 right-3 bg-secondary/80 hover:bg-secondary"
+                  size="sm"
+                >
+                  {copiedConfig ? (
+                    <>
+                      <Check className="w-4 h-4 mr-1 text-green-400" />
+                      Copied!
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="w-4 h-4 mr-1" />
+                      Copy
+                    </>
+                  )}
+                </Button>
+              </div>
             </div>
           </div>
 
