@@ -59,6 +59,7 @@ jobs:
             --platform managed \
             --region ${{ env.REGION }} \
             --allow-unauthenticated \
+            --no-cpu-throttling \
             --memory 2Gi \
             --cpu 2 \
             --timeout 600 \
