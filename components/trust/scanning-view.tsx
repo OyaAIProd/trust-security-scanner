@@ -228,14 +228,33 @@ export function ScanningView({
 
         // Check completion
         if (result.status === "completed") {
-          setProgress(100);
           setCurrentStage("complete");
           scanStageMessages.complete.forEach((log) => addLog(log));
 
-          setTimeout(() => {
-            if (isMounted) onComplete(result);
-          }, 1500);
+          // Smooth progress animation to 100%
+          const startProgress = result.progress || 90;
+          const duration = 800; // ms
+          const startTime = Date.now();
 
+          const animateProgress = () => {
+            const elapsed = Date.now() - startTime;
+            const t = Math.min(elapsed / duration, 1);
+            // Ease-out cubic for smooth deceleration
+            const eased = 1 - Math.pow(1 - t, 3);
+            const currentProgress = Math.round(startProgress + (100 - startProgress) * eased);
+
+            setProgress(currentProgress);
+
+            if (t < 1) {
+              requestAnimationFrame(animateProgress);
+            } else {
+              setTimeout(() => {
+                if (isMounted) onComplete(result);
+              }, 700);
+            }
+          };
+
+          requestAnimationFrame(animateProgress);
           return; // Stop polling
         }
 
