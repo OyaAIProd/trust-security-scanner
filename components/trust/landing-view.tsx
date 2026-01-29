@@ -4,14 +4,15 @@ import React from "react"
 
 import { useState } from "react";
 import { motion } from "framer-motion";
-import { Shield, Github, Globe, Sparkles, Lock, Zap } from "lucide-react";
+import { Shield, Github, Globe, Sparkles, Lock, Zap, Bot, ArrowRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
 interface LandingViewProps {
   onStartScan: (target: string) => void | Promise<void>;
+  onNavigateToMcp?: () => void;
 }
 
-export function LandingView({ onStartScan }: LandingViewProps) {
+export function LandingView({ onStartScan, onNavigateToMcp }: LandingViewProps) {
   const [inputValue, setInputValue] = useState("");
   const [isFocused, setIsFocused] = useState(false);
 
@@ -45,32 +46,17 @@ export function LandingView({ onStartScan }: LandingViewProps) {
           initial={{ opacity: 0, x: 20 }}
           animate={{ opacity: 1, x: 0 }}
           transition={{ duration: 0.5, delay: 0.1 }}
-          className="hidden md:flex items-center gap-8"
+          className="flex items-center gap-4"
         >
-          <a
-            href="#features"
-            className="text-sm text-muted-foreground hover:text-foreground transition-colors"
-          >
-            Features
-          </a>
-          <a
-            href="#pricing"
-            className="text-sm text-muted-foreground hover:text-foreground transition-colors"
-          >
-            Pricing
-          </a>
-          <a
-            href="#docs"
-            className="text-sm text-muted-foreground hover:text-foreground transition-colors"
-          >
-            Docs
-          </a>
           <Button
             variant="outline"
             size="sm"
+            onClick={onNavigateToMcp}
             className="border-[#00f3ff]/30 text-[#00f3ff] hover:bg-[#00f3ff]/10 hover:border-[#00f3ff]/50 bg-transparent"
           >
-            Sign In
+            <Bot className="w-4 h-4 mr-2" />
+            MCP Agent
+            <ArrowRight className="w-4 h-4 ml-2" />
           </Button>
         </motion.nav>
       </header>

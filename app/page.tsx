@@ -83,7 +83,7 @@ export default function TrustApp() {
             exit={{ opacity: 0, y: -20 }}
             transition={{ duration: 0.4 }}
           >
-            <LandingView onStartScan={handleStartScan} />
+            <LandingView onStartScan={handleStartScan} onNavigateToMcp={() => setAppState("mcp")} />
           </motion.div>
         )}
 
