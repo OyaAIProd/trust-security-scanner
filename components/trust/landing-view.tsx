@@ -154,14 +154,14 @@ export function LandingView({ onStartScan }: LandingViewProps) {
           >
             <span className="text-sm text-muted-foreground">Try:</span>
             {[
-              "github.com/vercel/next.js",
-              "https://my-app.vercel.app",
+              "http://testphp.vulnweb.com",
+              "https://juice-shop.herokuapp.com",
             ].map((example) => (
               <button
                 key={example}
                 type="button"
                 onClick={() => setInputValue(example)}
-                className="text-sm text-[#00f3ff]/70 hover:text-[#00f3ff] transition-colors"
+                className="text-sm px-3 py-1 rounded-lg bg-[#00f3ff]/10 text-[#00f3ff]/80 hover:bg-[#00f3ff]/20 hover:text-[#00f3ff] transition-all cursor-pointer border border-[#00f3ff]/20 hover:border-[#00f3ff]/40"
               >
                 {example}
               </button>
