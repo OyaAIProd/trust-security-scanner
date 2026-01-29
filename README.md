@@ -8,6 +8,53 @@
 - **AI 분석**: Claude API를 활용한 취약점 설명 및 수정 가이드 (한국어)
 - **Trust Badge**: 보안 점수 기반 신뢰 배지 발급
 - **대시보드**: 스캔 결과 시각화 및 상세 리포트
+- **MCP Server**: Claude Code, Claude Desktop, Cursor 등에서 바로 사용 가능
+
+---
+
+## MCP Server (Model Context Protocol)
+
+Claude Code, Claude Desktop, Cursor IDE 등에서 **한 줄로 설치**하여 코딩 중 실시간 보안 피드백을 받을 수 있습니다.
+
+### 설치 (Claude Code)
+
+```bash
+claude mcp add --transport http trust-security "https://trust-api-144011703035.asia-northeast3.run.app/mcp"
+```
+
+### 설치 (Claude Desktop / Cursor)
+
+설정 파일에 추가:
+
+```json
+{
+  "mcpServers": {
+    "trust-security": {
+      "type": "http",
+      "url": "https://trust-api-144011703035.asia-northeast3.run.app/mcp"
+    }
+  }
+}
+```
+
+**설정 파일 위치:**
+- Claude Desktop (macOS): `~/Library/Application Support/Claude/claude_desktop_config.json`
+- Claude Desktop (Windows): `%APPDATA%\Claude\claude_desktop_config.json`
+- Cursor: Settings > MCP
+
+### 사용 가능한 도구
+
+| 도구 | 설명 | 사용 예시 |
+|------|------|----------|
+| `scan_url` | 웹사이트 보안 스캔 | "https://my-app.com 스캔해줘" |
+| `check_secrets` | API 키/비밀번호 탐지 | "이 코드에 노출된 키 있어?" |
+| `analyze_code_security` | SQL Injection, XSS 등 분석 | "이 코드 보안 문제 확인해줘" |
+| `get_scan_result` | 스캔 결과 조회 | "스캔 결과 보여줘" |
+| `get_fix_suggestion` | 수정 방법 제안 | "SQL Injection 어떻게 고쳐?" |
+
+### 탐지 가능한 시크릿
+
+AWS, GitHub, OpenAI, Anthropic, Stripe, Slack, Discord, Google, Firebase, Supabase, JWT, Private Keys 등 20+ 종류
 
 ---
 
@@ -47,12 +94,16 @@
 │   │   ├── api/routes/       # API 라우터
 │   │   │   ├── scan.py       # 스캔 API
 │   │   │   ├── analyze.py    # AI 분석 API
-│   │   │   └── badge.py      # 배지 API
+│   │   │   ├── badge.py      # 배지 API
+│   │   │   └── mcp.py        # MCP Server API
 │   │   ├── models/           # Pydantic 스키마
 │   │   └── services/         # 비즈니스 로직
 │   │       ├── nuclei_scanner.py
 │   │       ├── claude_analyzer.py
 │   │       └── supabase_client.py
+│   ├── trust_mcp/            # MCP Server 패키지
+│   │   ├── server.py         # Standalone MCP Server
+│   │   └── pyproject.toml    # PyPI 배포용
 │   ├── Dockerfile
 │   └── requirements.txt
 │
@@ -165,6 +216,13 @@ Supabase SQL Editor에서 `supabase/schema.sql` 실행
 |--------|----------|------|
 | `POST` | `/api/badge/{scan_id}` | 배지 발급 |
 | `GET` | `/api/badge/{badge_id}` | 배지 조회 |
+
+### MCP API
+
+| Method | Endpoint | 설명 |
+|--------|----------|------|
+| `GET` | `/mcp` | MCP 서버 정보 및 설치 가이드 |
+| `*` | `/mcp/*` | MCP Streamable HTTP 프로토콜 |
 
 ---
 
