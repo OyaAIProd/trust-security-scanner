@@ -53,7 +53,7 @@ export function DashboardView({ scanResult, onNavigate, onNewScan }: DashboardVi
   const [isAnalyzingAll, setIsAnalyzingAll] = useState(false);
   const [badge, setBadge] = useState<BadgeResponse | null>(null);
   const [isGeneratingBadge, setIsGeneratingBadge] = useState(false);
-  const [copiedBadge, setCopiedBadge] = useState<string | null>(null);
+  const [copiedAfterCode, setCopiedAfterCode] = useState<string | null>(null);
 
   const score = scanResult?.score ?? 68;
   const grade = scanResult?.grade ?? "B-";
@@ -107,14 +107,11 @@ export function DashboardView({ scanResult, onNavigate, onNewScan }: DashboardVi
     }
   };
 
-  const handleCopyBadge = async (type: "html" | "markdown") => {
-    if (!badge) return;
-
-    const text = type === "html" ? badge.html : badge.markdown;
+  const handleCopyAfterCode = async (vulnId: string, code: string) => {
     try {
-      await navigator.clipboard.writeText(text);
-      setCopiedBadge(type);
-      setTimeout(() => setCopiedBadge(null), 2000);
+      await navigator.clipboard.writeText(code);
+      setCopiedAfterCode(vulnId);
+      setTimeout(() => setCopiedAfterCode(null), 2000);
     } catch (error) {
       console.error("Failed to copy:", error);
     }
@@ -482,10 +479,21 @@ export function DashboardView({ scanResult, onNavigate, onNewScan }: DashboardVi
 
                                 {/* After */}
                                 <div className="rounded-xl overflow-hidden">
-                                  <div className="bg-green-400/10 px-4 py-2 flex items-center gap-2">
+                                  <div className="bg-green-400/10 px-4 py-2 flex items-center justify-between">
                                     <span className="text-green-400 text-sm font-medium">
                                       After (AI-Secured)
                                     </span>
+                                    <button
+                                      onClick={() => handleCopyAfterCode(vuln.id, vuln.after_code || "")}
+                                      className="p-1.5 rounded-md text-green-400/60 hover:text-green-400 hover:bg-green-400/10 transition-colors"
+                                      title={copiedAfterCode === vuln.id ? "Copied!" : "Copy to clipboard"}
+                                    >
+                                      {copiedAfterCode === vuln.id ? (
+                                        <Check className="w-4 h-4" />
+                                      ) : (
+                                        <Copy className="w-4 h-4" />
+                                      )}
+                                    </button>
                                   </div>
                                   <pre className="bg-secondary/50 p-4 text-sm font-mono text-green-300 overflow-x-auto">
                                     <code>{vuln.after_code}</code>
@@ -518,19 +526,6 @@ export function DashboardView({ scanResult, onNavigate, onNewScan }: DashboardVi
                                 <Check className="w-4 h-4 mr-2" />
                                 {vuln.fixed ? "Fix Applied" : "Mark as Fixed"}
                               </Button>
-                              <Button
-                                variant="outline"
-                                onClick={handleGenerateBadge}
-                                disabled={isGeneratingBadge}
-                                className="border-[#00f3ff]/30 text-[#00f3ff] hover:bg-[#00f3ff]/10 bg-transparent"
-                              >
-                                {isGeneratingBadge ? (
-                                  <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                                ) : (
-                                  <Award className="w-4 h-4 mr-2" />
-                                )}
-                                Generate Trust Badge
-                              </Button>
                             </div>
                           </div>
                         </motion.div>
@@ -559,84 +554,23 @@ export function DashboardView({ scanResult, onNavigate, onNewScan }: DashboardVi
                 </h2>
               </div>
 
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                {/* Badge Preview */}
-                <div className="flex flex-col items-center justify-center glass-strong rounded-xl p-8">
-                  <p className="text-sm text-muted-foreground mb-4">Preview</p>
-                  <img
-                    src={badge.badge_url}
-                    alt={`Trust Score: ${grade}`}
-                    className="h-8"
-                  />
-                  <a
-                    href={badge.badge_url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="mt-4 text-xs text-[#00f3ff] hover:underline flex items-center gap-1"
-                  >
-                    <ExternalLink className="w-3 h-3" />
-                    Open in new tab
-                  </a>
-                </div>
-
-                {/* Embed Codes */}
-                <div className="space-y-4">
-                  {/* HTML Embed */}
-                  <div>
-                    <div className="flex items-center justify-between mb-2">
-                      <span className="text-sm font-medium text-foreground">HTML</span>
-                      <Button
-                        onClick={() => handleCopyBadge("html")}
-                        size="sm"
-                        variant="ghost"
-                        className="h-8 text-xs text-muted-foreground hover:text-foreground"
-                      >
-                        {copiedBadge === "html" ? (
-                          <>
-                            <Check className="w-3 h-3 mr-1 text-green-400" />
-                            Copied!
-                          </>
-                        ) : (
-                          <>
-                            <Copy className="w-3 h-3 mr-1" />
-                            Copy
-                          </>
-                        )}
-                      </Button>
-                    </div>
-                    <pre className="bg-secondary/50 rounded-lg p-3 text-xs font-mono text-muted-foreground overflow-x-auto">
-                      <code>{badge.html}</code>
-                    </pre>
-                  </div>
-
-                  {/* Markdown Embed */}
-                  <div>
-                    <div className="flex items-center justify-between mb-2">
-                      <span className="text-sm font-medium text-foreground">Markdown</span>
-                      <Button
-                        onClick={() => handleCopyBadge("markdown")}
-                        size="sm"
-                        variant="ghost"
-                        className="h-8 text-xs text-muted-foreground hover:text-foreground"
-                      >
-                        {copiedBadge === "markdown" ? (
-                          <>
-                            <Check className="w-3 h-3 mr-1 text-green-400" />
-                            Copied!
-                          </>
-                        ) : (
-                          <>
-                            <Copy className="w-3 h-3 mr-1" />
-                            Copy
-                          </>
-                        )}
-                      </Button>
-                    </div>
-                    <pre className="bg-secondary/50 rounded-lg p-3 text-xs font-mono text-muted-foreground overflow-x-auto">
-                      <code>{badge.markdown}</code>
-                    </pre>
-                  </div>
-                </div>
+              {/* Badge Preview */}
+              <div className="flex flex-col items-center justify-center glass-strong rounded-xl p-8">
+                <p className="text-sm text-muted-foreground mb-4">Preview</p>
+                <img
+                  src={badge.badge_url}
+                  alt={`Trust Score: ${grade}`}
+                  className="h-8"
+                />
+                <a
+                  href={badge.badge_url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="mt-4 text-xs text-[#00f3ff] hover:underline flex items-center gap-1"
+                >
+                  <ExternalLink className="w-3 h-3" />
+                  Open in new tab
+                </a>
               </div>
             </div>
           </motion.div>
