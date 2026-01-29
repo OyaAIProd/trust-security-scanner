@@ -19,7 +19,7 @@ Claude Code, Claude Desktop, Cursor IDE 등에서 **한 줄로 설치**하여 �
 ### 설치 (Claude Code)
 
 ```bash
-claude mcp add --transport http trust-security "https://trust-api-144011703035.asia-northeast3.run.app/mcp"
+claude mcp add --transport http trust-security "https://trust-backend-knnd76vaqq-du.a.run.app/mcp"
 ```
 
 ### 설치 (Claude Desktop / Cursor)
@@ -31,7 +31,7 @@ claude mcp add --transport http trust-security "https://trust-api-144011703035.a
   "mcpServers": {
     "trust-security": {
       "type": "http",
-      "url": "https://trust-api-144011703035.asia-northeast3.run.app/mcp"
+      "url": "https://trust-backend-knnd76vaqq-du.a.run.app/mcp"
     }
   }
 }

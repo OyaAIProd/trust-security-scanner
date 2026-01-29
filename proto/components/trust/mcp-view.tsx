@@ -78,7 +78,7 @@ const chatMessages = [
   },
 ];
 
-const MCP_URL = "https://trust-api-144011703035.asia-northeast3.run.app/mcp";
+const MCP_URL = "https://trust-backend-knnd76vaqq-du.a.run.app/mcp";
 
 const mcpConfigs = {
   claudeDesktop: {

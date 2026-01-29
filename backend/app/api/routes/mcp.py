@@ -3,7 +3,7 @@ Trust MCP HTTP Endpoint
 Provides MCP (Model Context Protocol) over HTTP transport.
 
 Install with one command:
-  claude mcp add --transport http trust-security "https://trust-api-144011703035.asia-northeast3.run.app/mcp"
+  claude mcp add --transport http trust-security "https://trust-backend-knnd76vaqq-du.a.run.app/mcp"
 """
 
 import re
@@ -21,7 +21,7 @@ mcp_server = FastMCP(
 )
 
 # Trust Backend API URL
-API_BASE_URL = "https://trust-api-144011703035.asia-northeast3.run.app"
+API_BASE_URL = "https://trust-backend-knnd76vaqq-du.a.run.app"
 
 
 # ============================================================================
@@ -287,14 +287,14 @@ async def mcp_info():
         "description": "Trust Security Scanner - AI-powered vulnerability detection",
         "tools": ["scan_url", "check_secrets", "analyze_code_security", "get_scan_result", "get_fix_suggestion"],
         "install": {
-            "claude_code": 'claude mcp add --transport http trust-security "https://trust-api-144011703035.asia-northeast3.run.app/mcp"',
+            "claude_code": 'claude mcp add --transport http trust-security "https://trust-backend-knnd76vaqq-du.a.run.app/mcp"',
             "claude_desktop": {
                 "path": "~/Library/Application Support/Claude/claude_desktop_config.json",
                 "config": {
                     "mcpServers": {
                         "trust-security": {
                             "type": "http",
-                            "url": "https://trust-api-144011703035.asia-northeast3.run.app/mcp"
+                            "url": "https://trust-backend-knnd76vaqq-du.a.run.app/mcp"
                         }
                     }
                 }
