@@ -306,4 +306,4 @@ async def mcp_info():
 # Get the MCP ASGI app for mounting
 def get_mcp_app():
     """Get the FastMCP HTTP app for mounting at /mcp"""
-    return mcp_server.streamable_http_app()
+    return mcp_server.http_app(path="/")

@@ -18,7 +18,7 @@ mcp_app = mcp.get_mcp_app()
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    """Application lifespan events"""
+    """Application lifespan events - includes MCP lifespan"""
     import subprocess
     import os
 
@@ -62,7 +62,9 @@ async def lifespan(app: FastAPI):
     else:
         print("WARNING: No nuclei templates directory found!")
 
-    yield
+    # Run MCP lifespan for proper session management
+    async with mcp_app.lifespan(app):
+        yield
 
     # Shutdown
     print("Trust API shutting down...")
