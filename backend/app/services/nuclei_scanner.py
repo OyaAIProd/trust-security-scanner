@@ -106,34 +106,32 @@ class NucleiScanner:
     # 부가 정보 태그 (~100-200 템플릿)
     INFO_TAGS = ["panel", "tech", "eol"]
 
-    # Scan mode configurations - 2GB Cloud Run 최적화
-    # 모든 모드에서 실제 취약점(sqli, xss 등) 탐지 가능하도록 구성
+    # Scan mode configurations - 안정적인 버전 기반 + 넉넉한 타임아웃
+    # HTTP 템플릿 디렉토리만 사용하므로 메모리 안정
     SCAN_CONFIGS = {
         ScanMode.TECH: {
-            # 기술 스택 탐지만 (가장 가벼움)
+            # 기술 스택 탐지만
             "severity": ["info", "low", "medium", "high", "critical"],
             "tags": ["tech"],
-            "timeout": 60,
+            "timeout": 120,
         },
         ScanMode.QUICK: {
-            # 핵심 취약점 + 민감 정보 노출
-            # sqli, xss는 시간이 오래 걸리므로 타임아웃 충분히 설정
+            # HTTP 템플릿 전체 사용 (안정적인 버전과 동일)
             "severity": ["info", "low", "medium", "high", "critical"],
-            "tags": ["sqli", "xss", "lfi", "rce", "exposure", "misconfig", "token", "tech", "eol"],
-            "timeout": 300,  # 5분 - active scan 태그 포함하므로 충분히
+            "tags": None,  # HTTP 템플릿 전체
+            "timeout": 300,  # 5분 (넉넉하게)
         },
         ScanMode.FULL: {
-            # 전체 실용 스캔 (~800-1000 템플릿, CVE 제외)
-            # 2GB 메모리 내에서 최대한의 커버리지
+            # HTTP 템플릿 전체 사용
             "severity": ["info", "low", "medium", "high", "critical"],
-            "tags": ["sqli", "xss", "lfi", "rce", "ssrf", "injection", "exposure", "misconfig", "token", "config", "panel", "tech", "eol"],
-            "timeout": 480,  # 8분 - 전체 스캔이므로 충분히
+            "tags": None,
+            "timeout": 600,  # 10분
         },
         ScanMode.CRITICAL: {
             # 심각한 취약점만
             "severity": ["high", "critical"],
-            "tags": ["sqli", "xss", "rce", "ssrf", "injection", "exposure", "token"],
-            "timeout": 300,  # 5분 - active scan 태그 포함
+            "tags": None,
+            "timeout": 300,
         },
     }
 
@@ -290,32 +288,29 @@ class NucleiScanner:
         tags: Optional[list[str]],
         output_file: str
     ) -> list[str]:
-        """Build Nuclei command line arguments - Vibe Coder 최적화"""
+        """Build Nuclei command line arguments - 안정적인 버전 기반"""
+        # HTTP 템플릿 디렉토리만 사용 (전체 12,000개가 아닌 HTTP만 → 메모리 안정)
+        templates_dir = self.settings.nuclei_templates_dir or "/root/nuclei-templates"
+        http_templates = f"{templates_dir}/http"
 
-        # 기본 명령어 (태그 기반 - 2GB 메모리 최적화)
         cmd = [
             "nuclei",
             "-u", self.target_url,
+            "-t", http_templates,  # HTTP 템플릿만 사용 (핵심!)
             "-severity", ",".join(severity),
             "-jsonl",
             "-o", output_file,
             "-timeout", "10",
             "-rl", str(self.settings.nuclei_rate_limit),
-            "-bs", "10",  # 배치 사이즈 (메모리 절약)
-            "-c", "10",   # 동시성 (메모리 절약)
-            "-hbs", "5",  # 헤드리스 배치 사이즈
-            "-mhe", "5",  # 최대 호스트 에러
+            "-bs", "25",
+            "-c", str(self.settings.nuclei_concurrency),
             "-nc",
             "-stats",
-            "-silent",    # 불필요한 출력 줄임
         ]
 
-        # 태그 기반 필터링 (필수) - 전체 템플릿 로드 방지
+        # 태그 필터링 (선택사항 - 더 빠른 스캔 원하면 사용)
         if tags:
             cmd.extend(["-tags", ",".join(tags)])
-        else:
-            # 태그가 없으면 기본 core 태그 사용 (안전장치)
-            cmd.extend(["-tags", ",".join(self.CORE_TAGS)])
 
         return cmd
 

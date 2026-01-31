@@ -26,11 +26,12 @@ from app.services.nuclei_scanner import NucleiScanner, calculate_score, diagnose
 router = APIRouter(prefix="/api", tags=["scan"])
 
 # 모드별 예상 스캔 시간 (초) - 진행률 계산용
+# 타임아웃보다 약간 짧게 설정하여 90%에서 멈추지 않도록
 SCAN_EXPECTED_TIMES = {
-    ScanMode.TECH: 50,
-    ScanMode.QUICK: 250,
-    ScanMode.FULL: 400,
-    ScanMode.CRITICAL: 250,
+    ScanMode.TECH: 100,
+    ScanMode.QUICK: 270,   # 타임아웃 300초
+    ScanMode.FULL: 540,    # 타임아웃 600초
+    ScanMode.CRITICAL: 270,
 }
 
 
