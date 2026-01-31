@@ -1,28 +1,31 @@
 """
-Trust MCP HTTP Endpoint
-Provides MCP (Model Context Protocol) over HTTP transport.
+Trust MCP Server (Standalone)
+Provides MCP (Model Context Protocol) over Streamable HTTP transport.
 
 Install with one command:
-  claude mcp add --transport http trust-security "https://trust-backend-knnd76vaqq-du.a.run.app/mcp"
+  claude mcp add --transport http trust-security "https://trust-mcp-knnd76vaqq-du.a.run.app/mcp"
 """
 
+import os
 import re
 
-from fastapi import APIRouter
+import httpx
 from mcp.server.fastmcp import FastMCP
 
-import httpx
-
-
-# Initialize FastMCP server with stateless HTTP support
-mcp_server = FastMCP(
-    name="trust-security",
-    instructions="Trust Security Scanner - AI-powered vulnerability detection for code and websites",
-    stateless_http=True,  # Enable stateless HTTP for Cloud Run
+# Configuration
+PORT = int(os.environ.get("PORT", "8080"))
+API_BASE_URL = os.environ.get(
+    "TRUST_API_URL", "https://trust-backend-knnd76vaqq-du.a.run.app"
 )
 
-# Trust Backend API URL
-API_BASE_URL = "https://trust-backend-knnd76vaqq-du.a.run.app"
+# Initialize FastMCP server
+mcp = FastMCP(
+    name="trust-security",
+    instructions="Trust Security Scanner - AI-powered vulnerability detection for code and websites",
+    host="0.0.0.0",
+    port=PORT,
+    stateless_http=True,
+)
 
 
 # ============================================================================
@@ -104,7 +107,7 @@ def analyze_security(code: str) -> list[dict]:
 # MCP Tools
 # ============================================================================
 
-@mcp_server.tool()
+@mcp.tool()
 async def scan_url(url: str, mode: str = "quick") -> str:
     """
     Scan a website URL for security vulnerabilities using Nuclei scanner.
@@ -124,7 +127,7 @@ async def scan_url(url: str, mode: str = "quick") -> str:
             )
             if response.status_code == 200:
                 data = response.json()
-                return f"""🔍 Security scan started!
+                return f"""Security scan started!
 
 Scan ID: {data.get('scan_id')}
 Target: {url}
@@ -136,7 +139,7 @@ Use get_scan_result with the scan ID to check results."""
         return f"Error: {str(e)}"
 
 
-@mcp_server.tool()
+@mcp.tool()
 async def check_secrets(code: str, filename: str = "code") -> str:
     """
     Scan code for exposed API keys, tokens, passwords, and credentials.
@@ -148,18 +151,18 @@ async def check_secrets(code: str, filename: str = "code") -> str:
     findings = scan_secrets(code)
 
     if not findings:
-        return "✅ No secrets detected! The code appears clean."
+        return "No secrets detected. The code appears clean."
 
-    result = f"🚨 {len(findings)} potential secret(s) detected!\n\n"
+    result = f"{len(findings)} potential secret(s) detected!\n\n"
     for f in findings:
-        icon = "🔴" if f["severity"] == "critical" else "🟠"
-        result += f"{icon} {f['type'].replace('_', ' ').title()} (Line {f['line']})\n"
+        severity = "CRITICAL" if f["severity"] == "critical" else "HIGH"
+        result += f"[{severity}] {f['type'].replace('_', ' ').title()} (Line {f['line']})\n"
 
-    result += "\n💡 Fix: Move secrets to environment variables"
+    result += "\nFix: Move secrets to environment variables"
     return result
 
 
-@mcp_server.tool()
+@mcp.tool()
 async def analyze_code_security(code: str) -> str:
     """
     Analyze code for SQL injection, XSS, hardcoded credentials, and other vulnerabilities.
@@ -172,19 +175,19 @@ async def analyze_code_security(code: str) -> str:
     all_findings = secrets + security
 
     if not all_findings:
-        return "✅ No security issues detected!"
+        return "No security issues detected."
 
     all_findings.sort(key=lambda x: 0 if x["severity"] == "critical" else 1)
 
-    result = f"🔒 {len(all_findings)} security issue(s) found:\n\n"
+    result = f"{len(all_findings)} security issue(s) found:\n\n"
     for f in all_findings:
-        icon = "🔴" if f["severity"] == "critical" else "🟠"
-        result += f"{icon} {f['type'].replace('_', ' ').title()} (Line {f['line']})\n   {f['message']}\n\n"
+        severity = f["severity"].upper()
+        result += f"[{severity}] {f['type'].replace('_', ' ').title()} (Line {f['line']})\n   {f['message']}\n\n"
 
     return result
 
 
-@mcp_server.tool()
+@mcp.tool()
 async def get_scan_result(scan_id: str) -> str:
     """
     Get results of a previously started URL scan.
@@ -203,37 +206,34 @@ async def get_scan_result(scan_id: str) -> str:
             status = data.get("status")
 
             if status in ["pending", "processing"]:
-                return f"⏳ Scan in progress ({status})... Check again shortly."
+                return f"Scan in progress ({status})... Check again shortly."
 
             if status == "completed":
                 score = data.get("score", 0)
                 grade = data.get("grade", "N/A")
                 vulns = data.get("vulnerabilities", [])
 
-                emoji = {"A": "🏆", "B+": "✨", "B": "👍", "C": "⚠️", "D": "🔶", "F": "🚨"}.get(grade, "❓")
+                result = f"""Scan Results
 
-                result = f"""🔍 Scan Results
-
-Score: {score}/100 {emoji} Grade {grade}
+Score: {score}/100 Grade {grade}
 Vulnerabilities: {len(vulns)}
 
 """
                 for v in vulns[:5]:
-                    sev = v.get("severity", "info")
-                    icon = {"critical": "🔴", "high": "🟠", "medium": "🟡"}.get(sev, "🔵")
-                    result += f"{icon} {v.get('name', 'Unknown')} [{sev.upper()}]\n"
+                    sev = v.get("severity", "info").upper()
+                    result += f"[{sev}] {v.get('name', 'Unknown')}\n"
 
                 if len(vulns) > 5:
                     result += f"\n...and {len(vulns) - 5} more"
 
                 return result
 
-            return f"❌ Scan failed: {data.get('error', 'Unknown error')}"
+            return f"Scan failed: {data.get('error', 'Unknown error')}"
     except Exception as e:
         return f"Error: {str(e)}"
 
 
-@mcp_server.tool()
+@mcp.tool()
 async def get_fix_suggestion(vulnerability_type: str, code_context: str = "") -> str:
     """
     Get fix suggestions for a specific vulnerability type.
@@ -255,7 +255,7 @@ async def get_fix_suggestion(vulnerability_type: str, code_context: str = "") ->
 
     for key, (solution, example) in fixes.items():
         if key in vuln:
-            return f"""🔧 Fix for {vulnerability_type}
+            return f"""Fix for {vulnerability_type}
 
 Solution: {solution}
 
@@ -264,7 +264,7 @@ Example:
 {example}
 ```"""
 
-    return f"""🔧 For {vulnerability_type}:
+    return f"""For {vulnerability_type}:
 
 1. Consult OWASP guidelines
 2. Use the Trust dashboard for detailed recommendations
@@ -272,44 +272,10 @@ Example:
 
 
 # ============================================================================
-# FastAPI Router (for MCP info endpoint)
+# Entry point
 # ============================================================================
 
-router = APIRouter(tags=["MCP"])
-
-
-@router.get("/mcp")
-async def mcp_info():
-    """MCP server information and installation instructions"""
-    return {
-        "name": "trust-security",
-        "version": "1.0.0",
-        "protocol": "mcp",
-        "description": "Trust Security Scanner - AI-powered vulnerability detection",
-        "tools": ["scan_url", "check_secrets", "analyze_code_security", "get_scan_result", "get_fix_suggestion"],
-        "install": {
-            "claude_code": 'claude mcp add --transport http trust-security "https://trust-backend-knnd76vaqq-du.a.run.app/mcp"',
-            "claude_desktop": {
-                "path": "~/Library/Application Support/Claude/claude_desktop_config.json",
-                "config": {
-                    "mcpServers": {
-                        "trust-security": {
-                            "type": "http",
-                            "url": "https://trust-backend-knnd76vaqq-du.a.run.app/mcp"
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-
-# Get the MCP ASGI app for mounting
-def get_mcp_app():
-    """Get the FastMCP Streamable HTTP app for mounting at /mcp"""
-    return mcp_server.streamable_http_app()
-
-
-def get_mcp_server():
-    """Get the MCP server instance for lifespan management"""
-    return mcp_server
+if __name__ == "__main__":
+    print(f"Starting Trust MCP Server on port {PORT}")
+    print(f"Backend API: {API_BASE_URL}")
+    mcp.run(transport="streamable-http")

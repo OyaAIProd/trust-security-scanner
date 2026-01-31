@@ -9,17 +9,12 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import get_settings
-from app.api.routes import scan, analyze, badge, mcp
-
-
-# Get MCP app and server for lifespan integration
-mcp_app = mcp.get_mcp_app()
-mcp_server = mcp.get_mcp_server()
+from app.api.routes import scan, analyze, badge
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    """Combined lifespan for FastAPI app and MCP server"""
+    """Application lifespan - startup and shutdown"""
     import subprocess
     import os
 
@@ -63,9 +58,7 @@ async def lifespan(app: FastAPI):
     else:
         print("WARNING: No nuclei templates directory found!")
 
-    # Run MCP session manager within the lifespan context
-    async with mcp_server.session_manager.run():
-        yield
+    yield
 
     # Shutdown
     print("Trust API shutting down...")
@@ -96,10 +89,6 @@ app.add_middleware(
 app.include_router(scan.router)
 app.include_router(analyze.router)
 app.include_router(badge.router)
-app.include_router(mcp.router)
-
-# Mount MCP HTTP server at /mcp
-app.mount("/mcp", mcp_app)
 
 
 @app.get("/")

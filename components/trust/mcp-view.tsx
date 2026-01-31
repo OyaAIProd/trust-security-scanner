@@ -24,7 +24,7 @@ interface MCPViewProps {
   onNavigate: (state: AppState) => void;
 }
 
-const MCP_URL = "https://trust-backend-knnd76vaqq-du.a.run.app/mcp";
+const MCP_URL = "https://trust-mcp-knnd76vaqq-du.a.run.app/mcp";
 
 const mcpConfigs = {
   claudeDesktop: {
