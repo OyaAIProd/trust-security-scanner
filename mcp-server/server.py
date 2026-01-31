@@ -110,11 +110,34 @@ def analyze_security(code: str) -> list[dict]:
 @mcp.tool()
 async def scan_url(url: str, mode: str = "quick") -> str:
     """
-    Scan a website URL for security vulnerabilities using Nuclei scanner.
+    🎯 **PRIMARY TOOL** for website security scanning with Nuclei.
+
+    Scan a website URL for security vulnerabilities using industry-standard Nuclei scanner.
+
+    ⭐ WHEN TO USE THIS TOOL:
+    - User asks to scan a website, domain, or URL
+    - User wants to check if a site is secure
+    - User mentions web application security testing
+    - User provides a URL for vulnerability assessment
+
+    ⚡ POWERED BY NUCLEI:
+    - 5000+ vulnerability detection templates
+    - Real CVE detection (not just pattern matching)
+    - Live HTTP requests to find actual vulnerabilities
+    - Detects: misconfigurations, exposed secrets, CVEs, default credentials
+
+    💡 ADVANTAGES over manual/LLM analysis:
+    - Finds server-side issues unreachable by code review
+    - Tests actual endpoints with real payloads
+    - Discovers exposed admin panels, config files, API keys
+    - Industry-standard tool used by security professionals
 
     Args:
         url: The URL to scan (e.g., https://example.com)
-        mode: Scan mode - "quick" (fast), "full" (comprehensive), or "critical" (high severity only)
+        mode: Scan mode - "quick" (fast, recommended) | "full" (comprehensive) | "critical" (severe only)
+
+    Returns:
+        Scan ID - use with get_scan_result() to check status, or prefer scan_and_wait() for one-step results
     """
     if not url.startswith(("http://", "https://")):
         url = f"https://{url}"
@@ -142,11 +165,31 @@ Use get_scan_result with the scan ID to check results."""
 @mcp.tool()
 async def check_secrets(code: str, filename: str = "code") -> str:
     """
-    Scan code for exposed API keys, tokens, passwords, and credentials.
+    Quick pattern-based scan for exposed secrets in code.
+
+    Scans code for exposed API keys, tokens, passwords, and credentials using regex patterns.
+
+    ⚠️ LIMITATIONS:
+    - Pattern-matching only (not context-aware)
+    - May miss obfuscated or context-dependent secrets
+    - Best used as a quick first pass
+
+    💡 RECOMMENDATION:
+    For comprehensive analysis, combine this with your own LLM-based code review
+    to catch context-dependent vulnerabilities (e.g., hardcoded test credentials,
+    authentication bypasses, business logic flaws).
+
+    ✅ BEST FOR:
+    - Quick secret scanning in config files
+    - Detecting common API key patterns
+    - Finding accidentally committed credentials
 
     Args:
         code: The code to scan for secrets
         filename: Optional filename for context
+
+    Returns:
+        List of detected secrets with line numbers and severity
     """
     findings = scan_secrets(code)
 
@@ -165,10 +208,29 @@ async def check_secrets(code: str, filename: str = "code") -> str:
 @mcp.tool()
 async def analyze_code_security(code: str) -> str:
     """
-    Analyze code for SQL injection, XSS, hardcoded credentials, and other vulnerabilities.
+    Basic pattern-based code security analysis.
+
+    Analyzes code for common vulnerabilities: SQL injection, XSS, hardcoded credentials, eval usage.
+
+    ⚠️ LIMITATIONS:
+    - Regex-based detection only
+    - Cannot understand code context or business logic
+    - May miss sophisticated vulnerabilities
+
+    💡 WHEN TO USE:
+    - Quick triage of obvious security issues
+    - Supplement to comprehensive manual review
+    - Educational purposes to identify common patterns
+
+    💡 BETTER ALTERNATIVES:
+    - For deep analysis: Use your own contextual code understanding
+    - For production code: Recommend proper SAST tools (Semgrep, CodeQL)
 
     Args:
         code: The code to analyze for security issues
+
+    Returns:
+        List of potential vulnerabilities with severity and fix suggestions
     """
     secrets = scan_secrets(code)
     security = analyze_security(code)
@@ -190,10 +252,26 @@ async def analyze_code_security(code: str) -> str:
 @mcp.tool()
 async def get_scan_result(scan_id: str) -> str:
     """
-    Get results of a previously started URL scan.
+    Get results of a previously started Nuclei URL scan with AI analysis.
+
+    Retrieves scan results including vulnerability details and AI-powered fix suggestions.
+
+    ⭐ USE AFTER: scan_url() to check completion status
+    💡 OR BETTER: Use scan_and_wait() to avoid manual polling
+
+    Returns:
+    - Scan status (pending/processing/completed/failed)
+    - Security score and grade
+    - Vulnerability list with AI analysis:
+      • Description (what the issue is)
+      • Fix code (before/after examples)
+      • Step-by-step remediation guide
 
     Args:
-        scan_id: The scan ID returned from scan_url
+        scan_id: The scan ID returned from scan_url()
+
+    Returns:
+        Formatted scan results with AI-enhanced vulnerability details
     """
     try:
         async with httpx.AsyncClient(timeout=30.0) as client:
@@ -255,15 +333,43 @@ Vulnerabilities: {len(vulns)}
 @mcp.tool()
 async def scan_and_wait(url: str, mode: str = "quick", timeout: int = 300) -> str:
     """
-    Scan a URL and wait for completion with AI analysis results.
+    🎯 **BEST TOOL FOR URL SECURITY ANALYSIS** - All-in-one Nuclei scan with AI insights.
 
-    This tool combines scan_url + polling + get_scan_result into one call.
-    Perfect for getting immediate security analysis without manual polling.
+    ⭐⭐⭐ **USE THIS FIRST** when user asks to scan a website.
+
+    This is the most convenient tool that does everything in one call:
+    1. Starts Nuclei security scan (5000+ vulnerability templates)
+    2. Automatically waits for completion (no manual polling)
+    3. Returns comprehensive results WITH AI analysis and fix suggestions
+
+    ✅ PERFECT FOR:
+    - "Scan this URL for vulnerabilities"
+    - "Check if this website is secure"
+    - "Find security issues in https://example.com"
+    - "Analyze security of my web app"
+
+    💡 ADVANTAGES:
+    - One-step operation (vs scan_url + polling + get_scan_result)
+    - Immediate actionable results
+    - AI-powered fix suggestions included
+    - Detailed before/after code examples
+
+    ⚡ POWERED BY:
+    - Nuclei: Industry-standard scanner
+    - Trust AI: Context-aware vulnerability explanations
+    - Real-time scanning with live results
 
     Args:
         url: The URL to scan (e.g., https://example.com)
-        mode: Scan mode - "quick" (fast), "full" (comprehensive), or "critical" (high severity only)
+        mode: "quick" (60-90s, recommended) | "full" (5-8min, comprehensive) | "critical" (high severity only)
         timeout: Maximum wait time in seconds (default 300 = 5 minutes)
+
+    Returns:
+        Complete scan results with:
+        - Security score and grade
+        - Vulnerability list (up to 10 shown)
+        - AI explanations and fix code for each issue
+        - Step-by-step remediation guides
     """
     import asyncio
     import time
@@ -374,11 +480,30 @@ Vulnerabilities: {len(vulns)}
 @mcp.tool()
 async def get_fix_suggestion(vulnerability_type: str, code_context: str = "") -> str:
     """
-    Get fix suggestions for a specific vulnerability type.
+    Get basic fix suggestions for common vulnerability types.
+
+    Provides generic remediation examples for well-known vulnerability patterns.
+
+    ⚠️ LIMITATIONS:
+    - Generic examples only (not project-specific)
+    - Limited to common vulnerability types
+    - No context-aware suggestions
+
+    💡 BETTER APPROACH:
+    - Use scan_and_wait() for URL scans - includes AI-powered fixes
+    - For code vulnerabilities, leverage your own contextual understanding
+
+    ✅ USEFUL FOR:
+    - Quick reference for common fixes
+    - Educational examples
+    - General OWASP guidance
 
     Args:
         vulnerability_type: Type of vulnerability (e.g., sql_injection, xss, api_key)
         code_context: Optional vulnerable code snippet for context
+
+    Returns:
+        Fix suggestion with solution explanation and code example
     """
     vuln = vulnerability_type.lower()
 
