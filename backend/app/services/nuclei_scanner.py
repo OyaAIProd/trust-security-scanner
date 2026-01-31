@@ -116,24 +116,24 @@ class NucleiScanner:
             "timeout": 60,
         },
         ScanMode.QUICK: {
-            # 핵심 취약점 + 민감 정보 노출 (~500-700 템플릿)
-            # sqli, xss 포함하여 실제 취약점 탐지 가능
+            # 핵심 취약점 + 민감 정보 노출
+            # sqli, xss는 시간이 오래 걸리므로 타임아웃 충분히 설정
             "severity": ["info", "low", "medium", "high", "critical"],
-            "tags": ["sqli", "xss", "lfi", "rce", "exposure", "misconfig", "token"],
-            "timeout": 120,
+            "tags": ["sqli", "xss", "lfi", "rce", "exposure", "misconfig", "token", "tech", "eol"],
+            "timeout": 300,  # 5분 - active scan 태그 포함하므로 충분히
         },
         ScanMode.FULL: {
             # 전체 실용 스캔 (~800-1000 템플릿, CVE 제외)
             # 2GB 메모리 내에서 최대한의 커버리지
             "severity": ["info", "low", "medium", "high", "critical"],
             "tags": ["sqli", "xss", "lfi", "rce", "ssrf", "injection", "exposure", "misconfig", "token", "config", "panel", "tech", "eol"],
-            "timeout": 180,
+            "timeout": 480,  # 8분 - 전체 스캔이므로 충분히
         },
         ScanMode.CRITICAL: {
-            # 심각한 취약점만 (가장 빠름)
+            # 심각한 취약점만
             "severity": ["high", "critical"],
             "tags": ["sqli", "xss", "rce", "ssrf", "injection", "exposure", "token"],
-            "timeout": 90,
+            "timeout": 300,  # 5분 - active scan 태그 포함
         },
     }
 
