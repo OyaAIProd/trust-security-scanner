@@ -215,6 +215,7 @@ class NucleiScanner:
 
             # Use communicate() with timeout to avoid deadlock
             timeout = config["timeout"]
+            timed_out = False
             try:
                 stdout_data, stderr_data = await asyncio.wait_for(
                     process.communicate(),
@@ -224,6 +225,7 @@ class NucleiScanner:
                 logger.warning(f"Scan timeout after {timeout}s, killing process")
                 process.kill()
                 stdout_data, stderr_data = await process.communicate()
+                timed_out = True
 
             # Log output for debugging
             if stdout_data:
@@ -264,6 +266,10 @@ class NucleiScanner:
             else:
                 print(f"[NucleiScanner] Output file does not exist: {output_file}")
                 logger.warning(f"Output file does not exist: {output_file}")
+
+            # 타임아웃 발생 + 결과 0개 = 스캔 실패로 처리
+            if timed_out and len(self._findings) == 0:
+                raise Exception(f"Scan timed out after {timeout}s. Try scanning a smaller target or use QUICK mode.")
 
             self._current_stage = "complete"
             self._progress = 100

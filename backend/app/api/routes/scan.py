@@ -25,6 +25,14 @@ from app.services.nuclei_scanner import NucleiScanner, calculate_score, diagnose
 
 router = APIRouter(prefix="/api", tags=["scan"])
 
+# 모드별 예상 스캔 시간 (초) - 진행률 계산용
+SCAN_EXPECTED_TIMES = {
+    ScanMode.TECH: 50,
+    ScanMode.QUICK: 250,
+    ScanMode.FULL: 400,
+    ScanMode.CRITICAL: 250,
+}
+
 
 @router.post("/scan", response_model=ScanStartResponse)
 async def start_scan(
@@ -118,12 +126,14 @@ async def get_scan_status(scan_id: str):
     current_stage = None
 
     if scan["status"] == "processing":
-        # Estimate progress based on time elapsed
+        # Estimate progress based on time elapsed and scan mode
         if scan.get("started_at"):
             started = datetime.fromisoformat(scan["started_at"].replace("Z", "+00:00"))
             elapsed = (datetime.utcnow().replace(tzinfo=started.tzinfo) - started).total_seconds()
-            # Assume ~3 minute average scan time
-            progress = min(int((elapsed / 180) * 90), 90)
+            # 모드별 예상 시간 사용 (기본값 180초)
+            scan_mode = ScanMode(scan.get("scan_mode", "quick"))
+            expected_time = SCAN_EXPECTED_TIMES.get(scan_mode, 180)
+            progress = min(int((elapsed / expected_time) * 90), 90)
         else:
             progress = 10
         current_stage = "scanning"
