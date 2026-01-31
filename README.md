@@ -19,7 +19,7 @@ Claude Code, Claude Desktop, Cursor IDE 등에서 **한 줄로 설치**하여 �
 ### 설치 (Claude Code)
 
 ```bash
-claude mcp add --transport http trust-security "https://trust-backend-knnd76vaqq-du.a.run.app/mcp"
+claude mcp add --transport http trust-security "https://trust-mcp-knnd76vaqq-du.a.run.app/mcp"
 ```
 
 ### 설치 (Claude Desktop / Cursor)
@@ -31,7 +31,7 @@ claude mcp add --transport http trust-security "https://trust-backend-knnd76vaqq
   "mcpServers": {
     "trust-security": {
       "type": "http",
-      "url": "https://trust-backend-knnd76vaqq-du.a.run.app/mcp"
+      "url": "https://trust-mcp-knnd76vaqq-du.a.run.app/mcp"
     }
   }
 }
@@ -97,18 +97,19 @@ AWS, GitHub, OpenAI, Anthropic, Stripe, Slack, Discord, Google, Firebase, Supaba
 │   │   ├── api/routes/       # API 라우터
 │   │   │   ├── scan.py       # 스캔 API
 │   │   │   ├── analyze.py    # AI 분석 API
-│   │   │   ├── badge.py      # 배지 API
-│   │   │   └── mcp.py        # MCP Server API
+│   │   │   └── badge.py      # 배지 API
 │   │   ├── models/           # Pydantic 스키마
 │   │   └── services/         # 비즈니스 로직
 │   │       ├── nuclei_scanner.py
 │   │       ├── claude_analyzer.py
 │   │       └── supabase_client.py
-│   ├── trust_mcp/            # MCP Server 패키지
-│   │   ├── server.py         # Standalone MCP Server
-│   │   └── pyproject.toml    # PyPI 배포용
 │   ├── Dockerfile
 │   └── requirements.txt
+│
+├── mcp-server/               # MCP Server (독립 서비스)
+│   ├── server.py             # FastMCP Streamable HTTP
+│   ├── requirements.txt
+│   └── Dockerfile
 │
 ├── supabase/                 # 데이터베이스
 │   ├── schema.sql            # 테이블 DDL
@@ -220,12 +221,11 @@ Supabase SQL Editor에서 `supabase/schema.sql` 실행
 | `POST` | `/api/badge/{scan_id}` | 배지 발급 |
 | `GET` | `/api/badge/{badge_id}` | 배지 조회 |
 
-### MCP API
+### MCP Server (독립 서비스)
 
-| Method | Endpoint | 설명 |
-|--------|----------|------|
-| `GET` | `/mcp` | MCP 서버 정보 및 설치 가이드 |
-| `*` | `/mcp/*` | MCP Streamable HTTP 프로토콜 |
+MCP 서버는 별도 Cloud Run 서비스로 배포됩니다:
+- **URL**: `https://trust-mcp-knnd76vaqq-du.a.run.app/mcp`
+- **트랜스포트**: Streamable HTTP
 
 ---
 
