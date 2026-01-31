@@ -21,7 +21,7 @@ from app.models.schemas import (
     VulnerabilitySummary,
 )
 from app.services.supabase_client import get_supabase_service
-from app.services.nuclei_scanner import NucleiScanner, calculate_score, diagnose_nuclei_environment
+from app.services.nuclei_scanner import NucleiScanner, calculate_score, diagnose_nuclei_environment, INFO_SEVERITY_OVERRIDE
 
 router = APIRouter(prefix="/api", tags=["scan"])
 
@@ -106,6 +106,25 @@ async def get_scan_status(scan_id: str):
 
     if scan["status"] in ["completed", "processing"]:
         vuln_records = await supabase.get_vulnerabilities_by_scan(scan_id)
+
+        # Reclassify info severities based on INFO_SEVERITY_OVERRIDE
+        for v in vuln_records:
+            if v.get("severity", "").lower() == "info":
+                tid = v.get("template_id", "").lower()
+                for pattern, deduction in INFO_SEVERITY_OVERRIDE.items():
+                    if pattern in tid:
+                        if deduction >= 5:
+                            v["severity"] = "high"
+                        elif deduction >= 3:
+                            v["severity"] = "medium"
+                        elif deduction >= 2:
+                            v["severity"] = "low"
+                        break
+
+        # Sort by severity (critical first, info last)
+        severity_order = {"critical": 0, "high": 1, "medium": 2, "low": 3, "info": 4}
+        vuln_records.sort(key=lambda v: severity_order.get(v.get("severity", "info"), 5))
+
         vulnerabilities = [
             VulnerabilityBase(
                 id=v["id"],
@@ -119,8 +138,8 @@ async def get_scan_status(scan_id: str):
             for v in vuln_records
         ]
 
-        if scan["summary"]:
-            summary = VulnerabilitySummary(**scan["summary"])
+        # Recalculate summary from reclassified severities
+        summary = supabase.calculate_summary(vuln_records)
 
     # Calculate progress for processing scans
     progress = None

@@ -351,35 +351,56 @@ class NucleiScanner:
         return findings
 
 
-# High-risk info templates that should affect score
-# These are "info" severity but indicate real security concerns
-HIGH_RISK_INFO_TEMPLATES = [
-    # EOL (End of Life) versions - no security updates
-    "php-eol", "nginx-eol", "apache-eol", "nodejs-eol", "python-eol",
-    "mysql-eol", "postgresql-eol", "mongodb-eol", "redis-eol",
-    "windows-eol", "ubuntu-eol", "centos-eol", "debian-eol",
-    # Missing security headers
-    "http-missing-security-headers",
-    "strict-transport-security",
-    "content-security-policy",
-    "x-frame-options",
-    "x-content-type-options",
-    "x-xss-protection",
-    "permissions-policy",
-    # Sensitive information exposure
-    "idea-folder-exposure",
-    "git-config",
-    "git-config-exposure",
-    "ds-store-file",
-    "env-file",
-    "htaccess-config",
-    "docker-compose-config",
-    "kubernetes-config",
-    # Server information disclosure
-    "server-status",
-    "server-info",
-    "phpinfo",
-]
+# Info templates severity override
+# Nuclei marks these as "info" but they carry real security risk
+# Points = deduction per finding (0 = ignore, like regular info)
+INFO_SEVERITY_OVERRIDE = {
+    # === Sensitive data exposure (-5 each, high실질적 해킹 위험) ===
+    "env-file": 5,
+    "htaccess-config": 5,
+    "docker-compose-config": 5,
+    "kubernetes-config": 5,
+    "phpinfo": 5,
+    "git-config": 5,
+    "git-config-exposure": 5,
+    "ds-store-file": 5,
+    "server-status": 5,
+    "server-info": 5,
+
+    # === Missing security headers (-3 each, medium급) ===
+    "http-missing-security-headers": 3,
+    "strict-transport-security": 3,
+    "content-security-policy": 3,
+    "x-frame-options": 3,
+    "x-content-type-options": 3,
+    "x-xss-protection": 3,
+    "permissions-policy": 3,
+
+    # === Access control issues (-3 each, medium급) ===
+    "xff-403-bypass": 3,
+    "open-redirect": 3,
+    "cors-misconfig": 3,
+
+    # === EOL versions (-2 each, low급) ===
+    "php-eol": 2,
+    "nginx-eol": 2,
+    "apache-eol": 2,
+    "nodejs-eol": 2,
+    "python-eol": 2,
+    "mysql-eol": 2,
+    "postgresql-eol": 2,
+    "mongodb-eol": 2,
+    "redis-eol": 2,
+    "windows-eol": 2,
+    "ubuntu-eol": 2,
+    "centos-eol": 2,
+    "debian-eol": 2,
+
+    # === Folder/file exposure (-2 each, low급) ===
+    "idea-folder-exposure": 2,
+
+    # 여기 없는 info template은 0점 (tech-detect, waf-detect, whois 등)
+}
 
 
 def calculate_score(vulnerabilities: list[dict]) -> tuple[int, str]:
@@ -388,11 +409,11 @@ def calculate_score(vulnerabilities: list[dict]) -> tuple[int, str]:
 
     Scoring:
     - Start: 100 points
-    - Critical: -25 (max -50)
-    - High: -15 (max -30)
-    - Medium: -5 (max -15)
-    - Low: -2 (max -6)
-    - High-risk Info: -1 each (no cap - EOL versions, missing headers are real risks)
+    - Critical: -25 each (max -50)
+    - High: -15 each (max -30)
+    - Medium: -5 each (max -15)
+    - Low: -2 each (max -6)
+    - Info: per-template override via INFO_SEVERITY_OVERRIDE (no cap)
     - Regular Info: -0
 
     Grades:
@@ -420,11 +441,13 @@ def calculate_score(vulnerabilities: list[dict]) -> tuple[int, str]:
         if severity in severity_counts:
             severity_counts[severity] += 1
 
-        # High-risk info vulnerabilities: deduct immediately (no cap per Option B)
+        # Info templates: look up per-template deduction
         if severity == "info":
             template_id = vuln.get("template_id", "").lower()
-            if any(t in template_id for t in HIGH_RISK_INFO_TEMPLATES):
-                score -= 1
+            for pattern, deduction in INFO_SEVERITY_OVERRIDE.items():
+                if pattern in template_id:
+                    score -= deduction
+                    break
 
     # Apply deductions with caps for critical/high/medium/low
     score -= min(severity_counts["critical"] * 25, 50)
