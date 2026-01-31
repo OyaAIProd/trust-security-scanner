@@ -85,32 +85,55 @@ async def diagnose_nuclei_environment() -> dict:
 
 
 class NucleiScanner:
-    """Async Nuclei security scanner service"""
+    """Async Nuclei security scanner service - Optimized for Vibe Coders"""
 
     # Severity levels
     ALL_SEVERITIES = ["info", "low", "medium", "high", "critical"]
 
-    # Scan mode configurations
+    # =================================================================
+    # VIBE CODER 최적화 템플릿 태그 (2GB 메모리 제한 고려)
+    # - 바이브코더가 자주 실수하는 보안 이슈에 집중
+    # - CVE 태그 제외 (수천 개 → 메모리 폭발 주범)
+    # - 실제 취약점 탐지 + 메모리 효율 균형
+    # =================================================================
+
+    # 정보 노출/설정 오류 태그 (~200-300 템플릿)
+    EXPOSURE_TAGS = ["exposure", "misconfig", "token", "config"]
+
+    # 실제 취약점 태그 (~300-500 템플릿) - 이게 핵심!
+    VULN_TAGS = ["sqli", "xss", "lfi", "rce", "ssrf", "injection"]
+
+    # 부가 정보 태그 (~100-200 템플릿)
+    INFO_TAGS = ["panel", "tech", "eol"]
+
+    # Scan mode configurations - 2GB Cloud Run 최적화
+    # 모든 모드에서 실제 취약점(sqli, xss 등) 탐지 가능하도록 구성
     SCAN_CONFIGS = {
         ScanMode.TECH: {
+            # 기술 스택 탐지만 (가장 가벼움)
             "severity": ["info", "low", "medium", "high", "critical"],
             "tags": ["tech"],
-            "timeout": 120,
+            "timeout": 60,
         },
         ScanMode.QUICK: {
+            # 핵심 취약점 + 민감 정보 노출 (~500-700 템플릿)
+            # sqli, xss 포함하여 실제 취약점 탐지 가능
             "severity": ["info", "low", "medium", "high", "critical"],
-            "tags": None,  # Run all HTTP templates for better coverage
-            "timeout": 180,
+            "tags": ["sqli", "xss", "lfi", "rce", "exposure", "misconfig", "token"],
+            "timeout": 120,
         },
         ScanMode.FULL: {
+            # 전체 실용 스캔 (~800-1000 템플릿, CVE 제외)
+            # 2GB 메모리 내에서 최대한의 커버리지
             "severity": ["info", "low", "medium", "high", "critical"],
-            "tags": None,  # All templates
-            "timeout": 600,
+            "tags": ["sqli", "xss", "lfi", "rce", "ssrf", "injection", "exposure", "misconfig", "token", "config", "panel", "tech", "eol"],
+            "timeout": 180,
         },
         ScanMode.CRITICAL: {
+            # 심각한 취약점만 (가장 빠름)
             "severity": ["high", "critical"],
-            "tags": None,
-            "timeout": 300,
+            "tags": ["sqli", "xss", "rce", "ssrf", "injection", "exposure", "token"],
+            "timeout": 90,
         },
     }
 
@@ -261,28 +284,32 @@ class NucleiScanner:
         tags: Optional[list[str]],
         output_file: str
     ) -> list[str]:
-        """Build Nuclei command line arguments"""
-        # Use http/ templates directory for web scanning
-        templates_dir = self.settings.nuclei_templates_dir or "/root/nuclei-templates"
-        http_templates = f"{templates_dir}/http"
+        """Build Nuclei command line arguments - Vibe Coder 최적화"""
 
+        # 기본 명령어 (태그 기반 - 2GB 메모리 최적화)
         cmd = [
             "nuclei",
             "-u", self.target_url,
-            "-t", http_templates,  # Use HTTP templates only
             "-severity", ",".join(severity),
-            "-jsonl",  # JSON Lines output
-            "-o", output_file,  # Output file
+            "-jsonl",
+            "-o", output_file,
             "-timeout", "10",
             "-rl", str(self.settings.nuclei_rate_limit),
-            "-bs", "25",
-            "-c", str(self.settings.nuclei_concurrency),
-            "-nc",  # No color
-            "-stats",  # Show progress stats
+            "-bs", "10",  # 배치 사이즈 (메모리 절약)
+            "-c", "10",   # 동시성 (메모리 절약)
+            "-hbs", "5",  # 헤드리스 배치 사이즈
+            "-mhe", "5",  # 최대 호스트 에러
+            "-nc",
+            "-stats",
+            "-silent",    # 불필요한 출력 줄임
         ]
 
+        # 태그 기반 필터링 (필수) - 전체 템플릿 로드 방지
         if tags:
             cmd.extend(["-tags", ",".join(tags)])
+        else:
+            # 태그가 없으면 기본 core 태그 사용 (안전장치)
+            cmd.extend(["-tags", ",".join(self.CORE_TAGS)])
 
         return cmd
 
