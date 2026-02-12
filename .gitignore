@@ -89,3 +89,14 @@ logs/
 
 # Ignore folder
 ignore/
+
+# Documents & media (non-development files)
+*.pdf
+*.docx
+*.doc
+*.pptx
+*.ppt
+*.mp4
+*.gif
+본선/
+.playwright-mcp/
