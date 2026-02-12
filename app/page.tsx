@@ -2,12 +2,12 @@
 
 import { useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { LandingView } from "@/components/trust/landing-view";
+import { LandingView, saveScanToHistory } from "@/components/trust/landing-view";
 import { ScanningView } from "@/components/trust/scanning-view";
 import { DashboardView } from "@/components/trust/dashboard-view";
 import { MCPView } from "@/components/trust/mcp-view";
 import type { ScanResult } from "@/lib/types";
-import { startScan } from "@/lib/api";
+import { startScan, getScanStatus } from "@/lib/api";
 
 export type AppState = "landing" | "scanning" | "dashboard" | "mcp";
 
@@ -27,6 +27,7 @@ export default function TrustApp() {
       // Start the scan via API
       const response = await startScan(target, "quick");
       setScanId(response.scan_id);
+      saveScanToHistory(response.scan_id);
     } catch (error) {
       console.error("Failed to start scan:", error);
       setScanError(error instanceof Error ? error.message : "Failed to start scan");
@@ -37,6 +38,10 @@ export default function TrustApp() {
   const handleScanComplete = (result: ScanResult) => {
     setScanResult(result);
     setAppState("dashboard");
+    // Update URL to shareable report path
+    if (result.scan_id) {
+      window.history.pushState(null, "", `/report/${result.scan_id}`);
+    }
   };
 
   const handleScanError = (error: string) => {
@@ -54,6 +59,20 @@ export default function TrustApp() {
     setScanResult(null);
     setScanError(null);
     setAppState("landing");
+    // Reset URL back to root
+    window.history.pushState(null, "", "/");
+  };
+
+  const handleViewReport = async (reportScanId: string) => {
+    try {
+      const result = await getScanStatus(reportScanId);
+      setScanResult(result);
+      setScanId(reportScanId);
+      setAppState("dashboard");
+      window.history.pushState(null, "", `/report/${reportScanId}`);
+    } catch (error) {
+      console.error("Failed to load report:", error);
+    }
   };
 
   return (
@@ -83,7 +102,7 @@ export default function TrustApp() {
             exit={{ opacity: 0, y: -20 }}
             transition={{ duration: 0.4 }}
           >
-            <LandingView onStartScan={handleStartScan} onNavigateToMcp={() => setAppState("mcp")} />
+            <LandingView onStartScan={handleStartScan} onNavigateToMcp={() => setAppState("mcp")} onViewReport={handleViewReport} />
           </motion.div>
         )}
 

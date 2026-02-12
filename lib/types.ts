@@ -95,6 +95,22 @@ export interface AnalyzeResponse {
   vulnerabilities: VulnerabilityWithAnalysis[];
 }
 
+// Recent scan item
+export interface RecentScanItem {
+  scan_id: string;
+  target_url: string;
+  score?: number;
+  grade?: string;
+  summary?: VulnerabilitySummary;
+  scan_mode?: string;
+  created_at: string;
+  completed_at?: string;
+}
+
+export interface RecentScansResponse {
+  scans: RecentScanItem[];
+}
+
 // UI Helper types
 export interface SeverityConfig {
   label: string;

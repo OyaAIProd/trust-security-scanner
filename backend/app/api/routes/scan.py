@@ -5,10 +5,13 @@ GET /api/scan/{scan_id} - Get scan status and results
 """
 
 import asyncio
+import ipaddress
+import socket
 from datetime import datetime
 from typing import Optional
+from urllib.parse import urlparse
 
-from fastapi import APIRouter, HTTPException, BackgroundTasks
+from fastapi import APIRouter, HTTPException, BackgroundTasks, Request
 
 from app.models.schemas import (
     ScanRequest,
@@ -19,9 +22,67 @@ from app.models.schemas import (
     ScanCreate,
     VulnerabilityBase,
     VulnerabilitySummary,
+    RecentScanItem,
+    RecentScansResponse,
 )
+from app.config import get_settings
+from app.limiter import limiter
 from app.services.supabase_client import get_supabase_service
 from app.services.nuclei_scanner import NucleiScanner, calculate_score, diagnose_nuclei_environment, INFO_SEVERITY_OVERRIDE
+
+# SSRF protection: blocked hostnames (cloud metadata endpoints)
+BLOCKED_HOSTNAMES = {
+    "metadata.google.internal",
+    "metadata.goog",
+    "169.254.169.254",
+}
+
+# Private/reserved IP networks that must not be scanned
+PRIVATE_NETWORKS = [
+    ipaddress.ip_network("10.0.0.0/8"),
+    ipaddress.ip_network("172.16.0.0/12"),
+    ipaddress.ip_network("192.168.0.0/16"),
+    ipaddress.ip_network("127.0.0.0/8"),
+    ipaddress.ip_network("169.254.0.0/16"),
+    ipaddress.ip_network("::1/128"),
+]
+
+
+def validate_scan_target(url: str) -> None:
+    """Validate that the scan target URL does not point to internal/private resources."""
+    parsed = urlparse(url)
+    hostname = parsed.hostname
+
+    if not hostname:
+        raise HTTPException(status_code=400, detail="Invalid URL: no hostname found")
+
+    # Block known cloud metadata hostnames
+    if hostname.lower() in BLOCKED_HOSTNAMES:
+        raise HTTPException(status_code=400, detail="Scanning internal cloud metadata endpoints is not allowed")
+
+    # Block localhost aliases
+    if hostname.lower() in ("localhost", "0.0.0.0"):
+        raise HTTPException(status_code=400, detail="Scanning localhost is not allowed")
+
+    # Resolve DNS and check all resulting IPs
+    try:
+        addrinfos = socket.getaddrinfo(hostname, None)
+    except socket.gaierror:
+        raise HTTPException(status_code=400, detail=f"Could not resolve hostname: {hostname}")
+
+    for family, _, _, _, sockaddr in addrinfos:
+        ip_str = sockaddr[0]
+        try:
+            ip = ipaddress.ip_address(ip_str)
+        except ValueError:
+            continue
+        for network in PRIVATE_NETWORKS:
+            if ip in network:
+                raise HTTPException(
+                    status_code=400,
+                    detail="Scanning private/internal IP addresses is not allowed",
+                )
+
 
 router = APIRouter(prefix="/api", tags=["scan"])
 
@@ -36,9 +97,11 @@ SCAN_EXPECTED_TIMES = {
 
 
 @router.post("/scan", response_model=ScanStartResponse)
+@limiter.limit("5/minute")
 async def start_scan(
+    http_request: Request,
     request: ScanRequest,
-    background_tasks: BackgroundTasks
+    background_tasks: BackgroundTasks,
 ):
     """
     Start a new security scan
@@ -56,6 +119,9 @@ async def start_scan(
     # Normalize URL
     if not target_url.startswith(("http://", "https://")):
         target_url = f"https://{target_url}"
+
+    # SSRF protection: block internal/private targets
+    validate_scan_target(target_url)
 
     # Create scan record
     scan_data = ScanCreate(
@@ -83,6 +149,34 @@ async def start_scan(
         target_url=target_url,
         created_at=datetime.fromisoformat(scan["created_at"].replace("Z", "+00:00"))
     )
+
+
+@router.get("/scans/recent", response_model=RecentScansResponse)
+async def get_recent_scans(limit: int = 20):
+    """
+    Get recent completed scans
+
+    - **limit**: Maximum number of scans to return (default 20, max 50)
+    """
+    limit = min(max(limit, 1), 50)
+    supabase = get_supabase_service()
+
+    scans = await supabase.get_recent_scans(limit)
+
+    items = []
+    for s in scans:
+        items.append(RecentScanItem(
+            scan_id=s["id"],
+            target_url=s["target_url"],
+            score=s.get("score"),
+            grade=s.get("grade"),
+            summary=s.get("summary"),
+            scan_mode=s.get("scan_mode"),
+            created_at=datetime.fromisoformat(s["created_at"].replace("Z", "+00:00")),
+            completed_at=datetime.fromisoformat(s["completed_at"].replace("Z", "+00:00")) if s.get("completed_at") else None,
+        ))
+
+    return RecentScansResponse(scans=items)
 
 
 @router.get("/scan/{scan_id}", response_model=ScanStatusResponse)
@@ -229,11 +323,19 @@ async def run_scan_background(
 
 
 @router.get("/diagnose")
-async def diagnose():
+async def diagnose(request: Request):
     """
     Diagnose Nuclei environment
-    Use this endpoint to troubleshoot Cloud Run issues
+    Use this endpoint to troubleshoot Cloud Run issues.
+    Protected by admin secret in production.
     """
+    settings = get_settings()
+
+    if settings.environment == "production":
+        admin_secret = request.headers.get("X-Admin-Secret", "")
+        if not settings.admin_secret or admin_secret != settings.admin_secret:
+            raise HTTPException(status_code=403, detail="Forbidden")
+
     try:
         diagnostics = await diagnose_nuclei_environment()
         return {

@@ -9,6 +9,7 @@ import type {
   ScanResult,
   AnalyzeRequest,
   AnalyzeResponse,
+  RecentScansResponse,
 } from "./types";
 
 // API base URL - uses environment variable or defaults to localhost
@@ -194,4 +195,16 @@ export async function generateBadge(scanId: string): Promise<BadgeResponse> {
  */
 export async function getBadge(scanId: string): Promise<BadgeResponse> {
   return apiFetch<BadgeResponse>(`/api/badge/${scanId}`);
+}
+
+/**
+ * Get recent completed scans
+ *
+ * @param limit - Maximum number of scans to return (default 20)
+ * @returns List of recent completed scans
+ */
+export async function getRecentScans(
+  limit: number = 20
+): Promise<RecentScansResponse> {
+  return apiFetch<RecentScansResponse>(`/api/scans/recent?limit=${limit}`);
 }

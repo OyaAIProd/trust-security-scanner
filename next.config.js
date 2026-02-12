@@ -38,6 +38,18 @@ const nextConfig = {
             key: 'Referrer-Policy',
             value: 'strict-origin-when-cross-origin',
           },
+          {
+            key: 'Content-Security-Policy',
+            value: [
+              "default-src 'self'",
+              "script-src 'self' 'unsafe-inline' 'unsafe-eval'",
+              "style-src 'self' 'unsafe-inline'",
+              "connect-src 'self' https://trust-backend-knnd76vaqq-du.a.run.app https://sdqhirgvqplcdjmgbjxj.supabase.co",
+              "img-src 'self' data: blob: https:",
+              "font-src 'self' data:",
+              "frame-ancestors 'none'",
+            ].join('; ')
+          },
         ],
       },
     ];

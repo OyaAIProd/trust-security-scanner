@@ -17,6 +17,8 @@ import {
   Loader2,
   Copy,
   ExternalLink,
+  Search,
+  Share2,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { AppState } from "@/app/page";
@@ -54,6 +56,9 @@ export function DashboardView({ scanResult, onNavigate, onNewScan }: DashboardVi
   const [badge, setBadge] = useState<BadgeResponse | null>(null);
   const [isGeneratingBadge, setIsGeneratingBadge] = useState(false);
   const [copiedAfterCode, setCopiedAfterCode] = useState<string | null>(null);
+  const [severityFilter, setSeverityFilter] = useState<string | null>(null);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [copiedShareLink, setCopiedShareLink] = useState(false);
 
   const score = scanResult?.score ?? 68;
   const grade = scanResult?.grade ?? "B-";
@@ -114,6 +119,18 @@ export function DashboardView({ scanResult, onNavigate, onNewScan }: DashboardVi
       setTimeout(() => setCopiedAfterCode(null), 2000);
     } catch (error) {
       console.error("Failed to copy:", error);
+    }
+  };
+
+  const handleShareReport = async () => {
+    if (!scanResult?.scan_id) return;
+    const url = `${window.location.origin}/report/${scanResult.scan_id}`;
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopiedShareLink(true);
+      setTimeout(() => setCopiedShareLink(false), 2000);
+    } catch (error) {
+      console.error("Failed to copy share link:", error);
     }
   };
 
@@ -205,8 +222,24 @@ export function DashboardView({ scanResult, onNavigate, onNewScan }: DashboardVi
 
   const gradeConfig = GRADE_CONFIGS[grade] || GRADE_CONFIGS["B"];
 
+  // Filter vulnerabilities
+  const filteredVulns = vulns.filter((v) => {
+    if (severityFilter && v.severity.toLowerCase() !== severityFilter) return false;
+    if (searchQuery && !v.name.toLowerCase().includes(searchQuery.toLowerCase())) return false;
+    return true;
+  });
+
   // Check if there are unanalyzed vulnerabilities
   const hasUnanalyzed = vulns.some((v) => !v.ai_analyzed);
+
+  const severityButtons: { key: string | null; label: string }[] = [
+    { key: null, label: "All" },
+    { key: "critical", label: "Critical" },
+    { key: "high", label: "High" },
+    { key: "medium", label: "Medium" },
+    { key: "low", label: "Low" },
+    { key: "info", label: "Info" },
+  ];
 
   return (
     <div className="min-h-screen">
@@ -220,6 +253,19 @@ export function DashboardView({ scanResult, onNavigate, onNewScan }: DashboardVi
           <span className="text-lg font-semibold text-foreground">Trust</span>
         </button>
         <div className="flex items-center gap-4">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={handleShareReport}
+            className="border-[#00f3ff]/30 text-[#00f3ff] hover:bg-[#00f3ff]/10"
+          >
+            {copiedShareLink ? (
+              <Check className="w-4 h-4 mr-2" />
+            ) : (
+              <Share2 className="w-4 h-4 mr-2" />
+            )}
+            {copiedShareLink ? "Copied!" : "Share Report"}
+          </Button>
           <Button
             variant="outline"
             size="sm"
@@ -346,19 +392,63 @@ export function DashboardView({ scanResult, onNavigate, onNewScan }: DashboardVi
             )}
           </div>
 
+          {/* Filters */}
+          {vulns.length > 0 && (
+            <div className="mb-4 space-y-3">
+              <div className="flex flex-wrap items-center gap-2">
+                {severityButtons.map((btn) => {
+                  const isActive = severityFilter === btn.key;
+                  const config = btn.key ? SEVERITY_CONFIGS[btn.key as Severity] : null;
+                  return (
+                    <button
+                      key={btn.label}
+                      onClick={() => setSeverityFilter(btn.key)}
+                      className={`px-3 py-1.5 rounded-full text-xs font-medium transition-colors ${
+                        isActive
+                          ? config
+                            ? `${config.bgColor} ${config.color} border ${config.borderColor}`
+                            : "bg-[#00f3ff]/20 text-[#00f3ff] border border-[#00f3ff]/30"
+                          : "border border-white/10 text-muted-foreground hover:border-white/20 hover:text-foreground"
+                      }`}
+                    >
+                      {btn.label}
+                    </button>
+                  );
+                })}
+              </div>
+              <div className="relative">
+                <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Search vulnerabilities..."
+                  className="w-full sm:w-80 glass rounded-lg pl-9 pr-4 py-2 text-sm bg-transparent border border-white/10 outline-none text-foreground placeholder:text-muted-foreground focus:border-[#00f3ff]/30 transition-colors"
+                />
+              </div>
+              {(severityFilter || searchQuery) && (
+                <p className="text-xs text-muted-foreground">
+                  Showing {filteredVulns.length} of {vulns.length} vulnerabilities
+                </p>
+              )}
+            </div>
+          )}
+
           <div className="space-y-3">
-            {vulns.length === 0 ? (
+            {filteredVulns.length === 0 ? (
               <div className="glass rounded-xl p-8 text-center">
                 <Shield className="w-12 h-12 text-green-400 mx-auto mb-4" />
                 <h3 className="text-lg font-semibold text-foreground mb-2">
-                  No Vulnerabilities Found
+                  {vulns.length === 0 ? "No Vulnerabilities Found" : "No Matching Vulnerabilities"}
                 </h3>
                 <p className="text-muted-foreground">
-                  Great job! Your application passed all security checks.
+                  {vulns.length === 0
+                    ? "Great job! Your application passed all security checks."
+                    : "Try adjusting your filters or search query."}
                 </p>
               </div>
             ) : (
-              vulns.map((vuln, index) => {
+              filteredVulns.map((vuln, index) => {
                 const severityConfig = getSeverityConfig(vuln.severity);
                 const isAnalyzing = analyzingIds.has(vuln.id);
 

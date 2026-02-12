@@ -77,6 +77,18 @@ class SupabaseService:
             return result.data[0]
         raise Exception(f"Failed to update scan {scan_id}")
 
+    async def get_recent_scans(self, limit: int = 20) -> list[dict]:
+        """Get recent completed scans, ordered by creation date descending"""
+        result = (
+            self.client.table("scans")
+            .select("id, target_url, score, grade, summary, scan_mode, created_at, completed_at")
+            .eq("status", "completed")
+            .order("created_at", desc=True)
+            .limit(limit)
+            .execute()
+        )
+        return result.data or []
+
     # ==================== VULNERABILITIES ====================
 
     async def create_vulnerability(self, vuln_data: VulnerabilityCreate) -> dict:

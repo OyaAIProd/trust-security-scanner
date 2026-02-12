@@ -32,6 +32,9 @@ class Settings:
     # Scan output directory
     scan_output_dir: str = os.getenv("SCAN_OUTPUT_DIR", "/tmp/trust_scans")
 
+    # Admin
+    admin_secret: str = os.getenv("ADMIN_SECRET", "")
+
     def __init__(self):
         # Create scan output directory if it doesn't exist
         os.makedirs(self.scan_output_dir, exist_ok=True)

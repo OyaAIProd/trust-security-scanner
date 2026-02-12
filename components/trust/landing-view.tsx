@@ -2,25 +2,145 @@
 
 import React from "react"
 
-import { useState } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { motion } from "framer-motion";
-import { Shield, Github, Globe, Sparkles, Lock, Zap, Bot, ArrowRight } from "lucide-react";
+import { Shield, Github, Globe, Sparkles, Lock, Zap, Bot, ArrowRight, Clock, ExternalLink } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { getRecentScans } from "@/lib/api";
+import { GRADE_CONFIGS } from "@/lib/types";
+import type { RecentScanItem } from "@/lib/types";
+
+function validateUrl(url: string): { valid: boolean; error?: string } {
+  const trimmed = url.trim();
+  if (!trimmed) return { valid: false };
+
+  // Extract hostname from URL or raw domain
+  let hostname = trimmed;
+  try {
+    // If it looks like a URL with protocol, parse it
+    if (/^https?:\/\//i.test(trimmed)) {
+      hostname = new URL(trimmed).hostname;
+    } else if (trimmed.includes("/")) {
+      // Has a path but no protocol - try adding one for parsing
+      hostname = new URL("https://" + trimmed).hostname;
+    }
+  } catch {
+    // Not a valid URL format, treat the whole string as hostname
+  }
+
+  // Must contain a dot (domain-like)
+  if (!hostname.includes(".")) {
+    return { valid: false, error: "Please enter a valid domain or URL (e.g., example.com)" };
+  }
+
+  // Block localhost
+  const lower = hostname.toLowerCase();
+  if (lower === "localhost" || lower === "0.0.0.0") {
+    return { valid: false, error: "Internal addresses are not allowed" };
+  }
+
+  // Block internal/private IPs
+  const ipMatch = hostname.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
+  if (ipMatch) {
+    const [, a, b] = ipMatch.map(Number);
+    if (
+      a === 127 ||                           // 127.*
+      a === 10 ||                            // 10.*
+      (a === 172 && b >= 16 && b <= 31) ||   // 172.16-31.*
+      (a === 192 && b === 168) ||            // 192.168.*
+      (a === 169 && b === 254)               // 169.254.*
+    ) {
+      return { valid: false, error: "Internal/private IP addresses are not allowed" };
+    }
+  }
+
+  return { valid: true };
+}
+
+const SCAN_HISTORY_KEY = "trust_scan_ids";
+
+export function saveScanToHistory(scanId: string) {
+  try {
+    const stored = localStorage.getItem(SCAN_HISTORY_KEY);
+    const ids: string[] = stored ? JSON.parse(stored) : [];
+    if (!ids.includes(scanId)) {
+      ids.unshift(scanId);
+      if (ids.length > 20) ids.pop();
+      localStorage.setItem(SCAN_HISTORY_KEY, JSON.stringify(ids));
+    }
+  } catch {
+    // localStorage unavailable
+  }
+}
+
+function getMyScanIds(): string[] {
+  try {
+    const stored = localStorage.getItem(SCAN_HISTORY_KEY);
+    return stored ? JSON.parse(stored) : [];
+  } catch {
+    return [];
+  }
+}
+
+function formatTimeAgo(dateStr: string): string {
+  const date = new Date(dateStr);
+  const now = new Date();
+  const diffMs = now.getTime() - date.getTime();
+  const diffMin = Math.floor(diffMs / 60000);
+  if (diffMin < 1) return "just now";
+  if (diffMin < 60) return `${diffMin}m ago`;
+  const diffHr = Math.floor(diffMin / 60);
+  if (diffHr < 24) return `${diffHr}h ago`;
+  const diffDay = Math.floor(diffHr / 24);
+  if (diffDay < 7) return `${diffDay}d ago`;
+  return date.toLocaleDateString();
+}
+
+function getTotalVulns(summary?: { critical: number; high: number; medium: number; low: number; info: number }): number {
+  if (!summary) return 0;
+  return summary.critical + summary.high + summary.medium + summary.low + summary.info;
+}
 
 interface LandingViewProps {
   onStartScan: (target: string) => void | Promise<void>;
   onNavigateToMcp?: () => void;
+  onViewReport?: (scanId: string) => void;
 }
 
-export function LandingView({ onStartScan, onNavigateToMcp }: LandingViewProps) {
+export function LandingView({ onStartScan, onNavigateToMcp, onViewReport }: LandingViewProps) {
   const [inputValue, setInputValue] = useState("");
   const [isFocused, setIsFocused] = useState(false);
+  const [urlError, setUrlError] = useState<string | null>(null);
+  const [recentScans, setRecentScans] = useState<RecentScanItem[]>([]);
+  const [historyTab, setHistoryTab] = useState<"all" | "mine">("all");
+  const [myScanIds, setMyScanIds] = useState<string[]>([]);
+
+  const handleInputChange = useCallback((value: string) => {
+    setInputValue(value);
+    if (urlError) setUrlError(null);
+  }, [urlError]);
+
+  useEffect(() => {
+    setMyScanIds(getMyScanIds());
+    getRecentScans(20)
+      .then((res) => setRecentScans(res.scans))
+      .catch(() => {});
+  }, []);
+
+  const displayedScans = historyTab === "mine"
+    ? recentScans.filter((s) => myScanIds.includes(s.scan_id))
+    : recentScans;
+
+  const isUrlValid = inputValue.trim() ? validateUrl(inputValue).valid : false;
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (inputValue.trim()) {
-      onStartScan(inputValue.trim());
+    const result = validateUrl(inputValue);
+    if (!result.valid) {
+      setUrlError(result.error || "Please enter a valid URL");
+      return;
     }
+    onStartScan(inputValue.trim());
   };
 
   return (
@@ -113,7 +233,7 @@ export function LandingView({ onStartScan, onNavigateToMcp }: LandingViewProps) 
                 <input
                   type="text"
                   value={inputValue}
-                  onChange={(e) => setInputValue(e.target.value)}
+                  onChange={(e) => handleInputChange(e.target.value)}
                   onFocus={() => setIsFocused(true)}
                   onBlur={() => setIsFocused(false)}
                   placeholder="Enter URL or GitHub Repository"
@@ -121,7 +241,7 @@ export function LandingView({ onStartScan, onNavigateToMcp }: LandingViewProps) 
                 />
                 <Button
                   type="submit"
-                  disabled={!inputValue.trim()}
+                  disabled={!inputValue.trim() || !isUrlValid}
                   className="bg-[#00f3ff] text-background hover:bg-[#00f3ff]/90 font-semibold px-6 py-6 rounded-xl disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   <Zap className="w-5 h-5 mr-2" />
@@ -129,6 +249,9 @@ export function LandingView({ onStartScan, onNavigateToMcp }: LandingViewProps) 
                 </Button>
               </div>
             </motion.div>
+            {urlError && (
+              <p className="text-red-400 text-sm mt-2">{urlError}</p>
+            )}
           </form>
 
           {/* Quick examples */}
@@ -146,7 +269,7 @@ export function LandingView({ onStartScan, onNavigateToMcp }: LandingViewProps) 
               <button
                 key={example}
                 type="button"
-                onClick={() => setInputValue(example)}
+                onClick={() => handleInputChange(example)}
                 className="text-sm text-[#00f3ff]/70 hover:text-[#00f3ff] underline underline-offset-2 cursor-pointer transition-colors"
               >
                 {example}
@@ -201,6 +324,118 @@ export function LandingView({ onStartScan, onNavigateToMcp }: LandingViewProps) 
             </motion.div>
           ))}
         </motion.div>
+
+        {/* Recent Scans Section */}
+        {recentScans.length > 0 && (
+          <motion.div
+            initial={{ opacity: 0, y: 40 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.6, delay: 1.0 }}
+            className="w-full max-w-5xl mx-auto mt-20 px-4"
+          >
+            <div className="flex items-center justify-between mb-6">
+              <div className="flex items-center gap-3">
+                <Clock className="w-5 h-5 text-[#00f3ff]" />
+                <h2 className="text-xl font-semibold text-foreground">Recent Scans</h2>
+              </div>
+              <div className="flex gap-1 glass rounded-lg p-1">
+                <button
+                  onClick={() => setHistoryTab("all")}
+                  className={`px-3 py-1.5 rounded-md text-sm transition-colors ${
+                    historyTab === "all"
+                      ? "bg-[#00f3ff]/20 text-[#00f3ff]"
+                      : "text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  All
+                </button>
+                <button
+                  onClick={() => setHistoryTab("mine")}
+                  className={`px-3 py-1.5 rounded-md text-sm transition-colors ${
+                    historyTab === "mine"
+                      ? "bg-[#00f3ff]/20 text-[#00f3ff]"
+                      : "text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  My Scans
+                </button>
+              </div>
+            </div>
+
+            {displayedScans.length === 0 ? (
+              <div className="glass rounded-2xl p-8 text-center">
+                <p className="text-muted-foreground text-sm">
+                  {historyTab === "mine"
+                    ? "No scans yet. Start your first scan above!"
+                    : "No recent scans available."}
+                </p>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4">
+                {displayedScans.slice(0, 5).map((scan, index) => {
+                  const gradeConfig = scan.grade ? GRADE_CONFIGS[scan.grade] : null;
+                  const totalVulns = getTotalVulns(scan.summary);
+                  return (
+                    <motion.button
+                      key={scan.scan_id}
+                      initial={{ opacity: 0, y: 10 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{ duration: 0.3, delay: 1.1 + index * 0.05 }}
+                      onClick={() => onViewReport?.(scan.scan_id)}
+                      className="glass rounded-2xl p-5 text-left hover:bg-white/[0.04] transition-all group cursor-pointer"
+                    >
+                      <div className="flex items-start justify-between mb-3">
+                        <div className="flex-1 min-w-0">
+                          <p className="text-sm font-medium text-foreground truncate" title={scan.target_url}>
+                            {scan.target_url.replace(/^https?:\/\//, "")}
+                          </p>
+                          <p className="text-xs text-muted-foreground mt-1">
+                            {formatTimeAgo(scan.created_at)}
+                          </p>
+                        </div>
+                        <ExternalLink className="w-4 h-4 text-muted-foreground opacity-0 group-hover:opacity-100 transition-opacity flex-shrink-0 ml-2" />
+                      </div>
+
+                      <div className="flex items-end justify-between">
+                        <div>
+                          {scan.grade && (
+                            <span className={`text-2xl font-bold ${gradeConfig?.color || "text-gray-400"}`}>
+                              {scan.grade}
+                            </span>
+                          )}
+                          {scan.score !== undefined && scan.score !== null && (
+                            <span className="text-xs text-muted-foreground ml-1.5">
+                              {scan.score}/100
+                            </span>
+                          )}
+                        </div>
+                        <div className="text-right">
+                          <span className="text-xs text-muted-foreground">
+                            {totalVulns} {totalVulns === 1 ? "issue" : "issues"}
+                          </span>
+                          {scan.summary && (scan.summary.critical > 0 || scan.summary.high > 0) && (
+                            <div className="flex gap-1 mt-1 justify-end">
+                              {scan.summary.critical > 0 && (
+                                <span className="text-[10px] px-1.5 py-0.5 rounded bg-red-500/20 text-red-400">
+                                  {scan.summary.critical}C
+                                </span>
+                              )}
+                              {scan.summary.high > 0 && (
+                                <span className="text-[10px] px-1.5 py-0.5 rounded bg-red-400/20 text-red-300">
+                                  {scan.summary.high}H
+                                </span>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    </motion.button>
+                  );
+                })}
+              </div>
+            )}
+          </motion.div>
+        )}
       </div>
     </div>
   );

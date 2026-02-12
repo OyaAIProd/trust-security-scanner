@@ -3,8 +3,9 @@ Trust Backend Analyze API Routes
 POST /api/analyze - Analyze vulnerabilities with Claude AI
 """
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Request
 
+from app.limiter import limiter
 from app.models.schemas import (
     AnalyzeRequest,
     AnalyzeResponse,
@@ -20,7 +21,8 @@ router = APIRouter(prefix="/api", tags=["analyze"])
 
 
 @router.post("/analyze", response_model=AnalyzeResponse)
-async def analyze_vulnerabilities(request: AnalyzeRequest):
+@limiter.limit("10/minute")
+async def analyze_vulnerabilities(http_request: Request, request: AnalyzeRequest):
     """
     Analyze vulnerabilities with Claude AI
 

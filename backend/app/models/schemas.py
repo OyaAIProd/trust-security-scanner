@@ -123,6 +123,23 @@ class ScanStatusResponse(BaseModel):
     completed_at: Optional[datetime] = None
 
 
+class RecentScanItem(BaseModel):
+    """A single recent scan entry"""
+    scan_id: str
+    target_url: str
+    score: Optional[int] = None
+    grade: Optional[str] = None
+    summary: Optional[VulnerabilitySummary] = None
+    scan_mode: Optional[str] = None
+    created_at: datetime
+    completed_at: Optional[datetime] = None
+
+
+class RecentScansResponse(BaseModel):
+    """Response for recent scans list"""
+    scans: list[RecentScanItem]
+
+
 class AnalyzeResponse(BaseModel):
     """Response from AI analysis"""
     analyzed_count: int
