@@ -58,6 +58,16 @@ async def lifespan(app: FastAPI):
     else:
         print("WARNING: No nuclei templates directory found!")
 
+    # Cleanup expired AI cache entries on startup
+    try:
+        from app.services.supabase_client import get_supabase_service
+        supabase = get_supabase_service()
+        deleted = await supabase.cleanup_expired_cache(days=30)
+        if deleted > 0:
+            print(f"Cleaned up {deleted} expired AI cache entries")
+    except Exception as e:
+        print(f"AI cache cleanup failed (non-critical): {e}")
+
     yield
 
     # Shutdown

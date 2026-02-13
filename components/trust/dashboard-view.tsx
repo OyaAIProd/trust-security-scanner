@@ -29,7 +29,7 @@ import type {
   Severity,
 } from "@/lib/types";
 import { SEVERITY_CONFIGS, GRADE_CONFIGS } from "@/lib/types";
-import { analyzeVulnerabilities, generateBadge, type BadgeResponse } from "@/lib/api";
+import { analyzeVulnerabilities, generateBadge, markAsFixed, type BadgeResponse } from "@/lib/api";
 
 interface DashboardViewProps {
   scanResult: ScanResult | null;
@@ -49,7 +49,7 @@ interface UIVulnerability extends NucleiVulnerability {
 export function DashboardView({ scanResult, onNavigate, onNewScan }: DashboardViewProps) {
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [vulns, setVulns] = useState<UIVulnerability[]>(
-    scanResult?.vulnerabilities?.map((v) => ({ ...v, fixed: false })) || []
+    scanResult?.vulnerabilities?.map((v) => ({ ...v, fixed: v.is_fixed || false })) || []
   );
   const [analyzingIds, setAnalyzingIds] = useState<Set<string>>(new Set());
   const [isAnalyzingAll, setIsAnalyzingAll] = useState(false);
@@ -92,10 +92,21 @@ export function DashboardView({ scanResult, onNavigate, onNewScan }: DashboardVi
     },
   ];
 
-  const handleApplyFix = (id: string) => {
+  const handleApplyFix = async (id: string) => {
+    // Optimistic update
     setVulns((prev) =>
       prev.map((v) => (v.id === id ? { ...v, fixed: true } : v))
     );
+
+    try {
+      await markAsFixed(id);
+    } catch (error) {
+      console.error("Failed to mark as fixed:", error);
+      // Revert on failure
+      setVulns((prev) =>
+        prev.map((v) => (v.id === id ? { ...v, fixed: false } : v))
+      );
+    }
   };
 
   const handleGenerateBadge = async () => {

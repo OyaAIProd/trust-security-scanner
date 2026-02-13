@@ -41,6 +41,7 @@ CREATE TABLE IF NOT EXISTS vulnerabilities (
   fix_complexity TEXT,
   reference_urls JSONB DEFAULT '[]'::jsonb,
   ai_analyzed BOOLEAN DEFAULT FALSE,
+  is_fixed BOOLEAN DEFAULT FALSE,
   created_at TIMESTAMPTZ DEFAULT NOW()
 );
 
@@ -73,17 +74,25 @@ CREATE TABLE IF NOT EXISTS trust_badges (
 CREATE INDEX IF NOT EXISTS idx_trust_badges_scan_id ON trust_badges(scan_id);
 
 -- ==================== ROW LEVEL SECURITY ====================
--- Enable RLS (optional - for public access without auth)
--- ALTER TABLE scans ENABLE ROW LEVEL SECURITY;
--- ALTER TABLE vulnerabilities ENABLE ROW LEVEL SECURITY;
--- ALTER TABLE ai_cache ENABLE ROW LEVEL SECURITY;
--- ALTER TABLE trust_badges ENABLE ROW LEVEL SECURITY;
+-- RLS enabled: anon key can only read, service_role bypasses RLS
+ALTER TABLE scans ENABLE ROW LEVEL SECURITY;
+ALTER TABLE vulnerabilities ENABLE ROW LEVEL SECURITY;
+ALTER TABLE ai_cache ENABLE ROW LEVEL SECURITY;
+ALTER TABLE trust_badges ENABLE ROW LEVEL SECURITY;
 
--- Public read/write policies (for demo purposes - restrict in production)
--- CREATE POLICY "Allow public access" ON scans FOR ALL USING (true);
--- CREATE POLICY "Allow public access" ON vulnerabilities FOR ALL USING (true);
--- CREATE POLICY "Allow public access" ON ai_cache FOR ALL USING (true);
--- CREATE POLICY "Allow public access" ON trust_badges FOR ALL USING (true);
+-- scans: public read, service_role only write
+CREATE POLICY "Allow public read access on scans" ON scans
+  FOR SELECT USING (true);
+
+-- vulnerabilities: public read, service_role only write
+CREATE POLICY "Allow public read access on vulnerabilities" ON vulnerabilities
+  FOR SELECT USING (true);
+
+-- ai_cache: no policies = anon key fully blocked, service_role bypasses RLS
+
+-- trust_badges: public read, service_role only write
+CREATE POLICY "Allow public read access on trust_badges" ON trust_badges
+  FOR SELECT USING (true);
 
 -- ==================== COMMENTS ====================
 COMMENT ON TABLE scans IS 'Security scan records';

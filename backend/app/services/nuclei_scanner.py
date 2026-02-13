@@ -281,6 +281,10 @@ class NucleiScanner:
             raise Exception("Nuclei is not installed. Please install nuclei first.")
         except Exception as e:
             raise Exception(f"Scan failed: {str(e)}")
+        finally:
+            # Clean up scan output file
+            if output_file.exists():
+                output_file.unlink(missing_ok=True)
 
     def _build_command(
         self,

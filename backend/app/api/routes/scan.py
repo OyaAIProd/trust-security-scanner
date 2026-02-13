@@ -224,7 +224,8 @@ async def get_scan_status(scan_id: str):
                 severity=v["severity"],
                 matched_at=v["matched_at"],
                 extracted_results=v.get("extracted_results", []),
-                ai_analyzed=v.get("ai_analyzed", False)
+                ai_analyzed=v.get("ai_analyzed", False),
+                is_fixed=v.get("is_fixed", False),
             )
             for v in vuln_records
         ]
@@ -344,3 +345,24 @@ async def diagnose(request: Request):
             "status": "error",
             "error": str(e)
         }
+
+
+@router.patch("/vulnerability/{vuln_id}/fix")
+async def mark_vulnerability_fixed(vuln_id: str):
+    """
+    Mark a vulnerability as fixed
+
+    - **vuln_id**: UUID of the vulnerability
+    """
+    supabase = get_supabase_service()
+
+    # Verify vulnerability exists
+    vulns = await supabase.get_vulnerabilities_by_ids([vuln_id])
+    if not vulns:
+        raise HTTPException(status_code=404, detail="Vulnerability not found")
+
+    try:
+        result = await supabase.mark_vulnerability_fixed(vuln_id)
+        return {"status": "ok", "vulnerability_id": vuln_id, "is_fixed": True}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Failed to mark as fixed: {str(e)}")

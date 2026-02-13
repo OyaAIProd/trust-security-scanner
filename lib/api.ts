@@ -208,3 +208,17 @@ export async function getRecentScans(
 ): Promise<RecentScansResponse> {
   return apiFetch<RecentScansResponse>(`/api/scans/recent?limit=${limit}`);
 }
+
+/**
+ * Mark a vulnerability as fixed
+ *
+ * @param vulnId - UUID of the vulnerability
+ * @returns Success response
+ */
+export async function markAsFixed(
+  vulnId: string
+): Promise<{ status: string; vulnerability_id: string; is_fixed: boolean }> {
+  return apiFetch(`/api/vulnerability/${vulnId}/fix`, {
+    method: "PATCH",
+  });
+}

@@ -41,6 +41,7 @@ export interface NucleiVulnerability {
   matched_at: string;
   extracted_results: string[];
   ai_analyzed: boolean;
+  is_fixed: boolean;
 }
 
 // Vulnerability with AI analysis

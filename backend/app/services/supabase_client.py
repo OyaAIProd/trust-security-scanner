@@ -185,6 +185,18 @@ class SupabaseService:
             return result.data[0]
         raise Exception(f"Failed to update vulnerability {vuln_id}")
 
+    async def mark_vulnerability_fixed(self, vuln_id: str, is_fixed: bool = True) -> dict:
+        """Mark a vulnerability as fixed or unfixed"""
+        result = (
+            self.client.table("vulnerabilities")
+            .update({"is_fixed": is_fixed})
+            .eq("id", vuln_id)
+            .execute()
+        )
+        if result.data:
+            return result.data[0]
+        raise Exception(f"Failed to update vulnerability {vuln_id}")
+
     # ==================== AI CACHE ====================
 
     async def get_cached_analysis(self, template_id: str) -> Optional[dict]:
@@ -220,6 +232,21 @@ class SupabaseService:
         if result.data:
             return result.data[0]
         raise Exception(f"Failed to cache analysis for {template_id}")
+
+    async def cleanup_expired_cache(self, days: int = 30) -> int:
+        """Delete cached AI analyses older than specified days"""
+        from datetime import timedelta
+        cutoff = (datetime.utcnow() - timedelta(days=days)).isoformat()
+
+        result = (
+            self.client.table("ai_cache")
+            .delete()
+            .lt("last_used_at", cutoff)
+            .execute()
+        )
+
+        deleted_count = len(result.data) if result.data else 0
+        return deleted_count
 
     # ==================== TRUST BADGES ====================
 

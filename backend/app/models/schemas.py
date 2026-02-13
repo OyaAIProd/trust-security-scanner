@@ -93,6 +93,7 @@ class VulnerabilityBase(BaseModel):
     matched_at: str
     extracted_results: list[str] = []
     ai_analyzed: bool = False
+    is_fixed: bool = False
 
 
 class VulnerabilityWithAnalysis(VulnerabilityBase):
