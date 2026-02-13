@@ -7,11 +7,8 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from slowapi import _rate_limit_exceeded_handler
-from slowapi.errors import RateLimitExceeded
-
 from app.config import get_settings
-from app.limiter import limiter
+from app.limiter import RateLimitMiddleware
 from app.api.routes import scan, analyze, badge
 
 
@@ -74,9 +71,8 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
-# Rate limiting
-app.state.limiter = limiter
-app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
+# Rate limiting middleware
+app.add_middleware(RateLimitMiddleware)
 
 # CORS middleware
 app.add_middleware(

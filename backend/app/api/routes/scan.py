@@ -26,7 +26,6 @@ from app.models.schemas import (
     RecentScansResponse,
 )
 from app.config import get_settings
-from app.limiter import limiter
 from app.services.supabase_client import get_supabase_service
 from app.services.nuclei_scanner import NucleiScanner, calculate_score, diagnose_nuclei_environment, INFO_SEVERITY_OVERRIDE
 
@@ -97,9 +96,7 @@ SCAN_EXPECTED_TIMES = {
 
 
 @router.post("/scan", response_model=ScanStartResponse)
-@limiter.limit("5/minute")
 async def start_scan(
-    http_request: Request,
     request: ScanRequest,
     background_tasks: BackgroundTasks,
 ):
