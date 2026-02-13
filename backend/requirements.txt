@@ -20,5 +20,11 @@ python-multipart>=0.0.6
 # Environment variables
 python-dotenv>=1.0.0
 
+# PDF report generation
+reportlab>=4.1.0
+
+# Cron expression parsing (for scheduled scans)
+croniter>=2.0.0
+
 # MCP Server (Model Context Protocol)
 mcp>=1.0.0

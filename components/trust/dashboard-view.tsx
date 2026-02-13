@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   Shield,
@@ -19,7 +19,26 @@ import {
   ExternalLink,
   Search,
   Share2,
+  BarChart3,
+  Download,
+  FileText,
+  FileSpreadsheet,
+  Clock,
+  Bell,
+  Trash2,
+  Plus,
+  X,
 } from "lucide-react";
+import {
+  BarChart,
+  Bar,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip,
+  Cell,
+  ResponsiveContainer,
+} from "recharts";
 import { Button } from "@/components/ui/button";
 import type { AppState } from "@/app/page";
 import type {
@@ -27,9 +46,21 @@ import type {
   NucleiVulnerability,
   VulnerabilityWithAnalysis,
   Severity,
+  BenchmarkData,
+  ScheduledScan,
 } from "@/lib/types";
 import { SEVERITY_CONFIGS, GRADE_CONFIGS } from "@/lib/types";
-import { analyzeVulnerabilities, generateBadge, markAsFixed, type BadgeResponse } from "@/lib/api";
+import {
+  analyzeVulnerabilities,
+  generateBadge,
+  markAsFixed,
+  getBenchmark,
+  exportReport,
+  createScheduledScan,
+  getScheduledScans,
+  deleteScheduledScan,
+  type BadgeResponse,
+} from "@/lib/api";
 
 interface DashboardViewProps {
   scanResult: ScanResult | null;
@@ -59,10 +90,80 @@ export function DashboardView({ scanResult, onNavigate, onNewScan }: DashboardVi
   const [severityFilter, setSeverityFilter] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [copiedShareLink, setCopiedShareLink] = useState(false);
+  const [benchmark, setBenchmark] = useState<BenchmarkData | null>(null);
+  const [exportOpen, setExportOpen] = useState(false);
+  const [exportingFormat, setExportingFormat] = useState<"pdf" | "csv" | null>(null);
+  const [schedules, setSchedules] = useState<ScheduledScan[]>([]);
+  const [showScheduleForm, setShowScheduleForm] = useState(false);
+  const [scheduleFreq, setScheduleFreq] = useState<"hourly" | "daily" | "weekly">("daily");
+  const [scheduleEmail, setScheduleEmail] = useState("");
+  const [scheduleSlack, setScheduleSlack] = useState("");
+  const [isCreatingSchedule, setIsCreatingSchedule] = useState(false);
+  const [deletingScheduleId, setDeletingScheduleId] = useState<string | null>(null);
 
   const score = scanResult?.score ?? 68;
   const grade = scanResult?.grade ?? "B-";
   const summary = scanResult?.summary;
+
+  // Fetch benchmark data
+  useEffect(() => {
+    getBenchmark(score)
+      .then(setBenchmark)
+      .catch((err) => console.error("Failed to fetch benchmark:", err));
+  }, [score]);
+
+  // Fetch scheduled scans
+  useEffect(() => {
+    getScheduledScans()
+      .then((res) => setSchedules(res.schedules))
+      .catch((err) => console.error("Failed to fetch schedules:", err));
+  }, []);
+
+  const cronMap = {
+    hourly: "0 * * * *",
+    daily: "0 9 * * *",
+    weekly: "0 9 * * 1",
+  } as const;
+
+  const cronLabel = (cron: string) => {
+    if (cron === "0 * * * *") return "Hourly";
+    if (cron === "0 9 * * *") return "Daily at 9:00 AM";
+    if (cron === "0 9 * * 1") return "Weekly on Monday";
+    return cron;
+  };
+
+  const handleCreateSchedule = async () => {
+    if (!scanResult?.target_url) return;
+    setIsCreatingSchedule(true);
+    try {
+      const newSchedule = await createScheduledScan({
+        target_url: scanResult.target_url,
+        cron_expression: cronMap[scheduleFreq],
+        notification_email: scheduleEmail || undefined,
+        slack_webhook_url: scheduleSlack || undefined,
+      });
+      setSchedules((prev) => [...prev, newSchedule]);
+      setShowScheduleForm(false);
+      setScheduleEmail("");
+      setScheduleSlack("");
+    } catch (error) {
+      console.error("Failed to create schedule:", error);
+    } finally {
+      setIsCreatingSchedule(false);
+    }
+  };
+
+  const handleDeleteSchedule = async (id: string) => {
+    setDeletingScheduleId(id);
+    try {
+      await deleteScheduledScan(id);
+      setSchedules((prev) => prev.filter((s) => s.id !== id));
+    } catch (error) {
+      console.error("Failed to delete schedule:", error);
+    } finally {
+      setDeletingScheduleId(null);
+    }
+  };
 
   // Calculate summary cards from actual data
   const summaryCards = [
@@ -142,6 +243,19 @@ export function DashboardView({ scanResult, onNavigate, onNewScan }: DashboardVi
       setTimeout(() => setCopiedShareLink(false), 2000);
     } catch (error) {
       console.error("Failed to copy share link:", error);
+    }
+  };
+
+  const handleExport = async (format: "pdf" | "csv") => {
+    if (!scanResult?.scan_id) return;
+    setExportingFormat(format);
+    setExportOpen(false);
+    try {
+      await exportReport(scanResult.scan_id, format);
+    } catch (error) {
+      console.error(`Failed to export ${format}:`, error);
+    } finally {
+      setExportingFormat(null);
     }
   };
 
@@ -277,6 +391,42 @@ export function DashboardView({ scanResult, onNavigate, onNewScan }: DashboardVi
             )}
             {copiedShareLink ? "Copied!" : "Share Report"}
           </Button>
+          {/* Export Dropdown */}
+          <div className="relative">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setExportOpen(!exportOpen)}
+              disabled={exportingFormat !== null}
+              className="border-[#00f3ff]/30 text-[#00f3ff] hover:bg-[#00f3ff]/10"
+            >
+              {exportingFormat ? (
+                <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+              ) : (
+                <Download className="w-4 h-4 mr-2" />
+              )}
+              {exportingFormat ? "Exporting..." : "Export"}
+              <ChevronDown className="w-3 h-3 ml-1" />
+            </Button>
+            {exportOpen && (
+              <div className="absolute right-0 top-full mt-1 z-50 glass rounded-lg border border-[#00f3ff]/20 py-1 min-w-[140px] shadow-lg">
+                <button
+                  onClick={() => handleExport("pdf")}
+                  className="w-full flex items-center gap-2 px-3 py-2 text-sm text-foreground hover:bg-[#00f3ff]/10 transition-colors"
+                >
+                  <FileText className="w-4 h-4 text-red-400" />
+                  Export as PDF
+                </button>
+                <button
+                  onClick={() => handleExport("csv")}
+                  className="w-full flex items-center gap-2 px-3 py-2 text-sm text-foreground hover:bg-[#00f3ff]/10 transition-colors"
+                >
+                  <FileSpreadsheet className="w-4 h-4 text-green-400" />
+                  Export as CSV
+                </button>
+              </div>
+            )}
+          </div>
           <Button
             variant="outline"
             size="sm"
@@ -376,6 +526,78 @@ export function DashboardView({ scanResult, onNavigate, onNewScan }: DashboardVi
             ))}
           </div>
         </div>
+
+        {/* Benchmark Section */}
+        {benchmark && (
+          <motion.div
+            initial={{ opacity: 0, y: 20 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.5, delay: 0.35 }}
+            className="glass rounded-2xl p-6 mb-10"
+          >
+            <div className="flex items-center gap-3 mb-4">
+              <BarChart3 className="w-5 h-5 text-[#00f3ff]" />
+              <h2 className="text-lg font-semibold text-foreground">
+                Benchmark Comparison
+              </h2>
+            </div>
+
+            <p className="text-sm text-muted-foreground mb-1">
+              Based on <span className="text-foreground font-medium">{benchmark.total_scans.toLocaleString()}</span> scans
+              {" | "}Average: <span className="text-foreground font-medium">{benchmark.avg_score}</span>
+              {" | "}Median: <span className="text-foreground font-medium">{benchmark.median_score}</span>
+            </p>
+            <p className="text-lg font-semibold neon-text text-[#00f3ff] mb-4">
+              You&apos;re in the top {benchmark.percentile}% of scanned sites
+            </p>
+
+            <div className="h-52">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={benchmark.score_distribution} barCategoryGap="15%">
+                  <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.05)" />
+                  <XAxis
+                    dataKey="range"
+                    tick={{ fill: "rgba(255,255,255,0.5)", fontSize: 12 }}
+                    axisLine={{ stroke: "rgba(255,255,255,0.1)" }}
+                    tickLine={false}
+                  />
+                  <YAxis
+                    tick={{ fill: "rgba(255,255,255,0.5)", fontSize: 12 }}
+                    axisLine={{ stroke: "rgba(255,255,255,0.1)" }}
+                    tickLine={false}
+                  />
+                  <Tooltip
+                    contentStyle={{
+                      backgroundColor: "rgba(10,10,15,0.95)",
+                      border: "1px solid rgba(0,243,255,0.3)",
+                      borderRadius: "8px",
+                      color: "#fff",
+                      fontSize: "13px",
+                    }}
+                    formatter={(value: number) => [`${value} scans`, "Count"]}
+                  />
+                  <Bar dataKey="count" radius={[4, 4, 0, 0]}>
+                    {benchmark.score_distribution.map((entry, index) => {
+                      // Highlight the bar that contains the current score
+                      const rangeParts = entry.range.replace(/[^\d-]/g, "").split("-");
+                      const lo = parseInt(rangeParts[0], 10);
+                      const hi = parseInt(rangeParts[1], 10);
+                      const isCurrentRange = score >= lo && score <= hi;
+                      return (
+                        <Cell
+                          key={`cell-${index}`}
+                          fill={isCurrentRange ? "#00f3ff" : "rgba(0,243,255,0.25)"}
+                          stroke={isCurrentRange ? "#00f3ff" : "transparent"}
+                          strokeWidth={isCurrentRange ? 2 : 0}
+                        />
+                      );
+                    })}
+                  </Bar>
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          </motion.div>
+        )}
 
         {/* Vulnerability List */}
         <motion.div
@@ -708,6 +930,174 @@ export function DashboardView({ scanResult, onNavigate, onNewScan }: DashboardVi
             </div>
           </motion.div>
         )}
+
+        {/* Scheduled Recurring Scan Section */}
+        <motion.div
+          initial={{ opacity: 0, y: 20 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.5, delay: 0.7 }}
+          className="mt-8"
+        >
+          <div className="glass rounded-2xl p-6">
+            <div className="flex items-center justify-between mb-4">
+              <div className="flex items-center gap-3">
+                <Clock className="w-5 h-5 text-[#00f3ff]" />
+                <h2 className="text-lg font-semibold text-foreground">
+                  Schedule Recurring Scan
+                </h2>
+              </div>
+              {!showScheduleForm && (
+                <Button
+                  onClick={() => setShowScheduleForm(true)}
+                  size="sm"
+                  className="bg-[#00f3ff] text-background hover:bg-[#00f3ff]/90"
+                >
+                  <Plus className="w-4 h-4 mr-2" />
+                  New Schedule
+                </Button>
+              )}
+            </div>
+
+            {/* Schedule Form */}
+            <AnimatePresence>
+              {showScheduleForm && (
+                <motion.div
+                  initial={{ height: 0, opacity: 0 }}
+                  animate={{ height: "auto", opacity: 1 }}
+                  exit={{ height: 0, opacity: 0 }}
+                  transition={{ duration: 0.3 }}
+                  className="overflow-hidden"
+                >
+                  <div className="glass-strong rounded-xl p-4 mb-4 space-y-4">
+                    <div className="flex items-center justify-between">
+                      <h3 className="text-sm font-medium text-foreground">
+                        Schedule for{" "}
+                        <span className="text-[#00f3ff]">{scanResult?.target_url}</span>
+                      </h3>
+                      <button
+                        onClick={() => setShowScheduleForm(false)}
+                        className="p-1 rounded-md text-muted-foreground hover:text-foreground hover:bg-white/10 transition-colors"
+                      >
+                        <X className="w-4 h-4" />
+                      </button>
+                    </div>
+
+                    {/* Frequency */}
+                    <div>
+                      <label className="text-xs text-muted-foreground mb-2 block">Frequency</label>
+                      <div className="flex gap-2">
+                        {(["hourly", "daily", "weekly"] as const).map((freq) => (
+                          <button
+                            key={freq}
+                            onClick={() => setScheduleFreq(freq)}
+                            className={`px-4 py-2 rounded-lg text-sm font-medium transition-all ${
+                              scheduleFreq === freq
+                                ? "bg-[#00f3ff]/10 text-[#00f3ff] border border-[#00f3ff]/30"
+                                : "bg-secondary/50 text-muted-foreground hover:text-foreground border border-transparent"
+                            }`}
+                          >
+                            {freq.charAt(0).toUpperCase() + freq.slice(1)}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    {/* Notification Email */}
+                    <div>
+                      <label className="text-xs text-muted-foreground mb-2 flex items-center gap-1.5">
+                        <Bell className="w-3.5 h-3.5" />
+                        Email notification (optional)
+                      </label>
+                      <input
+                        type="email"
+                        value={scheduleEmail}
+                        onChange={(e) => setScheduleEmail(e.target.value)}
+                        placeholder="you@example.com"
+                        className="w-full sm:w-80 glass rounded-lg px-3 py-2 text-sm bg-transparent border border-white/10 outline-none text-foreground placeholder:text-muted-foreground focus:border-[#00f3ff]/30 transition-colors"
+                      />
+                    </div>
+
+                    {/* Slack Webhook */}
+                    <div>
+                      <label className="text-xs text-muted-foreground mb-2 flex items-center gap-1.5">
+                        <Bell className="w-3.5 h-3.5" />
+                        Slack webhook URL (optional)
+                      </label>
+                      <input
+                        type="url"
+                        value={scheduleSlack}
+                        onChange={(e) => setScheduleSlack(e.target.value)}
+                        placeholder="https://hooks.slack.com/services/..."
+                        className="w-full glass rounded-lg px-3 py-2 text-sm bg-transparent border border-white/10 outline-none text-foreground placeholder:text-muted-foreground focus:border-[#00f3ff]/30 transition-colors"
+                      />
+                    </div>
+
+                    <Button
+                      onClick={handleCreateSchedule}
+                      disabled={isCreatingSchedule}
+                      className="bg-[#00f3ff] text-background hover:bg-[#00f3ff]/90"
+                    >
+                      {isCreatingSchedule ? (
+                        <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                      ) : (
+                        <Clock className="w-4 h-4 mr-2" />
+                      )}
+                      {isCreatingSchedule ? "Creating..." : "Create Schedule"}
+                    </Button>
+                  </div>
+                </motion.div>
+              )}
+            </AnimatePresence>
+
+            {/* Existing Schedules List */}
+            {schedules.length > 0 ? (
+              <div className="space-y-2">
+                {schedules.map((sched) => (
+                  <div
+                    key={sched.id}
+                    className="flex items-center justify-between glass-strong rounded-xl px-4 py-3"
+                  >
+                    <div className="flex items-center gap-4">
+                      <div className={`w-2 h-2 rounded-full ${sched.enabled ? "bg-green-400" : "bg-gray-500"}`} />
+                      <div>
+                        <p className="text-sm text-foreground font-medium">
+                          {sched.target_url}
+                        </p>
+                        <p className="text-xs text-muted-foreground">
+                          {cronLabel(sched.cron_expression)}
+                          {sched.next_run_at && (
+                            <> &middot; Next: {new Date(sched.next_run_at).toLocaleString()}</>
+                          )}
+                          {sched.notification_email && (
+                            <> &middot; <Bell className="w-3 h-3 inline" /> {sched.notification_email}</>
+                          )}
+                        </p>
+                      </div>
+                    </div>
+                    <button
+                      onClick={() => handleDeleteSchedule(sched.id)}
+                      disabled={deletingScheduleId === sched.id}
+                      className="p-2 rounded-lg text-muted-foreground hover:text-red-400 hover:bg-red-400/10 transition-colors disabled:opacity-50"
+                      title="Delete schedule"
+                    >
+                      {deletingScheduleId === sched.id ? (
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                      ) : (
+                        <Trash2 className="w-4 h-4" />
+                      )}
+                    </button>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              !showScheduleForm && (
+                <p className="text-sm text-muted-foreground text-center py-4">
+                  No scheduled scans yet. Create one to monitor your site continuously.
+                </p>
+              )
+            )}
+          </div>
+        </motion.div>
       </div>
     </div>
   );

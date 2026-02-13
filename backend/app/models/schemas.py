@@ -34,6 +34,12 @@ class Severity(str, Enum):
     INFO = "info"
 
 
+class ExportFormat(str, Enum):
+    """Export format options"""
+    PDF = "pdf"
+    CSV = "csv"
+
+
 class FixComplexity(str, Enum):
     """Fix complexity levels"""
     SIMPLE = "simple"
@@ -145,6 +151,48 @@ class AnalyzeResponse(BaseModel):
     """Response from AI analysis"""
     analyzed_count: int
     vulnerabilities: list[VulnerabilityWithAnalysis]
+
+
+class ScoreDistributionBucket(BaseModel):
+    """A single bucket in the score histogram"""
+    range: str
+    count: int
+
+
+class BenchmarkResponse(BaseModel):
+    """Benchmark statistics for all completed scans"""
+    total_scans: int
+    avg_score: float
+    median_score: float
+    score_distribution: list[ScoreDistributionBucket]
+    percentile: Optional[float] = None
+
+
+# Scheduled Scans
+class ScheduledScanCreate(BaseModel):
+    """Request to create a scheduled scan"""
+    target_url: str = Field(..., description="URL to scan on schedule")
+    cron_expression: str = Field(default="0 * * * *", description="Cron expression (default: every hour)")
+    notification_email: Optional[str] = Field(default=None, description="Email for scan result notifications")
+    slack_webhook_url: Optional[str] = Field(default=None, description="Slack webhook URL for notifications")
+
+
+class ScheduledScanResponse(BaseModel):
+    """Response for a scheduled scan"""
+    id: str
+    target_url: str
+    cron_expression: str
+    notification_email: Optional[str] = None
+    slack_webhook_url: Optional[str] = None
+    last_run_at: Optional[datetime] = None
+    next_run_at: Optional[datetime] = None
+    enabled: bool = True
+    created_at: datetime
+
+
+class ScheduledScansListResponse(BaseModel):
+    """Response for list of scheduled scans"""
+    schedules: list[ScheduledScanResponse]
 
 
 # Internal Schemas (for database)

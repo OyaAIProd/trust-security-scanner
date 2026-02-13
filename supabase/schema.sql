@@ -73,6 +73,23 @@ CREATE TABLE IF NOT EXISTS trust_badges (
 -- Index for badge lookup
 CREATE INDEX IF NOT EXISTS idx_trust_badges_scan_id ON trust_badges(scan_id);
 
+-- ==================== SCHEDULED SCANS TABLE ====================
+CREATE TABLE IF NOT EXISTS scheduled_scans (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  target_url TEXT NOT NULL,
+  cron_expression TEXT DEFAULT '0 * * * *',
+  notification_email TEXT,
+  slack_webhook_url TEXT,
+  last_run_at TIMESTAMPTZ,
+  next_run_at TIMESTAMPTZ,
+  enabled BOOLEAN DEFAULT TRUE,
+  created_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+-- Index for scheduler lookups
+CREATE INDEX IF NOT EXISTS idx_scheduled_scans_enabled ON scheduled_scans(enabled);
+CREATE INDEX IF NOT EXISTS idx_scheduled_scans_next_run ON scheduled_scans(next_run_at);
+
 -- ==================== ROW LEVEL SECURITY ====================
 -- RLS enabled: anon key can only read, service_role bypasses RLS
 ALTER TABLE scans ENABLE ROW LEVEL SECURITY;
@@ -80,12 +97,18 @@ ALTER TABLE vulnerabilities ENABLE ROW LEVEL SECURITY;
 ALTER TABLE ai_cache ENABLE ROW LEVEL SECURITY;
 ALTER TABLE trust_badges ENABLE ROW LEVEL SECURITY;
 
+ALTER TABLE scheduled_scans ENABLE ROW LEVEL SECURITY;
+
 -- scans: public read, service_role only write
 CREATE POLICY "Allow public read access on scans" ON scans
   FOR SELECT USING (true);
 
 -- vulnerabilities: public read, service_role only write
 CREATE POLICY "Allow public read access on vulnerabilities" ON vulnerabilities
+  FOR SELECT USING (true);
+
+-- scheduled_scans: public read, service_role only write
+CREATE POLICY "Allow public read access on scheduled_scans" ON scheduled_scans
   FOR SELECT USING (true);
 
 -- ai_cache: no policies = anon key fully blocked, service_role bypasses RLS
@@ -99,6 +122,7 @@ COMMENT ON TABLE scans IS 'Security scan records';
 COMMENT ON TABLE vulnerabilities IS 'Detected vulnerabilities for each scan';
 COMMENT ON TABLE ai_cache IS 'Cache for Claude AI analysis results';
 COMMENT ON TABLE trust_badges IS 'Trust badges issued for scans';
+COMMENT ON TABLE scheduled_scans IS 'Scheduled recurring security scans';
 
 -- ==================== SAMPLE DATA (for testing) ====================
 -- Uncomment to insert test data

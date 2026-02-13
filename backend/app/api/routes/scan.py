@@ -5,6 +5,8 @@ GET /api/scan/{scan_id} - Get scan status and results
 """
 
 import asyncio
+import csv
+import io
 import ipaddress
 import socket
 from datetime import datetime
@@ -12,6 +14,7 @@ from typing import Optional
 from urllib.parse import urlparse
 
 from fastapi import APIRouter, HTTPException, BackgroundTasks, Request
+from fastapi.responses import StreamingResponse
 
 from app.models.schemas import (
     ScanRequest,
@@ -24,6 +27,12 @@ from app.models.schemas import (
     VulnerabilitySummary,
     RecentScanItem,
     RecentScansResponse,
+    BenchmarkResponse,
+    ScoreDistributionBucket,
+    ExportFormat,
+    ScheduledScanCreate,
+    ScheduledScanResponse,
+    ScheduledScansListResponse,
 )
 from app.config import get_settings
 from app.services.supabase_client import get_supabase_service
@@ -174,6 +183,202 @@ async def get_recent_scans(limit: int = 20):
         ))
 
     return RecentScansResponse(scans=items)
+
+
+@router.get("/stats/benchmark", response_model=BenchmarkResponse)
+async def get_benchmark(score: Optional[int] = None):
+    """
+    Get benchmark statistics for all completed scans.
+
+    - **score**: Optional score to calculate percentile ranking
+    """
+    supabase = get_supabase_service()
+    stats = await supabase.get_benchmark_stats()
+
+    # Build score distribution histogram (0-10, 10-20, ..., 90-100)
+    scores = stats["scores"]
+    buckets = []
+    for low in range(0, 100, 10):
+        high = low + 10
+        label = f"{low}-{high}"
+        count = sum(1 for s in scores if low <= s < high) if high < 100 else sum(1 for s in scores if low <= s <= high)
+        buckets.append(ScoreDistributionBucket(range=label, count=count))
+
+    percentile = None
+    if score is not None and scores:
+        percentile = supabase.get_score_percentile(scores, score)
+
+    return BenchmarkResponse(
+        total_scans=stats["total_scans"],
+        avg_score=stats["avg_score"],
+        median_score=stats["median_score"],
+        score_distribution=buckets,
+        percentile=percentile,
+    )
+
+
+@router.get("/scan/{scan_id}/export")
+async def export_scan(scan_id: str, format: ExportFormat = ExportFormat.CSV):
+    """
+    Export scan results as CSV or PDF.
+
+    - **scan_id**: UUID of the scan
+    - **format**: Export format (csv or pdf)
+    """
+    supabase = get_supabase_service()
+
+    scan = await supabase.get_scan(scan_id)
+    if not scan:
+        raise HTTPException(status_code=404, detail="Scan not found")
+    if scan["status"] != "completed":
+        raise HTTPException(status_code=400, detail="Scan is not completed yet")
+
+    vulns = await supabase.get_vulnerabilities_by_scan(scan_id)
+
+    target_url = scan["target_url"]
+    safe_name = target_url.replace("https://", "").replace("http://", "").replace("/", "_")[:40]
+
+    if format == ExportFormat.CSV:
+        return _generate_csv(scan, vulns, safe_name)
+    else:
+        return _generate_pdf(scan, vulns, safe_name)
+
+
+def _generate_csv(scan: dict, vulns: list[dict], safe_name: str) -> StreamingResponse:
+    """Generate CSV export of scan vulnerabilities."""
+    output = io.StringIO()
+    writer = csv.writer(output)
+    writer.writerow(["Name", "Severity", "Template ID", "Matched At", "Description", "Fix Steps", "Is Fixed"])
+
+    for v in vulns:
+        fix_steps = ""
+        if v.get("fix_steps"):
+            steps = v["fix_steps"]
+            if isinstance(steps, list):
+                fix_steps = "; ".join(steps)
+        writer.writerow([
+            v.get("name", ""),
+            v.get("severity", ""),
+            v.get("template_id", ""),
+            v.get("matched_at", ""),
+            v.get("description", ""),
+            fix_steps,
+            "Yes" if v.get("is_fixed") else "No",
+        ])
+
+    output.seek(0)
+    return StreamingResponse(
+        iter([output.getvalue()]),
+        media_type="text/csv",
+        headers={"Content-Disposition": f'attachment; filename="trust-report-{safe_name}.csv"'},
+    )
+
+
+def _generate_pdf(scan: dict, vulns: list[dict], safe_name: str) -> StreamingResponse:
+    """Generate PDF report of scan results."""
+    from reportlab.lib.pagesizes import A4
+    from reportlab.lib import colors
+    from reportlab.lib.units import mm
+    from reportlab.platypus import SimpleDocTemplate, Table, TableStyle, Paragraph, Spacer
+    from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
+
+    buffer = io.BytesIO()
+    doc = SimpleDocTemplate(buffer, pagesize=A4, topMargin=20*mm, bottomMargin=20*mm)
+    styles = getSampleStyleSheet()
+
+    # Custom styles
+    title_style = ParagraphStyle("TrustTitle", parent=styles["Title"], fontSize=24, textColor=colors.HexColor("#1a1a2e"))
+    subtitle_style = ParagraphStyle("TrustSubtitle", parent=styles["Normal"], fontSize=12, textColor=colors.grey)
+
+    elements = []
+
+    # Header
+    elements.append(Paragraph("Trust Security Report", title_style))
+    elements.append(Spacer(1, 5*mm))
+    elements.append(Paragraph(f"Target: {scan['target_url']}", subtitle_style))
+    scan_date = scan.get("completed_at", scan.get("created_at", ""))
+    if scan_date:
+        elements.append(Paragraph(f"Date: {scan_date[:10]}", subtitle_style))
+
+    score = scan.get("score", "N/A")
+    grade = scan.get("grade", "N/A")
+    elements.append(Paragraph(f"Score: {score}/100  |  Grade: {grade}", subtitle_style))
+    elements.append(Spacer(1, 5*mm))
+
+    # Summary
+    summary = scan.get("summary", {})
+    if summary:
+        summary_text = (
+            f"Critical: {summary.get('critical', 0)}  |  "
+            f"High: {summary.get('high', 0)}  |  "
+            f"Medium: {summary.get('medium', 0)}  |  "
+            f"Low: {summary.get('low', 0)}  |  "
+            f"Info: {summary.get('info', 0)}"
+        )
+        elements.append(Paragraph(summary_text, styles["Normal"]))
+        elements.append(Spacer(1, 8*mm))
+
+    # Vulnerability table
+    if vulns:
+        cell_style = ParagraphStyle("Cell", parent=styles["Normal"], fontSize=8, leading=10)
+
+        table_data = [["Severity", "Name", "Matched At", "Fixed"]]
+        for v in vulns:
+            table_data.append([
+                v.get("severity", "").upper(),
+                Paragraph(v.get("name", "")[:60], cell_style),
+                Paragraph(v.get("matched_at", "")[:50], cell_style),
+                "Yes" if v.get("is_fixed") else "No",
+            ])
+
+        severity_colors = {
+            "CRITICAL": colors.HexColor("#dc2626"),
+            "HIGH": colors.HexColor("#ea580c"),
+            "MEDIUM": colors.HexColor("#d97706"),
+            "LOW": colors.HexColor("#2563eb"),
+            "INFO": colors.HexColor("#6b7280"),
+        }
+
+        col_widths = [55, 220, 150, 40]
+        table = Table(table_data, colWidths=col_widths)
+        style_commands = [
+            ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#1a1a2e")),
+            ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
+            ("FONTSIZE", (0, 0), (-1, 0), 9),
+            ("FONTSIZE", (0, 1), (-1, -1), 8),
+            ("ALIGN", (0, 0), (-1, -1), "LEFT"),
+            ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+            ("GRID", (0, 0), (-1, -1), 0.5, colors.lightgrey),
+            ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, colors.HexColor("#f8f9fa")]),
+            ("TOPPADDING", (0, 0), (-1, -1), 4),
+            ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
+        ]
+
+        # Color-code severity cells
+        for i, row in enumerate(table_data[1:], start=1):
+            sev = row[0] if isinstance(row[0], str) else ""
+            color = severity_colors.get(sev, colors.grey)
+            style_commands.append(("TEXTCOLOR", (0, i), (0, i), color))
+            style_commands.append(("FONTNAME", (0, i), (0, i), "Helvetica-Bold"))
+
+        table.setStyle(TableStyle(style_commands))
+        elements.append(table)
+    else:
+        elements.append(Paragraph("No vulnerabilities found.", styles["Normal"]))
+
+    # Footer
+    elements.append(Spacer(1, 10*mm))
+    footer_style = ParagraphStyle("Footer", parent=styles["Normal"], fontSize=9, textColor=colors.grey)
+    elements.append(Paragraph("Generated by Trust - AI Security Scanner", footer_style))
+
+    doc.build(elements)
+    buffer.seek(0)
+
+    return StreamingResponse(
+        iter([buffer.getvalue()]),
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="trust-report-{safe_name}.pdf"'},
+    )
 
 
 @router.get("/scan/{scan_id}", response_model=ScanStatusResponse)
@@ -366,3 +571,94 @@ async def mark_vulnerability_fixed(vuln_id: str):
         return {"status": "ok", "vulnerability_id": vuln_id, "is_fixed": True}
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Failed to mark as fixed: {str(e)}")
+
+
+# ==================== SCHEDULED SCANS ====================
+
+
+def _compute_next_run(cron_expression: str) -> str:
+    """Compute next run time from cron expression. Returns ISO format string."""
+    from croniter import croniter
+    now = datetime.utcnow()
+    cron = croniter(cron_expression, now)
+    return cron.get_next(datetime).isoformat()
+
+
+@router.post("/scheduled-scans", response_model=ScheduledScanResponse, status_code=201)
+async def create_scheduled_scan(body: ScheduledScanCreate):
+    """
+    Create a new scheduled scan.
+
+    - **target_url**: URL to scan on schedule
+    - **cron_expression**: Cron expression for schedule (default: every hour)
+    - **notification_email**: Optional email for notifications
+    - **slack_webhook_url**: Optional Slack webhook for notifications
+    """
+    # Validate URL (reuse SSRF protection)
+    target_url = body.target_url.strip()
+    if not target_url.startswith(("http://", "https://")):
+        target_url = f"https://{target_url}"
+    validate_scan_target(target_url)
+
+    # Validate cron expression
+    try:
+        from croniter import croniter
+        if not croniter.is_valid(body.cron_expression):
+            raise ValueError()
+    except Exception:
+        raise HTTPException(status_code=400, detail="Invalid cron expression")
+
+    next_run = _compute_next_run(body.cron_expression)
+
+    supabase = get_supabase_service()
+    try:
+        record = await supabase.create_scheduled_scan({
+            "target_url": target_url,
+            "cron_expression": body.cron_expression,
+            "notification_email": body.notification_email,
+            "slack_webhook_url": body.slack_webhook_url,
+            "next_run_at": next_run,
+        })
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Failed to create schedule: {str(e)}")
+
+    return _schedule_to_response(record)
+
+
+@router.get("/scheduled-scans", response_model=ScheduledScansListResponse)
+async def list_scheduled_scans():
+    """Get all scheduled scans."""
+    supabase = get_supabase_service()
+    records = await supabase.get_scheduled_scans()
+    return ScheduledScansListResponse(
+        schedules=[_schedule_to_response(r) for r in records]
+    )
+
+
+@router.delete("/scheduled-scans/{schedule_id}")
+async def delete_scheduled_scan(schedule_id: str):
+    """
+    Delete a scheduled scan.
+
+    - **schedule_id**: UUID of the schedule to delete
+    """
+    supabase = get_supabase_service()
+    deleted = await supabase.delete_scheduled_scan(schedule_id)
+    if not deleted:
+        raise HTTPException(status_code=404, detail="Scheduled scan not found")
+    return {"status": "ok", "deleted_id": schedule_id}
+
+
+def _schedule_to_response(record: dict) -> ScheduledScanResponse:
+    """Convert a DB record to ScheduledScanResponse."""
+    return ScheduledScanResponse(
+        id=record["id"],
+        target_url=record["target_url"],
+        cron_expression=record.get("cron_expression", "0 * * * *"),
+        notification_email=record.get("notification_email"),
+        slack_webhook_url=record.get("slack_webhook_url"),
+        last_run_at=datetime.fromisoformat(record["last_run_at"].replace("Z", "+00:00")) if record.get("last_run_at") else None,
+        next_run_at=datetime.fromisoformat(record["next_run_at"].replace("Z", "+00:00")) if record.get("next_run_at") else None,
+        enabled=record.get("enabled", True),
+        created_at=datetime.fromisoformat(record["created_at"].replace("Z", "+00:00")),
+    )

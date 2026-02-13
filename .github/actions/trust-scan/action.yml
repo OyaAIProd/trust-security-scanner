@@ -1,0 +1,178 @@
+name: "Trust Security Scan"
+description: "Run a Trust security scan on your web application and post results as a PR comment"
+author: "Trust"
+
+inputs:
+  url:
+    description: "Target URL to scan"
+    required: true
+  mode:
+    description: "Scan mode: tech, quick, full, or critical"
+    required: false
+    default: "quick"
+  fail-on-critical:
+    description: "Fail the workflow if critical or high vulnerabilities are found"
+    required: false
+    default: "true"
+  api-url:
+    description: "Trust API base URL"
+    required: false
+    default: "https://trust-backend-knnd76vaqq-du.a.run.app"
+  github-token:
+    description: "GitHub token for posting PR comments"
+    required: false
+    default: ${{ github.token }}
+
+outputs:
+  score:
+    description: "Security score (0-100)"
+    value: ${{ steps.scan.outputs.score }}
+  grade:
+    description: "Security grade (A-F)"
+    value: ${{ steps.scan.outputs.grade }}
+  critical-count:
+    description: "Number of critical vulnerabilities"
+    value: ${{ steps.scan.outputs.critical }}
+  high-count:
+    description: "Number of high vulnerabilities"
+    value: ${{ steps.scan.outputs.high }}
+
+runs:
+  using: "composite"
+  steps:
+    - name: Run Trust Security Scan
+      id: scan
+      shell: bash
+      env:
+        TRUST_URL: ${{ inputs.url }}
+        TRUST_MODE: ${{ inputs.mode }}
+        TRUST_API: ${{ inputs.api-url }}
+        TRUST_FAIL_ON_CRITICAL: ${{ inputs.fail-on-critical }}
+        GITHUB_TOKEN: ${{ inputs.github-token }}
+      run: |
+        set -euo pipefail
+
+        echo "=== Trust Security Scanner ==="
+        echo "Target: $TRUST_URL"
+        echo "Mode: $TRUST_MODE"
+
+        # Step 1: Start scan
+        START_RESPONSE=$(curl -sf -X POST "$TRUST_API/api/scan" \
+          -H "Content-Type: application/json" \
+          -d "{\"target_url\": \"$TRUST_URL\", \"scan_mode\": \"$TRUST_MODE\"}")
+
+        SCAN_ID=$(echo "$START_RESPONSE" | python3 -c "import sys,json; print(json.load(sys.stdin)['scan_id'])")
+        echo "Scan started: $SCAN_ID"
+
+        # Step 2: Poll until complete (max 15 minutes)
+        MAX_WAIT=900
+        ELAPSED=0
+        INTERVAL=10
+
+        while [ $ELAPSED -lt $MAX_WAIT ]; do
+          RESULT=$(curl -sf "$TRUST_API/api/scan/$SCAN_ID")
+          STATUS=$(echo "$RESULT" | python3 -c "import sys,json; print(json.load(sys.stdin)['status'])")
+
+          if [ "$STATUS" = "completed" ]; then
+            echo "Scan completed!"
+            break
+          elif [ "$STATUS" = "failed" ]; then
+            echo "::error::Scan failed"
+            ERROR=$(echo "$RESULT" | python3 -c "import sys,json; print(json.load(sys.stdin).get('error_message','Unknown error'))")
+            echo "Error: $ERROR"
+            exit 1
+          fi
+
+          PROGRESS=$(echo "$RESULT" | python3 -c "import sys,json; print(json.load(sys.stdin).get('progress', 0))")
+          echo "Status: $STATUS ($PROGRESS%)"
+          sleep $INTERVAL
+          ELAPSED=$((ELAPSED + INTERVAL))
+        done
+
+        if [ $ELAPSED -ge $MAX_WAIT ]; then
+          echo "::error::Scan timed out after ${MAX_WAIT}s"
+          exit 1
+        fi
+
+        # Step 3: Parse results
+        SCORE=$(echo "$RESULT" | python3 -c "import sys,json; print(json.load(sys.stdin).get('score', 0))")
+        GRADE=$(echo "$RESULT" | python3 -c "import sys,json; print(json.load(sys.stdin).get('grade', 'N/A'))")
+        CRITICAL=$(echo "$RESULT" | python3 -c "import sys,json; s=json.load(sys.stdin).get('summary',{}); print(s.get('critical',0))")
+        HIGH=$(echo "$RESULT" | python3 -c "import sys,json; s=json.load(sys.stdin).get('summary',{}); print(s.get('high',0))")
+        MEDIUM=$(echo "$RESULT" | python3 -c "import sys,json; s=json.load(sys.stdin).get('summary',{}); print(s.get('medium',0))")
+        LOW=$(echo "$RESULT" | python3 -c "import sys,json; s=json.load(sys.stdin).get('summary',{}); print(s.get('low',0))")
+        INFO=$(echo "$RESULT" | python3 -c "import sys,json; s=json.load(sys.stdin).get('summary',{}); print(s.get('info',0))")
+
+        echo "score=$SCORE" >> "$GITHUB_OUTPUT"
+        echo "grade=$GRADE" >> "$GITHUB_OUTPUT"
+        echo "critical=$CRITICAL" >> "$GITHUB_OUTPUT"
+        echo "high=$HIGH" >> "$GITHUB_OUTPUT"
+
+        echo ""
+        echo "=== Results ==="
+        echo "Score: $SCORE/100 (Grade: $GRADE)"
+        echo "Critical: $CRITICAL | High: $HIGH | Medium: $MEDIUM | Low: $LOW | Info: $INFO"
+
+        # Step 4: Generate vulnerability list for the report
+        VULN_TABLE=$(echo "$RESULT" | python3 -c "
+        import sys, json
+        data = json.load(sys.stdin)
+        vulns = data.get('vulnerabilities', [])
+        lines = []
+        for v in vulns[:20]:
+            sev = v.get('severity','info').upper()
+            icon = {'CRITICAL':'🔴','HIGH':'🟠','MEDIUM':'🟡','LOW':'🔵','INFO':'⚪'}.get(sev,'⚪')
+            name = v.get('name','')[:50]
+            fixed = '✅' if v.get('is_fixed') else '❌'
+            lines.append(f'| {icon} {sev} | {name} | {fixed} |')
+        if len(vulns) > 20:
+            lines.append(f'| ... | +{len(vulns)-20} more vulnerabilities | |')
+        print('\n'.join(lines))
+        ")
+
+        # Step 5: Post PR comment if in a PR context
+        if [ -n "${GITHUB_TOKEN:-}" ] && [ "${{ github.event_name }}" = "pull_request" ]; then
+          PR_NUMBER="${{ github.event.pull_request.number }}"
+          REPORT_URL="https://trust-scanner.vercel.app/report/$SCAN_ID"
+
+          COMMENT_BODY=$(cat <<COMMENT_EOF
+        ## 🛡️ Trust Security Scan Results
+
+        | Metric | Value |
+        |--------|-------|
+        | **Target** | \`$TRUST_URL\` |
+        | **Score** | **$SCORE/100** (Grade: **$GRADE**) |
+        | **Mode** | $TRUST_MODE |
+
+        ### Vulnerability Summary
+        | 🔴 Critical | 🟠 High | 🟡 Medium | 🔵 Low | ⚪ Info |
+        |:-----------:|:-------:|:---------:|:------:|:------:|
+        | $CRITICAL | $HIGH | $MEDIUM | $LOW | $INFO |
+
+        ### Findings
+        | Severity | Name | Fixed |
+        |----------|------|-------|
+        $VULN_TABLE
+
+        📊 [View Full Report]($REPORT_URL)
+        COMMENT_EOF
+          )
+
+          # Post comment using GitHub API
+          curl -sf -X POST \
+            -H "Authorization: token $GITHUB_TOKEN" \
+            -H "Content-Type: application/json" \
+            "https://api.github.com/repos/${{ github.repository }}/issues/$PR_NUMBER/comments" \
+            -d "$(python3 -c "import json,sys; print(json.dumps({'body': sys.stdin.read()}))" <<< "$COMMENT_BODY")" \
+            > /dev/null && echo "PR comment posted." || echo "::warning::Failed to post PR comment"
+        fi
+
+        # Step 6: Fail if critical/high found and fail-on-critical is true
+        if [ "$TRUST_FAIL_ON_CRITICAL" = "true" ]; then
+          if [ "$CRITICAL" -gt 0 ] || [ "$HIGH" -gt 0 ]; then
+            echo "::error::Found $CRITICAL critical and $HIGH high severity vulnerabilities"
+            exit 1
+          fi
+        fi
+
+        echo "Trust scan passed."

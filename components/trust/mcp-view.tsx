@@ -16,6 +16,7 @@ import {
   Monitor,
   Code2,
   ExternalLink,
+  GitBranch,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { AppState } from "@/app/page";
@@ -57,6 +58,31 @@ const mcpConfigs = {
     "url": "${MCP_URL}"
   }
 }`,
+  },
+  githubAction: {
+    name: "GitHub Action",
+    icon: GitBranch,
+    path: ".github/workflows/trust-scan.yml",
+    config: `name: Trust Security Scan
+
+on:
+  deployment_status:
+  workflow_dispatch:
+    inputs:
+      url:
+        description: 'URL to scan'
+        required: true
+
+jobs:
+  security-scan:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trust Security Scan
+        uses: trust-security/scan-action@v1
+        with:
+          url: \${{ github.event.inputs.url || env.DEPLOY_URL }}
+          mode: quick
+          fail-on-critical: true`,
   },
 };
 
@@ -213,6 +239,31 @@ export function MCPView({ onNavigate }: MCPViewProps) {
                   )}
                 </button>
               </div>
+
+              {/* GitHub Action setup instructions */}
+              {selectedConfig === "githubAction" && (
+                <div className="bg-secondary/30 rounded-xl p-4 border border-border/50 space-y-3">
+                  <h4 className="text-sm font-medium text-foreground">Setup</h4>
+                  <ol className="list-decimal list-inside space-y-2 text-sm text-muted-foreground">
+                    <li>
+                      Copy the workflow above into{" "}
+                      <code className="bg-secondary/80 px-1.5 py-0.5 rounded text-xs text-foreground font-mono">
+                        .github/workflows/trust-scan.yml
+                      </code>
+                    </li>
+                    <li>
+                      Set <code className="bg-secondary/80 px-1.5 py-0.5 rounded text-xs text-foreground font-mono">DEPLOY_URL</code>{" "}
+                      in your repository&apos;s environment variables (Settings &gt; Secrets and variables &gt; Actions)
+                    </li>
+                    <li>
+                      The scan runs automatically on deployments, or manually via <span className="text-foreground">Actions &gt; Trust Security Scan &gt; Run workflow</span>
+                    </li>
+                  </ol>
+                  <p className="text-xs text-muted-foreground/70">
+                    The action will fail the workflow if critical vulnerabilities are detected.
+                  </p>
+                </div>
+              )}
             </div>
           </div>
 

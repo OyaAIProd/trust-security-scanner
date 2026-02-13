@@ -276,6 +276,112 @@ class SupabaseService:
             return result.data[0]
         return None
 
+    # ==================== SCHEDULED SCANS ====================
+
+    async def create_scheduled_scan(self, data: dict) -> dict:
+        """Create a new scheduled scan"""
+        result = self.client.table("scheduled_scans").insert({
+            "target_url": data["target_url"],
+            "cron_expression": data.get("cron_expression", "0 * * * *"),
+            "notification_email": data.get("notification_email"),
+            "slack_webhook_url": data.get("slack_webhook_url"),
+            "next_run_at": data.get("next_run_at"),
+            "enabled": True,
+            "created_at": datetime.utcnow().isoformat(),
+        }).execute()
+
+        if result.data:
+            return result.data[0]
+        raise Exception("Failed to create scheduled scan")
+
+    async def get_scheduled_scans(self) -> list[dict]:
+        """Get all scheduled scans"""
+        result = (
+            self.client.table("scheduled_scans")
+            .select("*")
+            .order("created_at", desc=True)
+            .execute()
+        )
+        return result.data or []
+
+    async def delete_scheduled_scan(self, schedule_id: str) -> bool:
+        """Delete a scheduled scan"""
+        result = (
+            self.client.table("scheduled_scans")
+            .delete()
+            .eq("id", schedule_id)
+            .execute()
+        )
+        return bool(result.data)
+
+    async def get_due_schedules(self) -> list[dict]:
+        """Get schedules that are due to run (next_run_at <= now and enabled)"""
+        now = datetime.utcnow().isoformat()
+        result = (
+            self.client.table("scheduled_scans")
+            .select("*")
+            .eq("enabled", True)
+            .lte("next_run_at", now)
+            .execute()
+        )
+        return result.data or []
+
+    async def update_scheduled_scan(self, schedule_id: str, data: dict) -> dict:
+        """Update a scheduled scan record"""
+        result = (
+            self.client.table("scheduled_scans")
+            .update(data)
+            .eq("id", schedule_id)
+            .execute()
+        )
+        if result.data:
+            return result.data[0]
+        raise Exception(f"Failed to update scheduled scan {schedule_id}")
+
+    # ==================== BENCHMARK ====================
+
+    async def get_benchmark_stats(self) -> dict:
+        """Get benchmark statistics from all completed scans with scores"""
+        result = (
+            self.client.table("scans")
+            .select("score")
+            .eq("status", "completed")
+            .not_.is_("score", "null")
+            .execute()
+        )
+        scores = [row["score"] for row in (result.data or []) if row.get("score") is not None]
+
+        if not scores:
+            return {
+                "total_scans": 0,
+                "avg_score": 0.0,
+                "median_score": 0.0,
+                "scores": [],
+            }
+
+        scores.sort()
+        total = len(scores)
+        avg_score = sum(scores) / total
+        median_score = (
+            scores[total // 2]
+            if total % 2 == 1
+            else (scores[total // 2 - 1] + scores[total // 2]) / 2
+        )
+
+        return {
+            "total_scans": total,
+            "avg_score": round(avg_score, 1),
+            "median_score": round(median_score, 1),
+            "scores": scores,
+        }
+
+    def get_score_percentile(self, scores: list[int], target_score: int) -> float:
+        """Calculate percentile rank: percentage of scans scoring BELOW the target"""
+        if not scores:
+            return 0.0
+        count_below = sum(1 for s in scores if s < target_score)
+        return round((count_below / len(scores)) * 100, 1)
+
     # ==================== UTILITY ====================
 
     def calculate_summary(self, vulnerabilities: list[dict]) -> VulnerabilitySummary:

@@ -10,6 +10,9 @@ import type {
   AnalyzeRequest,
   AnalyzeResponse,
   RecentScansResponse,
+  BenchmarkData,
+  ScheduledScan,
+  ScheduledScansResponse,
 } from "./types";
 
 // API base URL - uses environment variable or defaults to localhost
@@ -210,6 +213,45 @@ export async function getRecentScans(
 }
 
 /**
+ * Get benchmark statistics
+ *
+ * @param score - Optional score to calculate percentile for
+ * @returns Benchmark data with score distribution
+ */
+export async function getBenchmark(score?: number): Promise<BenchmarkData> {
+  const params = score !== undefined ? `?score=${score}` : "";
+  return apiFetch<BenchmarkData>(`/api/stats/benchmark${params}`);
+}
+
+/**
+ * Export scan report as PDF or CSV
+ *
+ * @param scanId - UUID of the scan
+ * @param format - Export format ('pdf' or 'csv')
+ */
+export async function exportReport(
+  scanId: string,
+  format: "pdf" | "csv"
+): Promise<void> {
+  const url = `${API_URL}/api/scan/${scanId}/export?format=${format}`;
+  const response = await fetch(url);
+
+  if (!response.ok) {
+    throw new APIError(`Export failed: ${response.status}`, response.status);
+  }
+
+  const blob = await response.blob();
+  const blobUrl = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = blobUrl;
+  a.download = `trust-report-${scanId.slice(0, 8)}.${format}`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(blobUrl);
+}
+
+/**
  * Mark a vulnerability as fixed
  *
  * @param vulnId - UUID of the vulnerability
@@ -220,5 +262,36 @@ export async function markAsFixed(
 ): Promise<{ status: string; vulnerability_id: string; is_fixed: boolean }> {
   return apiFetch(`/api/vulnerability/${vulnId}/fix`, {
     method: "PATCH",
+  });
+}
+
+/**
+ * Create a scheduled scan
+ */
+export async function createScheduledScan(data: {
+  target_url: string;
+  cron_expression: string;
+  notification_email?: string;
+  slack_webhook_url?: string;
+}): Promise<ScheduledScan> {
+  return apiFetch<ScheduledScan>("/api/scheduled-scans", {
+    method: "POST",
+    body: JSON.stringify(data),
+  });
+}
+
+/**
+ * Get all scheduled scans
+ */
+export async function getScheduledScans(): Promise<ScheduledScansResponse> {
+  return apiFetch<ScheduledScansResponse>("/api/scheduled-scans");
+}
+
+/**
+ * Delete a scheduled scan
+ */
+export async function deleteScheduledScan(id: string): Promise<void> {
+  await apiFetch(`/api/scheduled-scans/${id}`, {
+    method: "DELETE",
   });
 }

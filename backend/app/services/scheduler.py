@@ -1,0 +1,138 @@
+"""
+Trust Backend - Scheduled Scan Scheduler
+Checks for due scans and triggers them, reusing existing scan logic.
+"""
+
+import asyncio
+from datetime import datetime
+
+from croniter import croniter
+
+from app.services.supabase_client import get_supabase_service
+from app.services.nuclei_scanner import NucleiScanner, calculate_score
+from app.models.schemas import ScanStatus, ScanMode, ScanCreate
+
+
+async def update_next_run(schedule_id: str, cron_expression: str) -> None:
+    """Calculate and persist the next run time for a schedule."""
+    supabase = get_supabase_service()
+    now = datetime.utcnow()
+    cron = croniter(cron_expression, now)
+    next_run = cron.get_next(datetime).isoformat()
+    await supabase.update_scheduled_scan(schedule_id, {
+        "last_run_at": now.isoformat(),
+        "next_run_at": next_run,
+    })
+
+
+async def run_scheduled_scan(schedule: dict) -> dict | None:
+    """Run a single scheduled scan and return the scan result dict (or None on failure)."""
+    supabase = get_supabase_service()
+    target_url = schedule["target_url"]
+
+    # Create a new scan record
+    scan_data = ScanCreate(
+        target_url=target_url,
+        scan_mode="quick",
+        status="pending",
+    )
+    try:
+        scan = await supabase.create_scan(scan_data)
+    except Exception as e:
+        print(f"[Scheduler] Failed to create scan for {target_url}: {e}")
+        return None
+
+    scan_id = scan["id"]
+
+    try:
+        # Mark as processing
+        await supabase.update_scan_status(
+            scan_id,
+            ScanStatus.PROCESSING,
+            started_at=datetime.utcnow().isoformat(),
+        )
+
+        # Run scan
+        scanner = NucleiScanner(target_url, scan_id)
+        findings = await scanner.run_scan(mode=ScanMode.QUICK)
+
+        # Save vulnerabilities
+        if findings:
+            await supabase.create_vulnerabilities_batch(scan_id, findings)
+
+        # Calculate score
+        score, grade = calculate_score(findings)
+        summary = supabase.calculate_summary(
+            [{"severity": f.get("severity", "info")} for f in findings]
+        )
+
+        # Mark completed
+        await supabase.update_scan_status(
+            scan_id,
+            ScanStatus.COMPLETED,
+            score=score,
+            grade=grade,
+            summary=summary.model_dump(),
+            completed_at=datetime.utcnow().isoformat(),
+        )
+
+        return {
+            "scan_id": scan_id,
+            "target_url": target_url,
+            "score": score,
+            "grade": grade,
+            "summary": summary.model_dump(),
+        }
+
+    except Exception as e:
+        print(f"[Scheduler] Scan failed for {target_url}: {e}")
+        await supabase.update_scan_status(
+            scan_id,
+            ScanStatus.FAILED,
+            error_message=str(e),
+            completed_at=datetime.utcnow().isoformat(),
+        )
+        return None
+
+
+async def check_and_run_due_scans() -> int:
+    """
+    Check for due scheduled scans and run them.
+    Returns the number of scans triggered.
+    """
+    from app.services.notifier import send_notifications
+
+    supabase = get_supabase_service()
+    due_schedules = await supabase.get_due_schedules()
+
+    if not due_schedules:
+        return 0
+
+    count = 0
+    for schedule in due_schedules:
+        print(f"[Scheduler] Running scheduled scan for {schedule['target_url']}")
+
+        # Update next_run immediately to prevent double-execution
+        await update_next_run(schedule["id"], schedule.get("cron_expression", "0 * * * *"))
+
+        result = await run_scheduled_scan(schedule)
+        count += 1
+
+        # Send notifications if scan completed
+        if result:
+            await send_notifications(schedule, result)
+
+    return count
+
+
+async def scheduler_loop() -> None:
+    """Background loop that checks for due scans every 60 seconds."""
+    print("[Scheduler] Background scheduler started")
+    while True:
+        try:
+            triggered = await check_and_run_due_scans()
+            if triggered > 0:
+                print(f"[Scheduler] Triggered {triggered} scheduled scan(s)")
+        except Exception as e:
+            print(f"[Scheduler] Error in scheduler loop: {e}")
+        await asyncio.sleep(60)

@@ -3,9 +3,10 @@ Trust Backend - FastAPI Application
 AI-powered security vulnerability scanner
 """
 
+import asyncio
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from app.config import get_settings
 from app.limiter import RateLimitMiddleware
@@ -68,9 +69,24 @@ async def lifespan(app: FastAPI):
     except Exception as e:
         print(f"AI cache cleanup failed (non-critical): {e}")
 
+    # Start background scheduler for scheduled scans
+    scheduler_task = None
+    try:
+        from app.services.scheduler import scheduler_loop
+        scheduler_task = asyncio.create_task(scheduler_loop())
+        print("Background scheduler started")
+    except Exception as e:
+        print(f"Scheduler startup failed (non-critical): {e}")
+
     yield
 
     # Shutdown
+    if scheduler_task:
+        scheduler_task.cancel()
+        try:
+            await scheduler_task
+        except asyncio.CancelledError:
+            pass
     print("Trust API shutting down...")
 
 
@@ -117,6 +133,24 @@ async def root():
 async def health_check():
     """Health check endpoint for Cloud Run"""
     return {"status": "healthy"}
+
+
+@app.post("/api/cron/run-schedules")
+async def cron_run_schedules(request: Request):
+    """
+    Trigger scheduled scan check. Can be called by Cloud Scheduler.
+    Protected by admin secret in production.
+    """
+    settings = get_settings()
+
+    if settings.environment == "production":
+        admin_secret = request.headers.get("X-Admin-Secret", "")
+        if not settings.admin_secret or admin_secret != settings.admin_secret:
+            raise HTTPException(status_code=403, detail="Forbidden")
+
+    from app.services.scheduler import check_and_run_due_scans
+    triggered = await check_and_run_due_scans()
+    return {"status": "ok", "triggered": triggered}
 
 
 if __name__ == "__main__":

@@ -32,6 +32,9 @@ class Settings:
     # Scan output directory
     scan_output_dir: str = os.getenv("SCAN_OUTPUT_DIR", "/tmp/trust_scans")
 
+    # Notifications
+    resend_api_key: str = os.getenv("RESEND_API_KEY", "")
+
     # Admin
     admin_secret: str = os.getenv("ADMIN_SECRET", "")
 

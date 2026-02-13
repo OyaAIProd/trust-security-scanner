@@ -112,6 +112,32 @@ export interface RecentScansResponse {
   scans: RecentScanItem[];
 }
 
+// Scheduled scan
+export interface ScheduledScan {
+  id: string;
+  target_url: string;
+  cron_expression: string;
+  notification_email?: string;
+  slack_webhook_url?: string;
+  last_run_at?: string;
+  next_run_at?: string;
+  enabled: boolean;
+  created_at: string;
+}
+
+export interface ScheduledScansResponse {
+  schedules: ScheduledScan[];
+}
+
+// Benchmark data from /api/stats/benchmark
+export interface BenchmarkData {
+  total_scans: number;
+  avg_score: number;
+  median_score: number;
+  score_distribution: Array<{ range: string; count: number }>;
+  percentile: number;
+}
+
 // UI Helper types
 export interface SeverityConfig {
   label: string;
