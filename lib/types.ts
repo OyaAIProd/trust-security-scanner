@@ -223,3 +223,95 @@ export const GRADE_CONFIGS: Record<string, GradeConfig> = {
     description: "Severe vulnerabilities present",
   },
 };
+
+// ==================== REPO SCAN TYPES ====================
+export type RepoScanType = "full" | "secrets" | "sast" | "sca";
+export type RepoVulnType = "secret" | "sast" | "sca";
+
+export interface RepoVulnerabilitySummary {
+  secrets: number;
+  sast: number;
+  sca: number;
+  critical: number;
+  high: number;
+  medium: number;
+  low: number;
+  info: number;
+}
+
+export interface RepoVulnerability {
+  id: string;
+  vuln_type: RepoVulnType;
+  name: string;
+  severity: Severity;
+  file_path?: string;
+  line_number?: number;
+  code_snippet?: string;
+  description?: string;
+  fix_suggestion?: string;
+  package_name?: string;
+  installed_version?: string;
+  fixed_version?: string;
+  cve_id?: string;
+  pattern_id?: string;
+  ai_analyzed: boolean;
+  is_fixed: boolean;
+}
+
+export interface RepoScanResult {
+  scan_id: string;
+  status: ScanStatus;
+  repo_url: string;
+  repo_name: string;
+  branch: string;
+  commit_hash?: string;
+  progress?: number;
+  current_stage?: string;
+  score?: number;
+  grade?: string;
+  summary?: RepoVulnerabilitySummary;
+  vulnerabilities: RepoVulnerability[];
+  files_scanned: number;
+  error_message?: string;
+  started_at?: string;
+  completed_at?: string;
+}
+
+export interface RepoScanRequest {
+  repo_url: string;
+  branch?: string;
+  scan_type?: RepoScanType;
+}
+
+export interface RepoScanStartResponse {
+  scan_id: string;
+  status: ScanStatus;
+  repo_url: string;
+  repo_name: string;
+  branch: string;
+  created_at: string;
+}
+
+export interface RecentRepoScanItem {
+  scan_id: string;
+  repo_url: string;
+  repo_name: string;
+  branch: string;
+  score?: number;
+  grade?: string;
+  summary?: RepoVulnerabilitySummary;
+  scan_type?: string;
+  files_scanned?: number;
+  created_at: string;
+  completed_at?: string;
+}
+
+export interface RecentRepoScansResponse {
+  scans: RecentRepoScanItem[];
+}
+
+export const VULN_TYPE_CONFIGS: Record<RepoVulnType, { label: string; color: string; bgColor: string }> = {
+  secret: { label: "Secret", color: "text-red-400", bgColor: "bg-red-400/20" },
+  sast: { label: "Code", color: "text-yellow-400", bgColor: "bg-yellow-400/20" },
+  sca: { label: "Dependency", color: "text-blue-400", bgColor: "bg-blue-400/20" },
+};

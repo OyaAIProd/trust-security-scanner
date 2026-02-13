@@ -10,7 +10,7 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from app.config import get_settings
 from app.limiter import RateLimitMiddleware
-from app.api.routes import scan, analyze, badge
+from app.api.routes import scan, analyze, badge, repo_scan
 
 
 @asynccontextmanager
@@ -117,6 +117,7 @@ app.add_middleware(
 app.include_router(scan.router)
 app.include_router(analyze.router)
 app.include_router(badge.router)
+app.include_router(repo_scan.router)
 
 
 @app.get("/")

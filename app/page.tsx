@@ -6,8 +6,8 @@ import { LandingView, saveScanToHistory } from "@/components/trust/landing-view"
 import { ScanningView } from "@/components/trust/scanning-view";
 import { DashboardView } from "@/components/trust/dashboard-view";
 import { MCPView } from "@/components/trust/mcp-view";
-import type { ScanResult } from "@/lib/types";
-import { startScan, getScanStatus } from "@/lib/api";
+import type { ScanResult, RepoScanResult } from "@/lib/types";
+import { startScan, getScanStatus, startRepoScan, getRepoScanStatus } from "@/lib/api";
 
 export type AppState = "landing" | "scanning" | "dashboard" | "mcp";
 
@@ -17,10 +17,14 @@ export default function TrustApp() {
   const [scanId, setScanId] = useState<string | null>(null);
   const [scanResult, setScanResult] = useState<ScanResult | null>(null);
   const [scanError, setScanError] = useState<string | null>(null);
+  const [isRepoScan, setIsRepoScan] = useState(false);
+  const [repoScanResult, setRepoScanResult] = useState<RepoScanResult | null>(null);
 
   const handleStartScan = async (target: string) => {
     setScanTarget(target);
     setScanError(null);
+    setIsRepoScan(false);
+    setRepoScanResult(null);
     setAppState("scanning");
 
     try {
@@ -35,10 +39,31 @@ export default function TrustApp() {
     }
   };
 
-  const handleScanComplete = (result: ScanResult) => {
-    setScanResult(result);
+  const handleStartRepoScan = async (repoUrl: string, branch: string) => {
+    setScanTarget(repoUrl);
+    setScanError(null);
+    setIsRepoScan(true);
+    setScanResult(null);
+    setRepoScanResult(null);
+    setAppState("scanning");
+
+    try {
+      const response = await startRepoScan(repoUrl, branch);
+      setScanId(response.scan_id);
+      saveScanToHistory(response.scan_id);
+    } catch (error) {
+      console.error("Failed to start repo scan:", error);
+      setScanError(error instanceof Error ? error.message : "Failed to start repo scan");
+    }
+  };
+
+  const handleScanComplete = (result: ScanResult | RepoScanResult) => {
+    if (isRepoScan) {
+      setRepoScanResult(result as RepoScanResult);
+    } else {
+      setScanResult(result as ScanResult);
+    }
     setAppState("dashboard");
-    // Update URL to shareable report path
     if (result.scan_id) {
       window.history.pushState(null, "", `/report/${result.scan_id}`);
     }
@@ -58,6 +83,8 @@ export default function TrustApp() {
     setScanId(null);
     setScanResult(null);
     setScanError(null);
+    setIsRepoScan(false);
+    setRepoScanResult(null);
     setAppState("landing");
     // Reset URL back to root
     window.history.pushState(null, "", "/");
@@ -68,10 +95,24 @@ export default function TrustApp() {
       const result = await getScanStatus(reportScanId);
       setScanResult(result);
       setScanId(reportScanId);
+      setIsRepoScan(false);
       setAppState("dashboard");
       window.history.pushState(null, "", `/report/${reportScanId}`);
     } catch (error) {
       console.error("Failed to load report:", error);
+    }
+  };
+
+  const handleViewRepoReport = async (reportScanId: string) => {
+    try {
+      const result = await getRepoScanStatus(reportScanId);
+      setRepoScanResult(result);
+      setScanId(reportScanId);
+      setIsRepoScan(true);
+      setAppState("dashboard");
+      window.history.pushState(null, "", `/report/${reportScanId}`);
+    } catch (error) {
+      console.error("Failed to load repo report:", error);
     }
   };
 
@@ -102,7 +143,7 @@ export default function TrustApp() {
             exit={{ opacity: 0, y: -20 }}
             transition={{ duration: 0.4 }}
           >
-            <LandingView onStartScan={handleStartScan} onNavigateToMcp={() => setAppState("mcp")} onViewReport={handleViewReport} />
+            <LandingView onStartScan={handleStartScan} onStartRepoScan={handleStartRepoScan} onNavigateToMcp={() => setAppState("mcp")} onViewReport={handleViewReport} onViewRepoReport={handleViewRepoReport} />
           </motion.div>
         )}
 
@@ -117,6 +158,7 @@ export default function TrustApp() {
             <ScanningView
               target={scanTarget}
               scanId={scanId}
+              isRepoScan={isRepoScan}
               onComplete={handleScanComplete}
               onError={handleScanError}
               initialError={scanError}
@@ -135,6 +177,8 @@ export default function TrustApp() {
           >
             <DashboardView
               scanResult={scanResult}
+              isRepoScan={isRepoScan}
+              repoScanResult={repoScanResult}
               onNavigate={handleNavigate}
               onNewScan={handleNewScan}
             />

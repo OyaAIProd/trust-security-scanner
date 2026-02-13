@@ -1,0 +1,301 @@
+"""
+Trust Backend Repo Scan API Routes
+POST /api/repo-scan - Start a new repo scan
+GET /api/repo-scan/{scan_id} - Get repo scan status and results
+GET /api/repo-scans/recent - Get recent repo scans
+PATCH /api/repo-vulnerability/{vuln_id}/fix - Mark repo vulnerability as fixed
+"""
+
+import re
+from datetime import datetime
+
+from fastapi import APIRouter, HTTPException, BackgroundTasks
+
+from app.models.schemas import (
+    RepoScanRequest,
+    RepoScanCreate,
+    RepoScanStartResponse,
+    RepoScanStatusResponse,
+    RepoVulnerabilityBase,
+    RepoVulnerabilitySummary,
+    RecentRepoScanItem,
+    RecentRepoScansResponse,
+    ScanStatus,
+)
+from app.services.supabase_client import get_supabase_service
+
+router = APIRouter(prefix="/api", tags=["repo-scan"])
+
+# GitHub URL validation regex
+_GITHUB_URL_PATTERNS = [
+    re.compile(r"^https?://github\.com/([A-Za-z0-9_.\-]+/[A-Za-z0-9_.\-]+)(?:\.git)?/?$"),
+    re.compile(r"^github\.com/([A-Za-z0-9_.\-]+/[A-Za-z0-9_.\-]+)(?:\.git)?/?$"),
+    re.compile(r"^([A-Za-z0-9_.\-]+/[A-Za-z0-9_.\-]+)$"),
+]
+
+
+def validate_github_url(url: str) -> str:
+    """Validate GitHub URL and return repo_name (owner/repo format).
+
+    Accepts:
+      - https://github.com/owner/repo
+      - github.com/owner/repo
+      - owner/repo
+
+    Returns the repo_name in owner/repo format.
+    Raises HTTPException on invalid format.
+    """
+    url = url.strip().rstrip("/")
+
+    for pattern in _GITHUB_URL_PATTERNS:
+        match = pattern.match(url)
+        if match:
+            return match.group(1).removesuffix(".git")
+
+    raise HTTPException(
+        status_code=400,
+        detail="Invalid GitHub URL. Accepted formats: https://github.com/owner/repo, github.com/owner/repo, or owner/repo",
+    )
+
+
+def _normalize_repo_url(url: str) -> str:
+    """Normalize repo URL to full https form."""
+    url = url.strip().rstrip("/")
+    if url.startswith("https://github.com/"):
+        return url.removesuffix(".git")
+    if url.startswith("github.com/"):
+        return f"https://{url}".removesuffix(".git")
+    # owner/repo shorthand
+    return f"https://github.com/{url}"
+
+
+@router.post("/repo-scan", response_model=RepoScanStartResponse)
+async def start_repo_scan(
+    request: RepoScanRequest,
+    background_tasks: BackgroundTasks,
+):
+    """
+    Start a new GitHub repository security scan
+
+    - **repo_url**: GitHub repository URL (e.g. https://github.com/owner/repo)
+    - **branch**: Branch to scan (default: main)
+    - **scan_type**: Scan type (full/secrets/sast/sca)
+    """
+    supabase = get_supabase_service()
+
+    # Validate and extract repo name
+    repo_name = validate_github_url(request.repo_url)
+    repo_url = _normalize_repo_url(request.repo_url)
+
+    # Create scan record
+    scan_data = RepoScanCreate(
+        repo_url=repo_url,
+        repo_name=repo_name,
+        branch=request.branch,
+        scan_type=request.scan_type.value,
+        status="pending",
+    )
+
+    try:
+        scan = await supabase.create_repo_scan(scan_data)
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Failed to create repo scan: {str(e)}")
+
+    # Start scan in background
+    background_tasks.add_task(
+        run_repo_scan_background,
+        scan["id"],
+        repo_url,
+        request.branch,
+        request.scan_type.value,
+    )
+
+    return RepoScanStartResponse(
+        scan_id=scan["id"],
+        status=ScanStatus.PROCESSING,
+        repo_url=repo_url,
+        repo_name=repo_name,
+        branch=request.branch,
+        created_at=datetime.fromisoformat(scan["created_at"].replace("Z", "+00:00")),
+    )
+
+
+@router.get("/repo-scans/recent", response_model=RecentRepoScansResponse)
+async def get_recent_repo_scans(limit: int = 20):
+    """
+    Get recent completed repo scans
+
+    - **limit**: Maximum number of scans to return (default 20, max 50)
+    """
+    limit = min(max(limit, 1), 50)
+    supabase = get_supabase_service()
+
+    scans = await supabase.get_recent_repo_scans(limit)
+
+    items = []
+    for s in scans:
+        items.append(RecentRepoScanItem(
+            scan_id=s["id"],
+            repo_url=s["repo_url"],
+            repo_name=s["repo_name"],
+            score=s.get("score"),
+            grade=s.get("grade"),
+            summary=s.get("summary"),
+            scan_type=s.get("scan_type"),
+            created_at=datetime.fromisoformat(s["created_at"].replace("Z", "+00:00")),
+            completed_at=datetime.fromisoformat(s["completed_at"].replace("Z", "+00:00")) if s.get("completed_at") else None,
+        ))
+
+    return RecentRepoScansResponse(scans=items)
+
+
+@router.get("/repo-scan/{scan_id}", response_model=RepoScanStatusResponse)
+async def get_repo_scan_status(scan_id: str):
+    """
+    Get repo scan status and results
+
+    - **scan_id**: UUID of the repo scan
+    """
+    supabase = get_supabase_service()
+
+    scan = await supabase.get_repo_scan(scan_id)
+    if not scan:
+        raise HTTPException(status_code=404, detail="Repo scan not found")
+
+    # Get vulnerabilities if scan is completed
+    vulnerabilities = []
+    summary = None
+
+    if scan["status"] in ("completed", "processing"):
+        vuln_records = await supabase.get_repo_vulnerabilities_by_scan(scan_id)
+
+        # Sort by severity
+        severity_order = {"critical": 0, "high": 1, "medium": 2, "low": 3, "info": 4}
+        vuln_records.sort(key=lambda v: severity_order.get(v.get("severity", "info"), 5))
+
+        vulnerabilities = [
+            RepoVulnerabilityBase(
+                id=v["id"],
+                vuln_type=v["vuln_type"],
+                name=v["name"],
+                severity=v["severity"],
+                file_path=v.get("file_path"),
+                line_number=v.get("line_number"),
+                code_snippet=v.get("code_snippet"),
+                description=v.get("description"),
+                fix_suggestion=v.get("fix_suggestion"),
+                package_name=v.get("package_name"),
+                installed_version=v.get("installed_version"),
+                fixed_version=v.get("fixed_version"),
+                cve_id=v.get("cve_id"),
+                pattern_id=v.get("pattern_id"),
+                ai_analyzed=v.get("ai_analyzed", False),
+                is_fixed=v.get("is_fixed", False),
+            )
+            for v in vuln_records
+        ]
+
+        # Use summary from DB if available, otherwise build from records
+        if scan.get("summary"):
+            summary = RepoVulnerabilitySummary(**scan["summary"])
+
+    # Calculate progress for processing scans
+    progress = None
+    current_stage = None
+
+    if scan["status"] == "processing":
+        if scan.get("started_at"):
+            started = datetime.fromisoformat(scan["started_at"].replace("Z", "+00:00"))
+            elapsed = (datetime.utcnow().replace(tzinfo=started.tzinfo) - started).total_seconds()
+            progress = min(int((elapsed / 300) * 90), 90)
+        else:
+            progress = 10
+        current_stage = "scanning"
+    elif scan["status"] == "completed":
+        progress = 100
+        current_stage = "complete"
+
+    return RepoScanStatusResponse(
+        scan_id=scan_id,
+        status=ScanStatus(scan["status"]),
+        repo_url=scan["repo_url"],
+        repo_name=scan["repo_name"],
+        branch=scan.get("branch", "main"),
+        commit_hash=scan.get("commit_hash"),
+        progress=progress,
+        current_stage=current_stage,
+        scan_type=scan.get("scan_type", "full"),
+        score=scan.get("score"),
+        grade=scan.get("grade"),
+        summary=summary,
+        vulnerabilities=vulnerabilities,
+        files_scanned=scan.get("files_scanned", 0),
+        error_message=scan.get("error_message"),
+        started_at=datetime.fromisoformat(scan["started_at"].replace("Z", "+00:00")) if scan.get("started_at") else None,
+        completed_at=datetime.fromisoformat(scan["completed_at"].replace("Z", "+00:00")) if scan.get("completed_at") else None,
+    )
+
+
+@router.patch("/repo-vulnerability/{vuln_id}/fix")
+async def mark_repo_vulnerability_fixed(vuln_id: str):
+    """
+    Mark a repo vulnerability as fixed
+
+    - **vuln_id**: UUID of the repo vulnerability
+    """
+    supabase = get_supabase_service()
+
+    try:
+        result = await supabase.mark_repo_vulnerability_fixed(vuln_id)
+        return {"status": "ok", "vulnerability_id": vuln_id, "is_fixed": True}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Failed to mark as fixed: {str(e)}")
+
+
+async def run_repo_scan_background(
+    scan_id: str,
+    repo_url: str,
+    branch: str,
+    scan_type: str,
+):
+    """Background task to run repo security scan"""
+    from app.services.repo_scanner import RepoScanner
+
+    supabase = get_supabase_service()
+
+    try:
+        # Update status to processing
+        await supabase.update_repo_scan_status(
+            scan_id,
+            ScanStatus.PROCESSING,
+            started_at=datetime.utcnow().isoformat(),
+        )
+
+        # Run scan
+        scanner = RepoScanner(repo_url, branch=branch, scan_type=scan_type)
+        results = await scanner.run()
+
+        # Save vulnerabilities to database
+        if results["vulnerabilities"]:
+            await supabase.create_repo_vulnerabilities_batch(scan_id, results["vulnerabilities"])
+
+        # Update scan as completed
+        await supabase.update_repo_scan_status(
+            scan_id,
+            ScanStatus.COMPLETED,
+            score=results["score"],
+            grade=results["grade"],
+            summary=results["summary"],
+            files_scanned=results["files_scanned"],
+            commit_hash=results.get("commit_hash"),
+            completed_at=datetime.utcnow().isoformat(),
+        )
+
+    except Exception as e:
+        # Update scan as failed
+        await supabase.update_repo_scan_status(
+            scan_id,
+            ScanStatus.FAILED,
+            error_message=str(e),
+            completed_at=datetime.utcnow().isoformat(),
+        )

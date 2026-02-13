@@ -6,9 +6,9 @@ import { useState, useEffect, useCallback } from "react";
 import { motion } from "framer-motion";
 import { Shield, Github, Globe, Sparkles, Lock, Zap, Bot, ArrowRight, Clock, ExternalLink } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { getRecentScans } from "@/lib/api";
+import { getRecentScans, getRecentRepoScans } from "@/lib/api";
 import { GRADE_CONFIGS } from "@/lib/types";
-import type { RecentScanItem } from "@/lib/types";
+import type { RecentScanItem, RecentRepoScanItem } from "@/lib/types";
 
 function validateUrl(url: string): { valid: boolean; error?: string } {
   const trimmed = url.trim();
@@ -57,6 +57,21 @@ function validateUrl(url: string): { valid: boolean; error?: string } {
   return { valid: true };
 }
 
+function validateGitHubUrl(input: string): { valid: boolean; error?: string } {
+  const trimmed = input.trim();
+  if (!trimmed) return { valid: false };
+  // Accept owner/repo format
+  if (/^[a-zA-Z0-9._-]+\/[a-zA-Z0-9._-]+$/.test(trimmed)) return { valid: true };
+  try {
+    const url = new URL(trimmed.startsWith("http") ? trimmed : `https://${trimmed}`);
+    if (url.hostname === "github.com") {
+      const parts = url.pathname.split("/").filter(Boolean);
+      if (parts.length >= 2) return { valid: true };
+    }
+  } catch {}
+  return { valid: false, error: "Enter a valid GitHub repo (e.g., owner/repo)" };
+}
+
 const SCAN_HISTORY_KEY = "trust_scan_ids";
 
 export function saveScanToHistory(scanId: string) {
@@ -103,17 +118,22 @@ function getTotalVulns(summary?: { critical: number; high: number; medium: numbe
 
 interface LandingViewProps {
   onStartScan: (target: string) => void | Promise<void>;
+  onStartRepoScan?: (repoUrl: string, branch: string) => void | Promise<void>;
   onNavigateToMcp?: () => void;
   onViewReport?: (scanId: string) => void;
+  onViewRepoReport?: (scanId: string) => void;
 }
 
-export function LandingView({ onStartScan, onNavigateToMcp, onViewReport }: LandingViewProps) {
+export function LandingView({ onStartScan, onStartRepoScan, onNavigateToMcp, onViewReport, onViewRepoReport }: LandingViewProps) {
   const [inputValue, setInputValue] = useState("");
   const [isFocused, setIsFocused] = useState(false);
   const [urlError, setUrlError] = useState<string | null>(null);
   const [recentScans, setRecentScans] = useState<RecentScanItem[]>([]);
   const [historyTab, setHistoryTab] = useState<"all" | "mine">("all");
   const [myScanIds, setMyScanIds] = useState<string[]>([]);
+  const [scanTab, setScanTab] = useState<"url" | "github">("url");
+  const [branchValue, setBranchValue] = useState("main");
+  const [recentRepoScans, setRecentRepoScans] = useState<RecentRepoScanItem[]>([]);
 
   const handleInputChange = useCallback((value: string) => {
     setInputValue(value);
@@ -125,22 +145,44 @@ export function LandingView({ onStartScan, onNavigateToMcp, onViewReport }: Land
     getRecentScans(20)
       .then((res) => setRecentScans(res.scans))
       .catch(() => {});
+    getRecentRepoScans(20)
+      .then((res) => setRecentRepoScans(res.scans))
+      .catch(() => {});
   }, []);
 
   const displayedScans = historyTab === "mine"
     ? recentScans.filter((s) => myScanIds.includes(s.scan_id))
     : recentScans;
 
-  const isUrlValid = inputValue.trim() ? validateUrl(inputValue).valid : false;
+  const isInputValid = inputValue.trim()
+    ? scanTab === "github"
+      ? validateGitHubUrl(inputValue).valid
+      : validateUrl(inputValue).valid
+    : false;
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    const result = validateUrl(inputValue);
-    if (!result.valid) {
-      setUrlError(result.error || "Please enter a valid URL");
-      return;
+    if (scanTab === "github") {
+      const result = validateGitHubUrl(inputValue);
+      if (!result.valid) {
+        setUrlError(result.error || "Enter a valid GitHub repo (e.g., owner/repo)");
+        return;
+      }
+      onStartRepoScan?.(inputValue.trim(), branchValue.trim() || "main");
+    } else {
+      const result = validateUrl(inputValue);
+      if (!result.valid) {
+        setUrlError(result.error || "Please enter a valid URL");
+        return;
+      }
+      onStartScan(inputValue.trim());
     }
-    onStartScan(inputValue.trim());
+  };
+
+  const handleTabSwitch = (tab: "url" | "github") => {
+    setScanTab(tab);
+    setInputValue("");
+    setUrlError(null);
   };
 
   return (
@@ -214,6 +256,37 @@ export function LandingView({ onStartScan, onNavigateToMcp, onViewReport }: Land
             privacy risks. Get AI-powered fixes in seconds.
           </p>
 
+          {/* Scan Tab Switcher */}
+          <motion.div
+            initial={{ opacity: 0, y: 15 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.5, delay: 0.35 }}
+            className="flex gap-1 glass rounded-lg p-1 w-fit mx-auto mb-4"
+          >
+            <button
+              onClick={() => handleTabSwitch("url")}
+              className={`flex items-center gap-2 px-4 py-2 rounded-md text-sm font-medium transition-colors ${
+                scanTab === "url"
+                  ? "bg-[#00f3ff]/20 text-[#00f3ff]"
+                  : "text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              <Globe className="w-4 h-4" />
+              URL Scan
+            </button>
+            <button
+              onClick={() => handleTabSwitch("github")}
+              className={`flex items-center gap-2 px-4 py-2 rounded-md text-sm font-medium transition-colors ${
+                scanTab === "github"
+                  ? "bg-[#00f3ff]/20 text-[#00f3ff]"
+                  : "text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              <Github className="w-4 h-4" />
+              GitHub Repo
+            </button>
+          </motion.div>
+
           {/* Input Area */}
           <form onSubmit={handleSubmit} className="w-full max-w-2xl mx-auto">
             <motion.div
@@ -226,9 +299,15 @@ export function LandingView({ onStartScan, onNavigateToMcp, onViewReport }: Land
             >
               <div className="flex items-center gap-3">
                 <div className="flex items-center gap-2 px-4 py-3 text-muted-foreground">
-                  <Globe className="w-5 h-5" />
-                  <span className="hidden sm:inline text-sm">or</span>
-                  <Github className="w-5 h-5" />
+                  {scanTab === "github" ? (
+                    <Github className="w-5 h-5" />
+                  ) : (
+                    <>
+                      <Globe className="w-5 h-5" />
+                      <span className="hidden sm:inline text-sm">or</span>
+                      <Github className="w-5 h-5" />
+                    </>
+                  )}
                 </div>
                 <input
                   type="text"
@@ -236,12 +315,16 @@ export function LandingView({ onStartScan, onNavigateToMcp, onViewReport }: Land
                   onChange={(e) => handleInputChange(e.target.value)}
                   onFocus={() => setIsFocused(true)}
                   onBlur={() => setIsFocused(false)}
-                  placeholder="Enter URL or GitHub Repository"
+                  placeholder={
+                    scanTab === "github"
+                      ? "owner/repo or https://github.com/owner/repo"
+                      : "Enter URL or GitHub Repository"
+                  }
                   className="flex-1 bg-transparent border-none outline-none text-foreground placeholder:text-muted-foreground text-lg py-3"
                 />
                 <Button
                   type="submit"
-                  disabled={!inputValue.trim() || !isUrlValid}
+                  disabled={!inputValue.trim() || !isInputValid}
                   className="bg-[#00f3ff] text-background hover:bg-[#00f3ff]/90 font-semibold px-6 py-6 rounded-xl disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   <Zap className="w-5 h-5 mr-2" />
@@ -249,6 +332,27 @@ export function LandingView({ onStartScan, onNavigateToMcp, onViewReport }: Land
                 </Button>
               </div>
             </motion.div>
+
+            {/* Branch input for GitHub tab */}
+            {scanTab === "github" && (
+              <motion.div
+                initial={{ opacity: 0, height: 0 }}
+                animate={{ opacity: 1, height: "auto" }}
+                exit={{ opacity: 0, height: 0 }}
+                transition={{ duration: 0.3 }}
+                className="mt-2 flex items-center gap-2 max-w-xs"
+              >
+                <span className="text-xs text-muted-foreground whitespace-nowrap">Branch:</span>
+                <input
+                  type="text"
+                  value={branchValue}
+                  onChange={(e) => setBranchValue(e.target.value)}
+                  placeholder="main"
+                  className="glass rounded-lg px-3 py-1.5 text-sm bg-transparent border border-white/10 outline-none text-foreground placeholder:text-muted-foreground focus:border-[#00f3ff]/30 transition-colors w-full"
+                />
+              </motion.div>
+            )}
+
             {urlError && (
               <p className="text-red-400 text-sm mt-2">{urlError}</p>
             )}
@@ -262,19 +366,34 @@ export function LandingView({ onStartScan, onNavigateToMcp, onViewReport }: Land
             className="flex flex-wrap items-center justify-center gap-3 mt-6"
           >
             <span className="text-sm text-muted-foreground">Try:</span>
-            {[
-              "http://testphp.vulnweb.com",
-              "https://juice-shop.herokuapp.com",
-            ].map((example) => (
-              <button
-                key={example}
-                type="button"
-                onClick={() => handleInputChange(example)}
-                className="text-sm text-[#00f3ff]/70 hover:text-[#00f3ff] underline underline-offset-2 cursor-pointer transition-colors"
-              >
-                {example}
-              </button>
-            ))}
+            {scanTab === "github"
+              ? [
+                  "facebook/react",
+                  "vercel/next.js",
+                ].map((example) => (
+                  <button
+                    key={example}
+                    type="button"
+                    onClick={() => handleInputChange(example)}
+                    className="text-sm text-[#00f3ff]/70 hover:text-[#00f3ff] underline underline-offset-2 cursor-pointer transition-colors"
+                  >
+                    {example}
+                  </button>
+                ))
+              : [
+                  "http://testphp.vulnweb.com",
+                  "https://juice-shop.herokuapp.com",
+                ].map((example) => (
+                  <button
+                    key={example}
+                    type="button"
+                    onClick={() => handleInputChange(example)}
+                    className="text-sm text-[#00f3ff]/70 hover:text-[#00f3ff] underline underline-offset-2 cursor-pointer transition-colors"
+                  >
+                    {example}
+                  </button>
+                ))
+            }
           </motion.div>
         </motion.div>
 
@@ -434,6 +553,86 @@ export function LandingView({ onStartScan, onNavigateToMcp, onViewReport }: Land
                 })}
               </div>
             )}
+          </motion.div>
+        )}
+
+        {/* Recent Repo Scans Section */}
+        {recentRepoScans.length > 0 && (
+          <motion.div
+            initial={{ opacity: 0, y: 40 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.6, delay: 1.2 }}
+            className="w-full max-w-5xl mx-auto mt-12 px-4"
+          >
+            <div className="flex items-center gap-3 mb-6">
+              <Github className="w-5 h-5 text-[#00f3ff]" />
+              <h2 className="text-xl font-semibold text-foreground">Recent Repo Scans</h2>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4">
+              {recentRepoScans.slice(0, 5).map((scan, index) => {
+                const gradeConfig = scan.grade ? GRADE_CONFIGS[scan.grade] : null;
+                const totalVulns = scan.summary
+                  ? scan.summary.critical + scan.summary.high + scan.summary.medium + scan.summary.low + scan.summary.info
+                  : 0;
+                return (
+                  <motion.button
+                    key={scan.scan_id}
+                    initial={{ opacity: 0, y: 10 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ duration: 0.3, delay: 1.3 + index * 0.05 }}
+                    onClick={() => onViewRepoReport?.(scan.scan_id)}
+                    className="glass rounded-2xl p-5 text-left hover:bg-white/[0.04] transition-all group cursor-pointer"
+                  >
+                    <div className="flex items-start justify-between mb-3">
+                      <div className="flex-1 min-w-0">
+                        <p className="text-sm font-medium text-foreground truncate" title={scan.repo_name}>
+                          {scan.repo_name}
+                        </p>
+                        <p className="text-xs text-muted-foreground mt-1">
+                          {scan.branch} &middot; {formatTimeAgo(scan.created_at)}
+                        </p>
+                      </div>
+                      <ExternalLink className="w-4 h-4 text-muted-foreground opacity-0 group-hover:opacity-100 transition-opacity flex-shrink-0 ml-2" />
+                    </div>
+
+                    <div className="flex items-end justify-between">
+                      <div>
+                        {scan.grade && (
+                          <span className={`text-2xl font-bold ${gradeConfig?.color || "text-gray-400"}`}>
+                            {scan.grade}
+                          </span>
+                        )}
+                        {scan.score !== undefined && scan.score !== null && (
+                          <span className="text-xs text-muted-foreground ml-1.5">
+                            {scan.score}/100
+                          </span>
+                        )}
+                      </div>
+                      <div className="text-right">
+                        <span className="text-xs text-muted-foreground">
+                          {totalVulns} {totalVulns === 1 ? "issue" : "issues"}
+                        </span>
+                        {scan.summary && (scan.summary.critical > 0 || scan.summary.high > 0) && (
+                          <div className="flex gap-1 mt-1 justify-end">
+                            {scan.summary.critical > 0 && (
+                              <span className="text-[10px] px-1.5 py-0.5 rounded bg-red-500/20 text-red-400">
+                                {scan.summary.critical}C
+                              </span>
+                            )}
+                            {scan.summary.high > 0 && (
+                              <span className="text-[10px] px-1.5 py-0.5 rounded bg-red-400/20 text-red-300">
+                                {scan.summary.high}H
+                              </span>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  </motion.button>
+                );
+              })}
+            </div>
           </motion.div>
         )}
       </div>

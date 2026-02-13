@@ -1,0 +1,851 @@
+"""
+Trust Backend Repo Scanner Service
+Source code scanning: Secret Detection, SAST, SCA (dependency vulnerabilities)
+"""
+
+import asyncio
+import json
+import logging
+import os
+import re
+import shutil
+import tempfile
+from datetime import datetime
+from pathlib import Path
+from typing import Optional
+
+import httpx
+
+from app.config import get_settings
+
+logger = logging.getLogger(__name__)
+
+# ==================== CONFIGURATION ====================
+
+SKIP_DIRS = {
+    ".git", "node_modules", "vendor", "__pycache__", ".next",
+    "dist", "build", ".venv", "venv", ".tox", ".mypy_cache",
+    ".pytest_cache", "coverage", ".nyc_output", "target",
+}
+
+SAST_FILE_EXTENSIONS = {
+    ".py", ".js", ".ts", ".jsx", ".tsx", ".java", ".go", ".rb", ".php",
+}
+
+MAX_FILE_SIZE = 1 * 1024 * 1024  # 1MB
+MAX_FILES = 10_000
+
+# ==================== SECRET PATTERNS ====================
+
+SECRET_PATTERNS = [
+    {
+        "id": "aws-access-key",
+        "name": "AWS Access Key ID",
+        "regex": r"(?:^|[^A-Za-z0-9/+=])(?:AKIA[0-9A-Z]{16})(?:[^A-Za-z0-9/+=]|$)",
+        "severity": "critical",
+        "description": "AWS Access Key ID detected. This could allow unauthorized access to AWS services.",
+    },
+    {
+        "id": "aws-secret-key",
+        "name": "AWS Secret Access Key",
+        "regex": r"(?:aws_secret_access_key|aws_secret_key|secret_access_key)\s*[=:]\s*['\"]?([A-Za-z0-9/+=]{40})['\"]?",
+        "severity": "critical",
+        "description": "AWS Secret Access Key detected. Rotate immediately.",
+    },
+    {
+        "id": "github-token",
+        "name": "GitHub Token",
+        "regex": r"(?:ghp_[A-Za-z0-9]{36}|gho_[A-Za-z0-9]{36}|ghu_[A-Za-z0-9]{36}|ghs_[A-Za-z0-9]{36}|ghr_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9]{22}_[A-Za-z0-9]{59})",
+        "severity": "critical",
+        "description": "GitHub personal access token detected.",
+    },
+    {
+        "id": "openai-api-key",
+        "name": "OpenAI API Key",
+        "regex": r"sk-[A-Za-z0-9]{20}T3BlbkFJ[A-Za-z0-9]{20}",
+        "severity": "high",
+        "description": "OpenAI API key detected.",
+    },
+    {
+        "id": "anthropic-api-key",
+        "name": "Anthropic API Key",
+        "regex": r"sk-ant-api03-[A-Za-z0-9\-_]{93}",
+        "severity": "high",
+        "description": "Anthropic API key detected.",
+    },
+    {
+        "id": "stripe-secret-key",
+        "name": "Stripe Secret Key",
+        "regex": r"sk_live_[A-Za-z0-9]{24,}",
+        "severity": "critical",
+        "description": "Stripe live secret key detected. This could allow financial transactions.",
+    },
+    {
+        "id": "stripe-publishable-key",
+        "name": "Stripe Publishable Key (live)",
+        "regex": r"pk_live_[A-Za-z0-9]{24,}",
+        "severity": "medium",
+        "description": "Stripe live publishable key detected.",
+    },
+    {
+        "id": "slack-token",
+        "name": "Slack Token",
+        "regex": r"xox[baprs]-[A-Za-z0-9\-]{10,250}",
+        "severity": "high",
+        "description": "Slack API token detected.",
+    },
+    {
+        "id": "discord-token",
+        "name": "Discord Bot Token",
+        "regex": r"[MN][A-Za-z0-9]{23,}\.[A-Za-z0-9\-_]{6}\.[A-Za-z0-9\-_]{27,}",
+        "severity": "high",
+        "description": "Discord bot token detected.",
+    },
+    {
+        "id": "google-api-key",
+        "name": "Google API Key",
+        "regex": r"AIza[0-9A-Za-z\-_]{35}",
+        "severity": "high",
+        "description": "Google API key detected.",
+    },
+    {
+        "id": "firebase-key",
+        "name": "Firebase API Key",
+        "regex": r"(?:firebase|FIREBASE).*[=:]\s*['\"]?(AIza[0-9A-Za-z\-_]{35})['\"]?",
+        "severity": "high",
+        "description": "Firebase API key detected.",
+    },
+    {
+        "id": "supabase-service-role",
+        "name": "Supabase Service Role Key",
+        "regex": r"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9\.[A-Za-z0-9_-]{50,}\.[A-Za-z0-9_-]{20,}",
+        "severity": "critical",
+        "description": "Supabase service role key (JWT) detected. This bypasses RLS.",
+    },
+    {
+        "id": "jwt-secret",
+        "name": "JWT Secret",
+        "regex": r"(?:jwt_secret|JWT_SECRET|jwt_key|JWT_KEY)\s*[=:]\s*['\"]?([A-Za-z0-9\-_+/=]{16,})['\"]?",
+        "severity": "high",
+        "description": "JWT secret key detected.",
+    },
+    {
+        "id": "private-key-rsa",
+        "name": "RSA Private Key",
+        "regex": r"-----BEGIN (?:RSA )?PRIVATE KEY-----",
+        "severity": "critical",
+        "description": "RSA private key detected in source code.",
+    },
+    {
+        "id": "private-key-ssh",
+        "name": "SSH Private Key",
+        "regex": r"-----BEGIN OPENSSH PRIVATE KEY-----",
+        "severity": "critical",
+        "description": "SSH private key detected in source code.",
+    },
+    {
+        "id": "database-url",
+        "name": "Database Connection String",
+        "regex": r"(?:postgres|mysql|mongodb|redis)(?:ql)?://[^\s'\"]{10,}",
+        "severity": "critical",
+        "description": "Database connection string with credentials detected.",
+    },
+    {
+        "id": "generic-api-key",
+        "name": "Generic API Key",
+        "regex": r"(?:api_key|apikey|api_secret|apisecret|API_KEY|APIKEY)\s*[=:]\s*['\"]?([A-Za-z0-9\-_]{20,})['\"]?",
+        "severity": "medium",
+        "description": "Generic API key assignment detected.",
+    },
+    {
+        "id": "generic-secret",
+        "name": "Generic Secret",
+        "regex": r"(?:secret|SECRET|password|PASSWORD|passwd|PASSWD)\s*[=:]\s*['\"]([^'\"]{8,})['\"]",
+        "severity": "medium",
+        "description": "Hardcoded secret or password detected.",
+    },
+    {
+        "id": "sendgrid-api-key",
+        "name": "SendGrid API Key",
+        "regex": r"SG\.[A-Za-z0-9\-_]{22}\.[A-Za-z0-9\-_]{43}",
+        "severity": "high",
+        "description": "SendGrid API key detected.",
+    },
+    {
+        "id": "twilio-api-key",
+        "name": "Twilio API Key",
+        "regex": r"SK[0-9a-fA-F]{32}",
+        "severity": "high",
+        "description": "Twilio API key detected.",
+    },
+    {
+        "id": "heroku-api-key",
+        "name": "Heroku API Key",
+        "regex": r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}",
+        "severity": "low",
+        "description": "Possible Heroku API key (UUID format) detected.",
+    },
+    {
+        "id": "mailgun-api-key",
+        "name": "Mailgun API Key",
+        "regex": r"key-[0-9a-zA-Z]{32}",
+        "severity": "high",
+        "description": "Mailgun API key detected.",
+    },
+]
+
+# Compile regex patterns once
+_COMPILED_SECRET_PATTERNS = [
+    {**p, "_compiled": re.compile(p["regex"])}
+    for p in SECRET_PATTERNS
+]
+
+# ==================== SAST PATTERNS ====================
+
+SAST_PATTERNS = [
+    {
+        "id": "sql-injection",
+        "name": "Potential SQL Injection",
+        "regex": r"""(?:f['\"]|\.format\().*(?:SELECT|INSERT|UPDATE|DELETE|DROP|UNION|ALTER)\s""",
+        "severity": "critical",
+        "description": "SQL query constructed with string interpolation. Use parameterized queries.",
+        "fix_suggestion": "Use parameterized queries or an ORM instead of string formatting for SQL.",
+        "file_types": {".py", ".js", ".ts", ".java", ".go", ".rb", ".php"},
+    },
+    {
+        "id": "xss-innerhtml",
+        "name": "Potential XSS (innerHTML)",
+        "regex": r"\.innerHTML\s*=",
+        "severity": "high",
+        "description": "Direct innerHTML assignment may allow XSS attacks.",
+        "fix_suggestion": "Use textContent or a DOM API that escapes user input.",
+        "file_types": {".js", ".ts", ".jsx", ".tsx"},
+    },
+    {
+        "id": "xss-dangerously-set",
+        "name": "Potential XSS (dangerouslySetInnerHTML)",
+        "regex": r"dangerouslySetInnerHTML",
+        "severity": "high",
+        "description": "dangerouslySetInnerHTML can lead to XSS if input is not sanitized.",
+        "fix_suggestion": "Sanitize HTML with DOMPurify before using dangerouslySetInnerHTML.",
+        "file_types": {".js", ".ts", ".jsx", ".tsx"},
+    },
+    {
+        "id": "xss-v-html",
+        "name": "Potential XSS (v-html)",
+        "regex": r"v-html\s*=",
+        "severity": "high",
+        "description": "Vue v-html directive can lead to XSS.",
+        "fix_suggestion": "Sanitize content before using v-html or use v-text instead.",
+        "file_types": {".js", ".ts", ".vue"},
+    },
+    {
+        "id": "xss-document-write",
+        "name": "Potential XSS (document.write)",
+        "regex": r"document\.write\s*\(",
+        "severity": "high",
+        "description": "document.write can lead to XSS attacks.",
+        "fix_suggestion": "Use DOM APIs like createElement/appendChild instead.",
+        "file_types": {".js", ".ts", ".jsx", ".tsx"},
+    },
+    {
+        "id": "command-injection-os",
+        "name": "Command Injection (os.system)",
+        "regex": r"os\.system\s*\(",
+        "severity": "critical",
+        "description": "os.system executes shell commands and is vulnerable to injection.",
+        "fix_suggestion": "Use subprocess.run with a list of arguments instead of os.system.",
+        "file_types": {".py"},
+    },
+    {
+        "id": "command-injection-subprocess",
+        "name": "Command Injection (subprocess shell=True)",
+        "regex": r"subprocess\.(?:run|call|Popen|check_output)\s*\(.*shell\s*=\s*True",
+        "severity": "critical",
+        "description": "subprocess with shell=True is vulnerable to command injection.",
+        "fix_suggestion": "Use subprocess.run with a list of arguments and shell=False.",
+        "file_types": {".py"},
+    },
+    {
+        "id": "code-injection-eval",
+        "name": "Code Injection (eval)",
+        "regex": r"(?<!\w)eval\s*\(",
+        "severity": "critical",
+        "description": "eval() executes arbitrary code and is a security risk.",
+        "fix_suggestion": "Avoid eval(). Use ast.literal_eval() for Python or JSON.parse() for JS.",
+        "file_types": {".py", ".js", ".ts", ".jsx", ".tsx", ".php"},
+    },
+    {
+        "id": "code-injection-exec",
+        "name": "Code Injection (exec)",
+        "regex": r"(?<!\w)exec\s*\(",
+        "severity": "critical",
+        "description": "exec() executes arbitrary code and is a security risk.",
+        "fix_suggestion": "Avoid exec(). Find alternative approaches that don't execute dynamic code.",
+        "file_types": {".py"},
+    },
+    {
+        "id": "path-traversal",
+        "name": "Path Traversal",
+        "regex": r"""(?:open|read|write|Path)\s*\(.*\.\./""",
+        "severity": "high",
+        "description": "Path traversal pattern detected in file operation.",
+        "fix_suggestion": "Validate and sanitize file paths. Use os.path.realpath() to resolve paths.",
+        "file_types": {".py", ".js", ".ts", ".java", ".go", ".rb", ".php"},
+    },
+    {
+        "id": "insecure-deserialization-pickle",
+        "name": "Insecure Deserialization (pickle)",
+        "regex": r"pickle\.loads?\s*\(",
+        "severity": "critical",
+        "description": "pickle.load can execute arbitrary code from untrusted data.",
+        "fix_suggestion": "Use json or a safer serialization format instead of pickle.",
+        "file_types": {".py"},
+    },
+    {
+        "id": "insecure-deserialization-yaml",
+        "name": "Insecure Deserialization (yaml.load)",
+        "regex": r"yaml\.load\s*\([^)]*(?!Loader\s*=\s*yaml\.SafeLoader)[^)]*\)",
+        "severity": "high",
+        "description": "yaml.load without SafeLoader can execute arbitrary code.",
+        "fix_suggestion": "Use yaml.safe_load() or yaml.load(data, Loader=yaml.SafeLoader).",
+        "file_types": {".py"},
+    },
+    {
+        "id": "hardcoded-password",
+        "name": "Hardcoded Password",
+        "regex": r"""(?:password|passwd|pwd)\s*=\s*['\"][^'\"]{4,}['\"]""",
+        "severity": "medium",
+        "description": "Hardcoded password found in source code.",
+        "fix_suggestion": "Use environment variables or a secrets manager for passwords.",
+        "file_types": {".py", ".js", ".ts", ".java", ".go", ".rb", ".php"},
+    },
+    {
+        "id": "debug-mode-enabled",
+        "name": "Debug Mode Enabled",
+        "regex": r"(?:DEBUG|debug)\s*=\s*(?:True|true|1)",
+        "severity": "medium",
+        "description": "Debug mode is enabled, which may expose sensitive information.",
+        "fix_suggestion": "Disable debug mode in production. Use environment variables to control it.",
+        "file_types": {".py", ".js", ".ts", ".java", ".go", ".rb", ".php"},
+    },
+    {
+        "id": "insecure-http",
+        "name": "Insecure HTTP Usage",
+        "regex": r"""(?:fetch|requests\.get|requests\.post|axios|http\.get|http\.post|urllib\.request)\s*\(\s*['\"]http://""",
+        "severity": "medium",
+        "description": "HTTP (not HTTPS) used for network request. Data may be intercepted.",
+        "fix_suggestion": "Use HTTPS instead of HTTP for all network requests.",
+        "file_types": {".py", ".js", ".ts", ".jsx", ".tsx", ".java", ".go"},
+    },
+    {
+        "id": "weak-crypto-md5",
+        "name": "Weak Cryptography (MD5)",
+        "regex": r"(?:md5|MD5)\s*\(",
+        "severity": "medium",
+        "description": "MD5 is cryptographically broken. Do not use for security purposes.",
+        "fix_suggestion": "Use SHA-256 or bcrypt for hashing.",
+        "file_types": {".py", ".js", ".ts", ".java", ".go", ".rb", ".php"},
+    },
+    {
+        "id": "weak-crypto-sha1",
+        "name": "Weak Cryptography (SHA1)",
+        "regex": r"(?:sha1|SHA1)\s*\(",
+        "severity": "medium",
+        "description": "SHA-1 is cryptographically weak. Do not use for security purposes.",
+        "fix_suggestion": "Use SHA-256 or SHA-3 for hashing.",
+        "file_types": {".py", ".js", ".ts", ".java", ".go", ".rb", ".php"},
+    },
+]
+
+# Compile SAST patterns
+_COMPILED_SAST_PATTERNS = [
+    {**p, "_compiled": re.compile(p["regex"], re.IGNORECASE)}
+    for p in SAST_PATTERNS
+]
+
+# ==================== SCA: DEPENDENCY FILE PARSERS ====================
+
+DEPENDENCY_FILES = {
+    "package.json",
+    "requirements.txt",
+    "Pipfile",
+    "go.mod",
+    "Gemfile",
+    "pom.xml",
+    "build.gradle",
+    "Cargo.toml",
+}
+
+
+def _parse_package_json(content: str) -> list[dict]:
+    """Parse package.json for dependencies."""
+    try:
+        data = json.loads(content)
+    except json.JSONDecodeError:
+        return []
+
+    packages = []
+    for section in ("dependencies", "devDependencies"):
+        deps = data.get(section, {})
+        for name, version in deps.items():
+            clean_version = re.sub(r"[^0-9.]", "", version)
+            if clean_version:
+                packages.append({"name": name, "version": clean_version, "ecosystem": "npm"})
+    return packages
+
+
+def _parse_requirements_txt(content: str) -> list[dict]:
+    """Parse requirements.txt for dependencies."""
+    packages = []
+    for line in content.splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or line.startswith("-"):
+            continue
+        match = re.match(r"^([A-Za-z0-9_\-\.]+)\s*(?:==|>=|<=|~=|!=)\s*([0-9][0-9A-Za-z\.\-]*)", line)
+        if match:
+            packages.append({"name": match.group(1), "version": match.group(2), "ecosystem": "PyPI"})
+    return packages
+
+
+def _parse_go_mod(content: str) -> list[dict]:
+    """Parse go.mod for dependencies."""
+    packages = []
+    in_require = False
+    for line in content.splitlines():
+        line = line.strip()
+        if line.startswith("require ("):
+            in_require = True
+            continue
+        if in_require and line == ")":
+            in_require = False
+            continue
+        if in_require or line.startswith("require "):
+            parts = line.replace("require ", "").strip().split()
+            if len(parts) >= 2:
+                name = parts[0]
+                version = parts[1].lstrip("v")
+                packages.append({"name": name, "version": version, "ecosystem": "Go"})
+    return packages
+
+
+def _parse_gemfile(content: str) -> list[dict]:
+    """Parse Gemfile for dependencies."""
+    packages = []
+    for line in content.splitlines():
+        match = re.match(r"""^\s*gem\s+['\"]([^'\"]+)['\"](?:\s*,\s*['\"]([^'\"]+)['\"])?""", line)
+        if match:
+            name = match.group(1)
+            version = re.sub(r"[^0-9.]", "", match.group(2) or "")
+            if version:
+                packages.append({"name": name, "version": version, "ecosystem": "RubyGems"})
+    return packages
+
+
+def _parse_cargo_toml(content: str) -> list[dict]:
+    """Parse Cargo.toml for dependencies."""
+    packages = []
+    in_deps = False
+    for line in content.splitlines():
+        line = line.strip()
+        if re.match(r"^\[(?:dev-)?dependencies\]", line):
+            in_deps = True
+            continue
+        if line.startswith("[") and in_deps:
+            in_deps = False
+            continue
+        if in_deps:
+            match = re.match(r'^([A-Za-z0-9_\-]+)\s*=\s*["\']([0-9][^"\']*)["\']', line)
+            if match:
+                packages.append({"name": match.group(1), "version": match.group(2), "ecosystem": "crates.io"})
+    return packages
+
+
+DEPENDENCY_PARSERS = {
+    "package.json": _parse_package_json,
+    "requirements.txt": _parse_requirements_txt,
+    "go.mod": _parse_go_mod,
+    "Gemfile": _parse_gemfile,
+    "Cargo.toml": _parse_cargo_toml,
+}
+
+
+# ==================== SCORE CALCULATION ====================
+
+SEVERITY_DEDUCTIONS = {
+    "critical": 15,
+    "high": 8,
+    "medium": 3,
+    "low": 1,
+}
+
+
+def calculate_repo_score(vulnerabilities: list[dict]) -> tuple[int, str]:
+    """Calculate security score and grade from vulnerabilities."""
+    score = 100
+    for vuln in vulnerabilities:
+        severity = vuln.get("severity", "info").lower()
+        score -= SEVERITY_DEDUCTIONS.get(severity, 0)
+
+    score = max(0, score)
+
+    if score >= 90:
+        grade = "A"
+    elif score >= 80:
+        grade = "B+"
+    elif score >= 70:
+        grade = "B"
+    elif score >= 60:
+        grade = "B-"
+    elif score >= 40:
+        grade = "C"
+    elif score >= 20:
+        grade = "D"
+    else:
+        grade = "F"
+
+    return score, grade
+
+
+# ==================== UTILITY ====================
+
+def _mask_secret(value: str) -> str:
+    """Mask a secret value, showing only first/last 4 chars."""
+    if len(value) <= 8:
+        return "*" * len(value)
+    return value[:4] + "*" * (len(value) - 8) + value[-4:]
+
+
+def _get_code_snippet(lines: list[str], line_idx: int, context: int = 1) -> str:
+    """Get code snippet around a line with context."""
+    start = max(0, line_idx - context)
+    end = min(len(lines), line_idx + context + 1)
+    snippet_lines = []
+    for i in range(start, end):
+        prefix = ">>> " if i == line_idx else "    "
+        snippet_lines.append(f"{prefix}{i + 1}: {lines[i]}")
+    return "\n".join(snippet_lines)
+
+
+# ==================== MAIN SCANNER CLASS ====================
+
+class RepoScanner:
+    """GitHub repository security scanner."""
+
+    def __init__(self, repo_url: str, branch: str = "main", scan_type: str = "full"):
+        self.repo_url = repo_url
+        self.branch = branch
+        self.scan_type = scan_type
+        self.settings = get_settings()
+        self.temp_dir: Optional[str] = None
+        self.vulnerabilities: list[dict] = []
+        self.files_scanned = 0
+        self.commit_hash: Optional[str] = None
+
+    async def run(self) -> dict:
+        """Run the full scan and return results."""
+        self.temp_dir = tempfile.mkdtemp(prefix="trust_repo_")
+
+        try:
+            # Clone repository
+            await self._clone_repo()
+
+            # Get commit hash
+            await self._get_commit_hash()
+
+            # Collect scannable files
+            files = self._collect_files()
+            self.files_scanned = len(files)
+            logger.info(f"Collected {self.files_scanned} files to scan in {self.repo_url}")
+
+            # Run scans based on type
+            if self.scan_type in ("full", "secrets"):
+                await self._scan_secrets(files)
+
+            if self.scan_type in ("full", "sast"):
+                await self._scan_sast(files)
+
+            if self.scan_type in ("full", "sca"):
+                await self._scan_sca()
+
+            # Calculate score
+            score, grade = calculate_repo_score(self.vulnerabilities)
+
+            # Build summary
+            summary = self._build_summary()
+
+            return {
+                "vulnerabilities": self.vulnerabilities,
+                "score": score,
+                "grade": grade,
+                "summary": summary,
+                "files_scanned": self.files_scanned,
+                "commit_hash": self.commit_hash,
+            }
+
+        finally:
+            # Always cleanup temp directory
+            if self.temp_dir and os.path.exists(self.temp_dir):
+                shutil.rmtree(self.temp_dir, ignore_errors=True)
+
+    async def _clone_repo(self) -> None:
+        """Clone the repository with depth 1."""
+        clone_url = self.repo_url
+        if not clone_url.startswith("https://"):
+            clone_url = f"https://github.com/{clone_url}"
+        if not clone_url.endswith(".git"):
+            clone_url = f"{clone_url}.git"
+
+        cmd = ["git", "clone", "--depth", "1", "--branch", self.branch, clone_url, self.temp_dir]
+
+        # Add token for private repos if available
+        if self.settings.github_token:
+            token_url = clone_url.replace("https://", f"https://x-access-token:{self.settings.github_token}@")
+            cmd = ["git", "clone", "--depth", "1", "--branch", self.branch, token_url, self.temp_dir]
+
+        proc = await asyncio.create_subprocess_exec(
+            *cmd,
+            stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.PIPE,
+        )
+        stdout, stderr = await asyncio.wait_for(
+            proc.communicate(),
+            timeout=120,
+        )
+
+        if proc.returncode != 0:
+            error_msg = stderr.decode("utf-8", errors="ignore").strip()
+            raise Exception(f"Failed to clone repository: {error_msg}")
+
+    async def _get_commit_hash(self) -> None:
+        """Get the HEAD commit hash."""
+        proc = await asyncio.create_subprocess_exec(
+            "git", "rev-parse", "HEAD",
+            stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.PIPE,
+            cwd=self.temp_dir,
+        )
+        stdout, _ = await proc.communicate()
+        if proc.returncode == 0:
+            self.commit_hash = stdout.decode("utf-8").strip()
+
+    def _collect_files(self) -> list[Path]:
+        """Collect all scannable files from the cloned repo."""
+        files = []
+        repo_path = Path(self.temp_dir)
+
+        for root, dirs, filenames in os.walk(repo_path):
+            # Skip directories
+            dirs[:] = [d for d in dirs if d not in SKIP_DIRS]
+
+            for filename in filenames:
+                if len(files) >= MAX_FILES:
+                    return files
+
+                file_path = Path(root) / filename
+                try:
+                    if file_path.stat().st_size > MAX_FILE_SIZE:
+                        continue
+                except OSError:
+                    continue
+
+                files.append(file_path)
+
+        return files
+
+    async def _scan_secrets(self, files: list[Path]) -> None:
+        """Scan files for hardcoded secrets."""
+        for file_path in files:
+            try:
+                content = file_path.read_text(encoding="utf-8", errors="ignore")
+            except Exception:
+                continue
+
+            lines = content.splitlines()
+            rel_path = str(file_path.relative_to(self.temp_dir))
+
+            for pattern in _COMPILED_SECRET_PATTERNS:
+                for line_idx, line in enumerate(lines):
+                    match = pattern["_compiled"].search(line)
+                    if match:
+                        matched_text = match.group(0)
+                        snippet = _get_code_snippet(lines, line_idx)
+                        # Mask the secret in the snippet
+                        masked_snippet = snippet.replace(matched_text, _mask_secret(matched_text))
+
+                        self.vulnerabilities.append({
+                            "vuln_type": "secret",
+                            "name": pattern["name"],
+                            "severity": pattern["severity"],
+                            "file_path": rel_path,
+                            "line_number": line_idx + 1,
+                            "code_snippet": masked_snippet,
+                            "description": pattern["description"],
+                            "pattern_id": pattern["id"],
+                        })
+                        # One match per pattern per file is enough
+                        break
+
+    async def _scan_sast(self, files: list[Path]) -> None:
+        """Run SAST patterns on source files."""
+        for file_path in files:
+            ext = file_path.suffix.lower()
+            if ext not in SAST_FILE_EXTENSIONS:
+                continue
+
+            try:
+                content = file_path.read_text(encoding="utf-8", errors="ignore")
+            except Exception:
+                continue
+
+            lines = content.splitlines()
+            rel_path = str(file_path.relative_to(self.temp_dir))
+
+            for pattern in _COMPILED_SAST_PATTERNS:
+                # Only check patterns relevant to this file type
+                if ext not in pattern.get("file_types", SAST_FILE_EXTENSIONS):
+                    continue
+
+                for line_idx, line in enumerate(lines):
+                    match = pattern["_compiled"].search(line)
+                    if match:
+                        snippet = _get_code_snippet(lines, line_idx)
+                        self.vulnerabilities.append({
+                            "vuln_type": "sast",
+                            "name": pattern["name"],
+                            "severity": pattern["severity"],
+                            "file_path": rel_path,
+                            "line_number": line_idx + 1,
+                            "code_snippet": snippet,
+                            "description": pattern["description"],
+                            "fix_suggestion": pattern.get("fix_suggestion"),
+                            "pattern_id": pattern["id"],
+                        })
+                        # One match per pattern per file
+                        break
+
+    async def _scan_sca(self) -> None:
+        """Scan dependency files for known vulnerabilities using OSV.dev API."""
+        repo_path = Path(self.temp_dir)
+
+        for dep_file in DEPENDENCY_FILES:
+            # Find all instances of the dependency file
+            for found_path in repo_path.rglob(dep_file):
+                # Skip files in skipped directories
+                rel_parts = found_path.relative_to(repo_path).parts
+                if any(part in SKIP_DIRS for part in rel_parts):
+                    continue
+
+                try:
+                    content = found_path.read_text(encoding="utf-8", errors="ignore")
+                except Exception:
+                    continue
+
+                parser = DEPENDENCY_PARSERS.get(dep_file)
+                if not parser:
+                    continue
+
+                packages = parser(content)
+                if not packages:
+                    continue
+
+                rel_path = str(found_path.relative_to(self.temp_dir))
+                await self._check_osv(packages, rel_path)
+
+    async def _check_osv(self, packages: list[dict], file_path: str) -> None:
+        """Check packages against OSV.dev API for known vulnerabilities."""
+        async with httpx.AsyncClient(timeout=30) as client:
+            for pkg in packages:
+                try:
+                    payload = {
+                        "version": pkg["version"],
+                        "package": {
+                            "name": pkg["name"],
+                            "ecosystem": pkg["ecosystem"],
+                        },
+                    }
+                    resp = await client.post(
+                        "https://api.osv.dev/v1/query",
+                        json=payload,
+                    )
+                    if resp.status_code != 200:
+                        continue
+
+                    data = resp.json()
+                    vulns = data.get("vulns", [])
+
+                    for osv_vuln in vulns:
+                        # Determine severity from database_specific or severity field
+                        severity = "medium"
+                        if osv_vuln.get("database_specific", {}).get("severity"):
+                            sev = osv_vuln["database_specific"]["severity"].lower()
+                            if sev in ("critical", "high", "medium", "low"):
+                                severity = sev
+                        elif osv_vuln.get("severity"):
+                            for s in osv_vuln["severity"]:
+                                if s.get("type") == "CVSS_V3":
+                                    cvss_score = float(s.get("score", "0").split("/")[0]) if "/" in str(s.get("score", "")) else 0
+                                    if not cvss_score and isinstance(s.get("score"), str):
+                                        # Try to parse CVSS vector
+                                        pass
+                                    if cvss_score >= 9.0:
+                                        severity = "critical"
+                                    elif cvss_score >= 7.0:
+                                        severity = "high"
+                                    elif cvss_score >= 4.0:
+                                        severity = "medium"
+                                    else:
+                                        severity = "low"
+
+                        # Extract CVE ID
+                        cve_id = None
+                        for alias in osv_vuln.get("aliases", []):
+                            if alias.startswith("CVE-"):
+                                cve_id = alias
+                                break
+
+                        # Extract fixed version
+                        fixed_version = None
+                        for affected in osv_vuln.get("affected", []):
+                            for rng in affected.get("ranges", []):
+                                for event in rng.get("events", []):
+                                    if "fixed" in event:
+                                        fixed_version = event["fixed"]
+
+                        vuln_name = osv_vuln.get("summary", osv_vuln.get("id", "Unknown vulnerability"))
+
+                        self.vulnerabilities.append({
+                            "vuln_type": "sca",
+                            "name": vuln_name,
+                            "severity": severity,
+                            "file_path": file_path,
+                            "description": osv_vuln.get("details", "")[:500],
+                            "package_name": pkg["name"],
+                            "installed_version": pkg["version"],
+                            "fixed_version": fixed_version,
+                            "cve_id": cve_id,
+                        })
+
+                except httpx.TimeoutException:
+                    logger.warning(f"OSV API timeout for {pkg['name']}")
+                except Exception as e:
+                    logger.warning(f"OSV API error for {pkg['name']}: {e}")
+
+    def _build_summary(self) -> dict:
+        """Build vulnerability summary counts."""
+        summary = {
+            "critical": 0, "high": 0, "medium": 0, "low": 0, "info": 0,
+            "secrets": 0, "sast": 0, "sca": 0,
+        }
+        for vuln in self.vulnerabilities:
+            severity = vuln.get("severity", "info").lower()
+            if severity in summary:
+                summary[severity] += 1
+            vuln_type = vuln.get("vuln_type", "")
+            if vuln_type == "secret":
+                summary["secrets"] += 1
+            elif vuln_type == "sast":
+                summary["sast"] += 1
+            elif vuln_type == "sca":
+                summary["sca"] += 1
+        return summary

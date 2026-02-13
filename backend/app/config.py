@@ -35,6 +35,12 @@ class Settings:
     # Notifications
     resend_api_key: str = os.getenv("RESEND_API_KEY", "")
 
+    # GitHub (for private repo scanning)
+    github_token: Optional[str] = os.getenv("GITHUB_TOKEN", None)
+
+    # Repo scan
+    repo_scan_timeout: int = int(os.getenv("REPO_SCAN_TIMEOUT", "600"))
+
     # Admin
     admin_secret: str = os.getenv("ADMIN_SECRET", "")
 

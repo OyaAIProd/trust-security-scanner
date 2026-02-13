@@ -15,6 +15,8 @@ RATE_LIMITS = {
     "GET /api/scan/{id}/export": (10, 60),
     "POST /api/scheduled-scans": (10, 60),
     "DELETE /api/scheduled-scans/{id}": (10, 60),
+    "POST /api/repo-scan": (3, 60),
+    "GET /api/repo-scan/{id}": (30, 60),
 }
 DEFAULT_LIMIT = (60, 60)  # 60 requests per 60 seconds
 

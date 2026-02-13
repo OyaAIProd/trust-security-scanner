@@ -4,13 +4,14 @@ import { useEffect, useState, useCallback, useRef } from "react";
 import { motion } from "framer-motion";
 import { Shield, AlertCircle, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import type { ScanResult, NucleiVulnerability } from "@/lib/types";
-import { getScanStatus } from "@/lib/api";
+import type { ScanResult, RepoScanResult, NucleiVulnerability } from "@/lib/types";
+import { getScanStatus, getRepoScanStatus } from "@/lib/api";
 
 interface ScanningViewProps {
   target: string;
   scanId: string | null;
-  onComplete: (result: ScanResult) => void;
+  isRepoScan?: boolean;
+  onComplete: (result: ScanResult | RepoScanResult) => void;
   onError: (error: string) => void;
   initialError?: string | null;
   onGoHome?: () => void;
@@ -26,6 +27,7 @@ const CATEGORY_KEYWORDS: Record<string, string[]> = {
 
 // Security categories list
 const SECURITY_CATEGORIES = ["API Security", "Authentication", "Data Protection", "Dependencies"];
+const REPO_SCAN_CATEGORIES = ["Secret Detection", "SAST Analysis", "Dependency Scan", "Score Calculation"];
 
 // Category status type
 interface CategoryStatus {
@@ -147,9 +149,36 @@ const continuousScanMessages: { prefix: string; message: string }[] = [
   { prefix: "[Trust AI]", message: "Evaluating authentication bypass..." },
 ];
 
+// Repo scan specific log messages
+const repoScanMessages: { prefix: string; message: string }[] = [
+  { prefix: "[Git]", message: "Cloning repository..." },
+  { prefix: "[Scanner]", message: "Collecting source files..." },
+  { prefix: "[Secret]", message: "Scanning for AWS access keys..." },
+  { prefix: "[Secret]", message: "Detecting hardcoded API tokens..." },
+  { prefix: "[SAST]", message: "Analyzing SQL injection patterns..." },
+  { prefix: "[Secret]", message: "Checking for exposed private keys..." },
+  { prefix: "[SAST]", message: "Scanning for XSS vulnerabilities..." },
+  { prefix: "[SAST]", message: "Detecting command injection risks..." },
+  { prefix: "[Secret]", message: "Looking for database credentials..." },
+  { prefix: "[SAST]", message: "Checking eval/exec usage..." },
+  { prefix: "[SCA]", message: "Parsing dependency files..." },
+  { prefix: "[SCA]", message: "Querying OSV.dev for known CVEs..." },
+  { prefix: "[SAST]", message: "Analyzing path traversal patterns..." },
+  { prefix: "[Secret]", message: "Detecting Stripe/Slack tokens..." },
+  { prefix: "[SCA]", message: "Checking npm packages for vulnerabilities..." },
+  { prefix: "[SAST]", message: "Scanning for insecure deserialization..." },
+  { prefix: "[SCA]", message: "Analyzing Python dependencies..." },
+  { prefix: "[SAST]", message: "Detecting debug mode in production..." },
+  { prefix: "[Secret]", message: "Scanning for JWT secrets..." },
+  { prefix: "[SCA]", message: "Checking for outdated packages..." },
+  { prefix: "[SAST]", message: "Analyzing cryptographic weaknesses..." },
+  { prefix: "[Trust AI]", message: "Calculating security score..." },
+];
+
 export function ScanningView({
   target,
   scanId,
+  isRepoScan = false,
   onComplete,
   onError,
   initialError,
@@ -182,14 +211,15 @@ export function ScanningView({
   useEffect(() => {
     if (error || currentStage === "complete" || currentStage === "parsing") return;
 
+    const messages = isRepoScan ? repoScanMessages : continuousScanMessages;
     const interval = setInterval(() => {
-      const message = continuousScanMessages[logIndexRef.current % continuousScanMessages.length];
+      const message = messages[logIndexRef.current % messages.length];
       addLog(message);
       logIndexRef.current++;
     }, 1500); // Add new log every 1.5 seconds
 
     return () => clearInterval(interval);
-  }, [error, currentStage, addLog]);
+  }, [error, currentStage, addLog, isRepoScan]);
 
   // Poll scan status
   useEffect(() => {
@@ -207,7 +237,9 @@ export function ScanningView({
 
     const pollStatus = async () => {
       try {
-        const result = await getScanStatus(scanId);
+        const result = isRepoScan
+          ? await getRepoScanStatus(scanId)
+          : await getScanStatus(scanId);
 
         if (!isMounted) return;
 
@@ -221,8 +253,8 @@ export function ScanningView({
         }
 
         // Update category status in real-time as vulnerabilities are found
-        if (result.vulnerabilities && result.vulnerabilities.length > 0) {
-          const status = categorizeVulnerabilities(result.vulnerabilities);
+        if (!isRepoScan && result.vulnerabilities && result.vulnerabilities.length > 0) {
+          const status = categorizeVulnerabilities(result.vulnerabilities as NucleiVulnerability[]);
           setCategoryStatus(status);
         }
 
@@ -441,7 +473,15 @@ export function ScanningView({
                             ? "text-green-400"
                             : log.prefix === "[Security]"
                               ? "text-yellow-400"
-                              : "text-purple-400"
+                              : log.prefix === "[Secret]"
+                                ? "text-red-400"
+                                : log.prefix === "[SAST]"
+                                  ? "text-yellow-400"
+                                  : log.prefix === "[SCA]"
+                                    ? "text-blue-400"
+                                    : log.prefix === "[Git]" || log.prefix === "[Scanner]"
+                                      ? "text-green-400"
+                                      : "text-purple-400"
                       }`}
                     >
                       {log.prefix}
@@ -468,7 +508,7 @@ export function ScanningView({
             transition={{ delay: 0.5 }}
             className="flex flex-wrap justify-center gap-4"
           >
-            {SECURITY_CATEGORIES.map((item, index) => {
+            {(isRepoScan ? REPO_SCAN_CATEGORIES : SECURITY_CATEGORIES).map((item, index) => {
               const colorClass = getCategoryColorClass(item, progress, index, categoryStatus);
               const isComplete = progress > (index + 1) * 25;
 

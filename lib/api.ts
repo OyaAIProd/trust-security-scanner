@@ -13,6 +13,9 @@ import type {
   BenchmarkData,
   ScheduledScan,
   ScheduledScansResponse,
+  RepoScanStartResponse,
+  RepoScanResult,
+  RecentRepoScansResponse,
 } from "./types";
 
 // API base URL - uses environment variable or defaults to localhost
@@ -294,4 +297,62 @@ export async function deleteScheduledScan(id: string): Promise<void> {
   await apiFetch(`/api/scheduled-scans/${id}`, {
     method: "DELETE",
   });
+}
+
+// ==================== REPO SCAN API ====================
+
+/**
+ * Start a new repository scan
+ */
+export async function startRepoScan(
+  repoUrl: string,
+  branch: string = "main",
+  scanType: string = "full"
+): Promise<RepoScanStartResponse> {
+  return apiFetch<RepoScanStartResponse>("/api/repo-scan", {
+    method: "POST",
+    body: JSON.stringify({ repo_url: repoUrl, branch, scan_type: scanType }),
+  });
+}
+
+/**
+ * Get repo scan status and results
+ */
+export async function getRepoScanStatus(scanId: string): Promise<RepoScanResult> {
+  return apiFetch<RepoScanResult>(`/api/repo-scan/${scanId}`);
+}
+
+/**
+ * Poll repo scan status until completion
+ */
+export async function pollRepoScanStatus(
+  scanId: string,
+  onUpdate?: (result: RepoScanResult) => void,
+  intervalMs: number = 3000,
+  timeoutMs: number = 900000
+): Promise<RepoScanResult> {
+  const startTime = Date.now();
+  while (true) {
+    const result = await getRepoScanStatus(scanId);
+    if (onUpdate) onUpdate(result);
+    if (result.status === "completed" || result.status === "failed") return result;
+    if (Date.now() - startTime > timeoutMs) throw new APIError("Repo scan timeout", 408);
+    await new Promise((resolve) => setTimeout(resolve, intervalMs));
+  }
+}
+
+/**
+ * Get recent repo scans
+ */
+export async function getRecentRepoScans(limit: number = 20): Promise<RecentRepoScansResponse> {
+  return apiFetch<RecentRepoScansResponse>(`/api/repo-scans/recent?limit=${limit}`);
+}
+
+/**
+ * Mark a repo vulnerability as fixed
+ */
+export async function markRepoVulnAsFixed(
+  vulnId: string
+): Promise<{ status: string; vulnerability_id: string; is_fixed: boolean }> {
+  return apiFetch(`/api/repo-vulnerability/${vulnId}/fix`, { method: "PATCH" });
 }

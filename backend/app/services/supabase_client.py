@@ -13,6 +13,8 @@ from app.models.schemas import (
     VulnerabilityCreate,
     VulnerabilitySummary,
     ScanStatus,
+    RepoScanCreate,
+    RepoVulnerabilitySummary,
 )
 
 
@@ -381,6 +383,125 @@ class SupabaseService:
             return 0.0
         count_below = sum(1 for s in scores if s < target_score)
         return round((count_below / len(scores)) * 100, 1)
+
+    # ==================== REPO SCANS ====================
+
+    async def create_repo_scan(self, scan_data: RepoScanCreate) -> dict:
+        """Create a new repo scan record"""
+        result = self.client.table("repo_scans").insert({
+            "repo_url": scan_data.repo_url,
+            "repo_name": scan_data.repo_name,
+            "branch": scan_data.branch,
+            "scan_type": scan_data.scan_type,
+            "status": scan_data.status,
+            "created_at": datetime.utcnow().isoformat(),
+        }).execute()
+
+        if result.data:
+            return result.data[0]
+        raise Exception("Failed to create repo scan")
+
+    async def get_repo_scan(self, scan_id: str) -> Optional[dict]:
+        """Get a repo scan by ID"""
+        result = self.client.table("repo_scans").select("*").eq("id", scan_id).execute()
+
+        if result.data:
+            return result.data[0]
+        return None
+
+    async def update_repo_scan_status(
+        self,
+        scan_id: str,
+        status: ScanStatus,
+        **kwargs
+    ) -> dict:
+        """Update repo scan status and optional fields"""
+        update_data = {"status": status.value}
+
+        for field in ("score", "grade", "summary", "started_at", "completed_at",
+                       "error_message", "files_scanned", "commit_hash"):
+            if field in kwargs:
+                update_data[field] = kwargs[field]
+
+        result = self.client.table("repo_scans").update(update_data).eq("id", scan_id).execute()
+
+        if result.data:
+            return result.data[0]
+        raise Exception(f"Failed to update repo scan {scan_id}")
+
+    async def create_repo_vulnerabilities_batch(
+        self,
+        repo_scan_id: str,
+        vulnerabilities: list[dict]
+    ) -> list[dict]:
+        """Create multiple repo vulnerability records"""
+        if not vulnerabilities:
+            return []
+
+        records = [
+            {
+                "repo_scan_id": repo_scan_id,
+                "vuln_type": v.get("vuln_type", "sast"),
+                "name": v.get("name", "unknown"),
+                "severity": v.get("severity", "info"),
+                "file_path": v.get("file_path"),
+                "line_number": v.get("line_number"),
+                "code_snippet": v.get("code_snippet"),
+                "description": v.get("description"),
+                "fix_suggestion": v.get("fix_suggestion"),
+                "package_name": v.get("package_name"),
+                "installed_version": v.get("installed_version"),
+                "fixed_version": v.get("fixed_version"),
+                "cve_id": v.get("cve_id"),
+                "pattern_id": v.get("pattern_id"),
+                "ai_analyzed": False,
+                "is_fixed": False,
+                "created_at": datetime.utcnow().isoformat(),
+            }
+            for v in vulnerabilities
+        ]
+
+        result = self.client.table("repo_vulnerabilities").insert(records).execute()
+
+        if result.data:
+            return result.data
+        return []
+
+    async def get_repo_vulnerabilities_by_scan(self, repo_scan_id: str) -> list[dict]:
+        """Get all vulnerabilities for a repo scan"""
+        result = (
+            self.client.table("repo_vulnerabilities")
+            .select("*")
+            .eq("repo_scan_id", repo_scan_id)
+            .order("severity", desc=False)
+            .execute()
+        )
+
+        return result.data or []
+
+    async def mark_repo_vulnerability_fixed(self, vuln_id: str, is_fixed: bool = True) -> dict:
+        """Mark a repo vulnerability as fixed or unfixed"""
+        result = (
+            self.client.table("repo_vulnerabilities")
+            .update({"is_fixed": is_fixed})
+            .eq("id", vuln_id)
+            .execute()
+        )
+        if result.data:
+            return result.data[0]
+        raise Exception(f"Failed to update repo vulnerability {vuln_id}")
+
+    async def get_recent_repo_scans(self, limit: int = 20) -> list[dict]:
+        """Get recent completed repo scans, ordered by creation date descending"""
+        result = (
+            self.client.table("repo_scans")
+            .select("id, repo_url, repo_name, score, grade, summary, scan_type, created_at, completed_at")
+            .eq("status", "completed")
+            .order("created_at", desc=True)
+            .limit(limit)
+            .execute()
+        )
+        return result.data or []
 
     # ==================== UTILITY ====================
 

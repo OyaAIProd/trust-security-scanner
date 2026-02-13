@@ -48,12 +48,16 @@ import type {
   Severity,
   BenchmarkData,
   ScheduledScan,
+  RepoScanResult,
+  RepoVulnerability,
+  RepoVulnType,
 } from "@/lib/types";
-import { SEVERITY_CONFIGS, GRADE_CONFIGS } from "@/lib/types";
+import { SEVERITY_CONFIGS, GRADE_CONFIGS, VULN_TYPE_CONFIGS } from "@/lib/types";
 import {
   analyzeVulnerabilities,
   generateBadge,
   markAsFixed,
+  markRepoVulnAsFixed,
   getBenchmark,
   exportReport,
   createScheduledScan,
@@ -64,6 +68,8 @@ import {
 
 interface DashboardViewProps {
   scanResult: ScanResult | null;
+  isRepoScan?: boolean;
+  repoScanResult?: RepoScanResult | null;
   onNavigate: (state: AppState) => void;
   onNewScan: () => void;
 }
@@ -77,7 +83,7 @@ interface UIVulnerability extends NucleiVulnerability {
   fixed?: boolean;
 }
 
-export function DashboardView({ scanResult, onNavigate, onNewScan }: DashboardViewProps) {
+export function DashboardView({ scanResult, isRepoScan, repoScanResult, onNavigate, onNewScan }: DashboardViewProps) {
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [vulns, setVulns] = useState<UIVulnerability[]>(
     scanResult?.vulnerabilities?.map((v) => ({ ...v, fixed: v.is_fixed || false })) || []
@@ -101,9 +107,16 @@ export function DashboardView({ scanResult, onNavigate, onNewScan }: DashboardVi
   const [isCreatingSchedule, setIsCreatingSchedule] = useState(false);
   const [deletingScheduleId, setDeletingScheduleId] = useState<string | null>(null);
 
-  const score = scanResult?.score ?? 68;
-  const grade = scanResult?.grade ?? "B-";
-  const summary = scanResult?.summary;
+  // Repo scan vulnerability state
+  const [repoVulns, setRepoVulns] = useState<(RepoVulnerability & { fixed?: boolean })[]>(
+    repoScanResult?.vulnerabilities?.map((v) => ({ ...v, fixed: v.is_fixed || false })) || []
+  );
+  const [repoVulnTypeFilter, setRepoVulnTypeFilter] = useState<RepoVulnType | null>(null);
+
+  // Use repo scan data when in repo mode
+  const score = isRepoScan ? (repoScanResult?.score ?? 68) : (scanResult?.score ?? 68);
+  const grade = isRepoScan ? (repoScanResult?.grade ?? "B-") : (scanResult?.grade ?? "B-");
+  const summary = isRepoScan ? repoScanResult?.summary : scanResult?.summary;
 
   // Fetch benchmark data
   useEffect(() => {
@@ -166,35 +179,78 @@ export function DashboardView({ scanResult, onNavigate, onNewScan }: DashboardVi
   };
 
   // Calculate summary cards from actual data
-  const summaryCards = [
-    {
-      icon: AlertTriangle,
-      title: "Critical Issues",
-      count: (summary?.critical || 0) + (summary?.high || 0),
-      color: "text-red-400",
-      bgColor: "bg-red-400/10",
-      borderColor: "border-red-400/20",
-    },
-    {
-      icon: Key,
-      title: "Medium Risk",
-      count: summary?.medium || 0,
-      color: "text-yellow-400",
-      bgColor: "bg-yellow-400/10",
-      borderColor: "border-yellow-400/20",
-    },
-    {
-      icon: Eye,
-      title: "Info Items",
-      count: (summary?.low || 0) + (summary?.info || 0),
-      color: "text-blue-400",
-      bgColor: "bg-blue-400/10",
-      borderColor: "border-blue-400/20",
-    },
-  ];
+  const summaryCards = isRepoScan
+    ? [
+        {
+          icon: AlertTriangle,
+          title: "Secrets Found",
+          count: (summary as RepoScanResult["summary"])?.secrets || 0,
+          color: "text-red-400",
+          bgColor: "bg-red-400/10",
+          borderColor: "border-red-400/20",
+        },
+        {
+          icon: Key,
+          title: "Code Issues (SAST)",
+          count: (summary as RepoScanResult["summary"])?.sast || 0,
+          color: "text-yellow-400",
+          bgColor: "bg-yellow-400/10",
+          borderColor: "border-yellow-400/20",
+        },
+        {
+          icon: Eye,
+          title: "Dependency CVEs (SCA)",
+          count: (summary as RepoScanResult["summary"])?.sca || 0,
+          color: "text-blue-400",
+          bgColor: "bg-blue-400/10",
+          borderColor: "border-blue-400/20",
+        },
+      ]
+    : [
+        {
+          icon: AlertTriangle,
+          title: "Critical Issues",
+          count: (summary?.critical || 0) + (summary?.high || 0),
+          color: "text-red-400",
+          bgColor: "bg-red-400/10",
+          borderColor: "border-red-400/20",
+        },
+        {
+          icon: Key,
+          title: "Medium Risk",
+          count: summary?.medium || 0,
+          color: "text-yellow-400",
+          bgColor: "bg-yellow-400/10",
+          borderColor: "border-yellow-400/20",
+        },
+        {
+          icon: Eye,
+          title: "Info Items",
+          count: (summary?.low || 0) + (summary?.info || 0),
+          color: "text-blue-400",
+          bgColor: "bg-blue-400/10",
+          borderColor: "border-blue-400/20",
+        },
+      ];
 
   const handleApplyFix = async (id: string) => {
-    // Optimistic update
+    if (isRepoScan) {
+      // Repo vulnerability fix
+      setRepoVulns((prev) =>
+        prev.map((v) => (v.id === id ? { ...v, fixed: true } : v))
+      );
+      try {
+        await markRepoVulnAsFixed(id);
+      } catch (error) {
+        console.error("Failed to mark as fixed:", error);
+        setRepoVulns((prev) =>
+          prev.map((v) => (v.id === id ? { ...v, fixed: false } : v))
+        );
+      }
+      return;
+    }
+
+    // URL scan vulnerability fix (original)
     setVulns((prev) =>
       prev.map((v) => (v.id === id ? { ...v, fixed: true } : v))
     );
@@ -203,7 +259,6 @@ export function DashboardView({ scanResult, onNavigate, onNewScan }: DashboardVi
       await markAsFixed(id);
     } catch (error) {
       console.error("Failed to mark as fixed:", error);
-      // Revert on failure
       setVulns((prev) =>
         prev.map((v) => (v.id === id ? { ...v, fixed: false } : v))
       );
@@ -235,8 +290,9 @@ export function DashboardView({ scanResult, onNavigate, onNewScan }: DashboardVi
   };
 
   const handleShareReport = async () => {
-    if (!scanResult?.scan_id) return;
-    const url = `${window.location.origin}/report/${scanResult.scan_id}`;
+    const currentScanId = isRepoScan ? repoScanResult?.scan_id : scanResult?.scan_id;
+    if (!currentScanId) return;
+    const url = `${window.location.origin}/report/${currentScanId}`;
     try {
       await navigator.clipboard.writeText(url);
       setCopiedShareLink(true);
@@ -354,6 +410,14 @@ export function DashboardView({ scanResult, onNavigate, onNewScan }: DashboardVi
     return true;
   });
 
+  // Filter repo vulnerabilities
+  const filteredRepoVulns = repoVulns.filter((v) => {
+    if (severityFilter && v.severity.toLowerCase() !== severityFilter) return false;
+    if (repoVulnTypeFilter && v.vuln_type !== repoVulnTypeFilter) return false;
+    if (searchQuery && !v.name.toLowerCase().includes(searchQuery.toLowerCase())) return false;
+    return true;
+  });
+
   // Check if there are unanalyzed vulnerabilities
   const hasUnanalyzed = vulns.some((v) => !v.ai_analyzed);
 
@@ -449,6 +513,42 @@ export function DashboardView({ scanResult, onNavigate, onNewScan }: DashboardVi
       </header>
 
       <div className="max-w-7xl mx-auto px-6 py-8 md:px-12">
+        {/* Repo Scan Info Banner */}
+        {isRepoScan && repoScanResult && (
+          <motion.div
+            initial={{ opacity: 0, y: -10 }}
+            animate={{ opacity: 1, y: 0 }}
+            className="glass rounded-xl p-4 mb-6 flex items-center gap-4"
+          >
+            <div className="w-10 h-10 bg-[#00f3ff]/10 rounded-lg flex items-center justify-center shrink-0">
+              <ExternalLink className="w-5 h-5 text-[#00f3ff]" />
+            </div>
+            <div className="flex-1 min-w-0">
+              <p className="text-sm font-medium text-foreground truncate">
+                {repoScanResult.repo_name}
+              </p>
+              <p className="text-xs text-muted-foreground">
+                Branch: <span className="text-[#00f3ff]">{repoScanResult.branch}</span>
+                {repoScanResult.commit_hash && (
+                  <> &middot; Commit: <code className="text-xs">{repoScanResult.commit_hash.slice(0, 7)}</code></>
+                )}
+                {repoScanResult.files_scanned > 0 && (
+                  <> &middot; {repoScanResult.files_scanned.toLocaleString()} files scanned</>
+                )}
+              </p>
+            </div>
+            <a
+              href={repoScanResult.repo_url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-xs text-[#00f3ff] hover:underline flex items-center gap-1 shrink-0"
+            >
+              View on GitHub
+              <ExternalLink className="w-3 h-3" />
+            </a>
+          </motion.div>
+        )}
+
         {/* Score Section */}
         <div className="grid grid-cols-1 lg:grid-cols-4 gap-8 mb-10">
           {/* Score Gauge */}
@@ -607,9 +707,11 @@ export function DashboardView({ scanResult, onNavigate, onNewScan }: DashboardVi
         >
           <div className="flex items-center justify-between mb-4">
             <h2 className="text-xl font-semibold text-foreground">
-              Detected Vulnerabilities ({vulns.length})
+              {isRepoScan
+                ? `Detected Vulnerabilities (${repoVulns.length})`
+                : `Detected Vulnerabilities (${vulns.length})`}
             </h2>
-            {hasUnanalyzed && (
+            {!isRepoScan && hasUnanalyzed && (
               <Button
                 onClick={handleAnalyzeAll}
                 disabled={isAnalyzingAll}
@@ -625,240 +727,508 @@ export function DashboardView({ scanResult, onNavigate, onNewScan }: DashboardVi
             )}
           </div>
 
-          {/* Filters */}
-          {vulns.length > 0 && (
-            <div className="mb-4 space-y-3">
-              <div className="flex flex-wrap items-center gap-2">
-                {severityButtons.map((btn) => {
-                  const isActive = severityFilter === btn.key;
-                  const config = btn.key ? SEVERITY_CONFIGS[btn.key as Severity] : null;
-                  return (
+          {/* Filters & Vulnerability List */}
+          {isRepoScan ? (
+            /* ========== REPO SCAN VULNERABILITIES ========== */
+            <>
+              {repoVulns.length > 0 && (
+                <div className="mb-4 space-y-3">
+                  {/* Type filter */}
+                  <div className="flex flex-wrap items-center gap-2">
                     <button
-                      key={btn.label}
-                      onClick={() => setSeverityFilter(btn.key)}
+                      onClick={() => { setRepoVulnTypeFilter(null); setSeverityFilter(null); }}
                       className={`px-3 py-1.5 rounded-full text-xs font-medium transition-colors ${
-                        isActive
-                          ? config
-                            ? `${config.bgColor} ${config.color} border ${config.borderColor}`
-                            : "bg-[#00f3ff]/20 text-[#00f3ff] border border-[#00f3ff]/30"
+                        !repoVulnTypeFilter && !severityFilter
+                          ? "bg-[#00f3ff]/20 text-[#00f3ff] border border-[#00f3ff]/30"
                           : "border border-white/10 text-muted-foreground hover:border-white/20 hover:text-foreground"
                       }`}
                     >
-                      {btn.label}
+                      All
                     </button>
-                  );
-                })}
-              </div>
-              <div className="relative">
-                <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-                <input
-                  type="text"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Search vulnerabilities..."
-                  className="w-full sm:w-80 glass rounded-lg pl-9 pr-4 py-2 text-sm bg-transparent border border-white/10 outline-none text-foreground placeholder:text-muted-foreground focus:border-[#00f3ff]/30 transition-colors"
-                />
-              </div>
-              {(severityFilter || searchQuery) && (
-                <p className="text-xs text-muted-foreground">
-                  Showing {filteredVulns.length} of {vulns.length} vulnerabilities
-                </p>
-              )}
-            </div>
-          )}
-
-          <div className="space-y-3">
-            {filteredVulns.length === 0 ? (
-              <div className="glass rounded-xl p-8 text-center">
-                <Shield className="w-12 h-12 text-green-400 mx-auto mb-4" />
-                <h3 className="text-lg font-semibold text-foreground mb-2">
-                  {vulns.length === 0 ? "No Vulnerabilities Found" : "No Matching Vulnerabilities"}
-                </h3>
-                <p className="text-muted-foreground">
-                  {vulns.length === 0
-                    ? "Great job! Your application passed all security checks."
-                    : "Try adjusting your filters or search query."}
-                </p>
-              </div>
-            ) : (
-              filteredVulns.map((vuln, index) => {
-                const severityConfig = getSeverityConfig(vuln.severity);
-                const isAnalyzing = analyzingIds.has(vuln.id);
-
-                return (
-                  <motion.div
-                    key={vuln.id}
-                    initial={{ opacity: 0, x: -20 }}
-                    animate={{ opacity: 1, x: 0 }}
-                    transition={{ duration: 0.4, delay: 0.5 + index * 0.05 }}
-                    className={`glass rounded-xl overflow-hidden transition-all duration-300 ${
-                      vuln.fixed ? "opacity-60" : ""
-                    }`}
-                  >
-                    {/* Header */}
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setExpandedId(expandedId === vuln.id ? null : vuln.id)
-                      }
-                      className="w-full flex items-center justify-between p-4 text-left"
-                    >
-                      <div className="flex items-center gap-4">
-                        <span
-                          className={`px-3 py-1 rounded-full text-xs font-medium ${severityConfig.bgColor} ${severityConfig.color}`}
-                        >
-                          {severityConfig.label}
-                        </span>
-                        <span
-                          className={`text-foreground font-medium ${
-                            vuln.fixed ? "line-through" : ""
+                    {(["secret", "sast", "sca"] as RepoVulnType[]).map((type) => {
+                      const tc = VULN_TYPE_CONFIGS[type];
+                      const isActive = repoVulnTypeFilter === type;
+                      return (
+                        <button
+                          key={type}
+                          onClick={() => { setRepoVulnTypeFilter(isActive ? null : type); setSeverityFilter(null); }}
+                          className={`px-3 py-1.5 rounded-full text-xs font-medium transition-colors ${
+                            isActive
+                              ? `${tc.bgColor} ${tc.color} border border-white/20`
+                              : "border border-white/10 text-muted-foreground hover:border-white/20 hover:text-foreground"
                           }`}
                         >
-                          {vuln.name}
-                        </span>
-                        {vuln.fixed && (
-                          <span className="flex items-center gap-1 text-green-400 text-sm">
-                            <Check className="w-4 h-4" />
-                            Fixed
-                          </span>
-                        )}
-                        {vuln.ai_analyzed && !vuln.fixed && (
-                          <span className="flex items-center gap-1 text-[#00f3ff] text-sm">
-                            <Sparkles className="w-4 h-4" />
-                            AI Analyzed
-                          </span>
-                        )}
-                      </div>
-                      {expandedId === vuln.id ? (
-                        <ChevronUp className="w-5 h-5 text-muted-foreground" />
-                      ) : (
-                        <ChevronDown className="w-5 h-5 text-muted-foreground" />
-                      )}
-                    </button>
-
-                    {/* Expanded Content */}
-                    <AnimatePresence>
-                      {expandedId === vuln.id && (
-                        <motion.div
-                          initial={{ height: 0, opacity: 0 }}
-                          animate={{ height: "auto", opacity: 1 }}
-                          exit={{ height: 0, opacity: 0 }}
-                          transition={{ duration: 0.3 }}
-                          className="overflow-hidden"
+                          {tc.label}
+                        </button>
+                      );
+                    })}
+                    <span className="text-xs text-muted-foreground/50 mx-1">|</span>
+                    {severityButtons.map((btn) => {
+                      if (btn.key === null) return null;
+                      const isActive = severityFilter === btn.key;
+                      const config = SEVERITY_CONFIGS[btn.key as Severity];
+                      return (
+                        <button
+                          key={btn.label}
+                          onClick={() => setSeverityFilter(isActive ? null : btn.key)}
+                          className={`px-3 py-1.5 rounded-full text-xs font-medium transition-colors ${
+                            isActive
+                              ? `${config.bgColor} ${config.color} border ${config.borderColor}`
+                              : "border border-white/10 text-muted-foreground hover:border-white/20 hover:text-foreground"
+                          }`}
                         >
-                          <div className="px-4 pb-4 space-y-4">
-                            {/* Description */}
-                            <div className="glass-strong rounded-xl p-4">
-                              <h4 className="text-sm font-medium text-[#00f3ff] mb-2 flex items-center gap-2">
-                                <Bot className="w-4 h-4" />
-                                {"What's wrong?"}
-                              </h4>
-                              {vuln.ai_analyzed && vuln.description ? (
-                                <p className="text-sm text-foreground/90 leading-relaxed">
-                                  {vuln.description}
-                                </p>
-                              ) : (
-                                <div className="text-sm text-muted-foreground">
-                                  <p className="mb-2">
-                                    Detected at:{" "}
+                          {btn.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <div className="relative">
+                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+                    <input
+                      type="text"
+                      value={searchQuery}
+                      onChange={(e) => setSearchQuery(e.target.value)}
+                      placeholder="Search vulnerabilities..."
+                      className="w-full sm:w-80 glass rounded-lg pl-9 pr-4 py-2 text-sm bg-transparent border border-white/10 outline-none text-foreground placeholder:text-muted-foreground focus:border-[#00f3ff]/30 transition-colors"
+                    />
+                  </div>
+                  {(severityFilter || searchQuery || repoVulnTypeFilter) && (
+                    <p className="text-xs text-muted-foreground">
+                      Showing {filteredRepoVulns.length} of {repoVulns.length} vulnerabilities
+                    </p>
+                  )}
+                </div>
+              )}
+
+              <div className="space-y-3">
+                {filteredRepoVulns.length === 0 ? (
+                  <div className="glass rounded-xl p-8 text-center">
+                    <Shield className="w-12 h-12 text-green-400 mx-auto mb-4" />
+                    <h3 className="text-lg font-semibold text-foreground mb-2">
+                      {repoVulns.length === 0 ? "No Vulnerabilities Found" : "No Matching Vulnerabilities"}
+                    </h3>
+                    <p className="text-muted-foreground">
+                      {repoVulns.length === 0
+                        ? "Great job! Your repository passed all security checks."
+                        : "Try adjusting your filters or search query."}
+                    </p>
+                  </div>
+                ) : (
+                  filteredRepoVulns.map((vuln, index) => {
+                    const severityConfig = getSeverityConfig(vuln.severity);
+                    const typeConfig = VULN_TYPE_CONFIGS[vuln.vuln_type];
+
+                    return (
+                      <motion.div
+                        key={vuln.id}
+                        initial={{ opacity: 0, x: -20 }}
+                        animate={{ opacity: 1, x: 0 }}
+                        transition={{ duration: 0.4, delay: 0.5 + index * 0.05 }}
+                        className={`glass rounded-xl overflow-hidden transition-all duration-300 ${
+                          vuln.fixed ? "opacity-60" : ""
+                        }`}
+                      >
+                        {/* Header */}
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setExpandedId(expandedId === vuln.id ? null : vuln.id)
+                          }
+                          className="w-full flex items-center justify-between p-4 text-left"
+                        >
+                          <div className="flex items-center gap-3 flex-wrap">
+                            <span
+                              className={`px-3 py-1 rounded-full text-xs font-medium ${severityConfig.bgColor} ${severityConfig.color}`}
+                            >
+                              {severityConfig.label}
+                            </span>
+                            <span
+                              className={`px-2 py-0.5 rounded text-xs font-medium ${typeConfig.bgColor} ${typeConfig.color}`}
+                            >
+                              {typeConfig.label}
+                            </span>
+                            <span
+                              className={`text-foreground font-medium ${
+                                vuln.fixed ? "line-through" : ""
+                              }`}
+                            >
+                              {vuln.name}
+                            </span>
+                            {vuln.fixed && (
+                              <span className="flex items-center gap-1 text-green-400 text-sm">
+                                <Check className="w-4 h-4" />
+                                Fixed
+                              </span>
+                            )}
+                          </div>
+                          {expandedId === vuln.id ? (
+                            <ChevronUp className="w-5 h-5 text-muted-foreground shrink-0" />
+                          ) : (
+                            <ChevronDown className="w-5 h-5 text-muted-foreground shrink-0" />
+                          )}
+                        </button>
+
+                        {/* Expanded Content */}
+                        <AnimatePresence>
+                          {expandedId === vuln.id && (
+                            <motion.div
+                              initial={{ height: 0, opacity: 0 }}
+                              animate={{ height: "auto", opacity: 1 }}
+                              exit={{ height: 0, opacity: 0 }}
+                              transition={{ duration: 0.3 }}
+                              className="overflow-hidden"
+                            >
+                              <div className="px-4 pb-4 space-y-4">
+                                {/* File Location */}
+                                {vuln.file_path && (
+                                  <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                                    <FileText className="w-4 h-4 shrink-0" />
                                     <code className="bg-secondary/50 px-2 py-1 rounded text-xs">
-                                      {vuln.matched_at}
+                                      {vuln.file_path}
+                                      {vuln.line_number && `:${vuln.line_number}`}
                                     </code>
-                                  </p>
-                                  {!vuln.ai_analyzed && (
-                                    <Button
-                                      onClick={() => handleAnalyzeVulnerability(vuln.id)}
-                                      disabled={isAnalyzing}
-                                      size="sm"
-                                      variant="outline"
-                                      className="mt-2 border-[#00f3ff]/30 text-[#00f3ff] hover:bg-[#00f3ff]/10"
-                                    >
-                                      {isAnalyzing ? (
-                                        <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                                      ) : (
-                                        <Sparkles className="w-4 h-4 mr-2" />
+                                  </div>
+                                )}
+
+                                {/* Description */}
+                                {vuln.description && (
+                                  <div className="glass-strong rounded-xl p-4">
+                                    <h4 className="text-sm font-medium text-[#00f3ff] mb-2 flex items-center gap-2">
+                                      <Bot className="w-4 h-4" />
+                                      {"What's wrong?"}
+                                    </h4>
+                                    <p className="text-sm text-foreground/90 leading-relaxed">
+                                      {vuln.description}
+                                    </p>
+                                  </div>
+                                )}
+
+                                {/* Code Snippet */}
+                                {vuln.code_snippet && (
+                                  <div className="rounded-xl overflow-hidden">
+                                    <div className="bg-red-400/10 px-4 py-2">
+                                      <span className="text-red-400 text-sm font-medium">
+                                        Detected Code
+                                      </span>
+                                    </div>
+                                    <pre className="bg-secondary/50 p-4 text-sm font-mono text-red-300 overflow-x-auto whitespace-pre-wrap">
+                                      <code>{vuln.code_snippet}</code>
+                                    </pre>
+                                  </div>
+                                )}
+
+                                {/* SCA Package Info */}
+                                {vuln.vuln_type === "sca" && vuln.package_name && (
+                                  <div className="glass-strong rounded-xl p-4">
+                                    <h4 className="text-sm font-medium text-blue-400 mb-2">
+                                      Package Info
+                                    </h4>
+                                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 text-sm">
+                                      <div>
+                                        <span className="text-muted-foreground">Package:</span>{" "}
+                                        <span className="text-foreground font-medium">{vuln.package_name}</span>
+                                      </div>
+                                      {vuln.installed_version && (
+                                        <div>
+                                          <span className="text-muted-foreground">Installed:</span>{" "}
+                                          <span className="text-red-400 font-mono">{vuln.installed_version}</span>
+                                        </div>
                                       )}
-                                      {isAnalyzing ? "Analyzing..." : "Get AI Analysis"}
-                                    </Button>
+                                      {vuln.fixed_version && (
+                                        <div>
+                                          <span className="text-muted-foreground">Fixed in:</span>{" "}
+                                          <span className="text-green-400 font-mono">{vuln.fixed_version}</span>
+                                        </div>
+                                      )}
+                                      {vuln.cve_id && (
+                                        <div>
+                                          <span className="text-muted-foreground">CVE:</span>{" "}
+                                          <a
+                                            href={`https://nvd.nist.gov/vuln/detail/${vuln.cve_id}`}
+                                            target="_blank"
+                                            rel="noopener noreferrer"
+                                            className="text-[#00f3ff] hover:underline"
+                                          >
+                                            {vuln.cve_id}
+                                          </a>
+                                        </div>
+                                      )}
+                                    </div>
+                                  </div>
+                                )}
+
+                                {/* Fix Suggestion */}
+                                {vuln.fix_suggestion && (
+                                  <div className="glass-strong rounded-xl p-4">
+                                    <h4 className="text-sm font-medium text-green-400 mb-2">
+                                      How to Fix
+                                    </h4>
+                                    <p className="text-sm text-foreground/90">
+                                      {vuln.fix_suggestion}
+                                    </p>
+                                  </div>
+                                )}
+
+                                {/* Actions */}
+                                <div className="flex flex-wrap gap-3">
+                                  <Button
+                                    onClick={() => handleApplyFix(vuln.id)}
+                                    disabled={vuln.fixed}
+                                    className="bg-[#00f3ff] text-background hover:bg-[#00f3ff]/90 disabled:opacity-50"
+                                  >
+                                    <Check className="w-4 h-4 mr-2" />
+                                    {vuln.fixed ? "Fix Applied" : "Mark as Fixed"}
+                                  </Button>
+                                </div>
+                              </div>
+                            </motion.div>
+                          )}
+                        </AnimatePresence>
+                      </motion.div>
+                    );
+                  })
+                )}
+              </div>
+            </>
+          ) : (
+            /* ========== URL SCAN VULNERABILITIES (original) ========== */
+            <>
+              {/* Filters */}
+              {vulns.length > 0 && (
+                <div className="mb-4 space-y-3">
+                  <div className="flex flex-wrap items-center gap-2">
+                    {severityButtons.map((btn) => {
+                      const isActive = severityFilter === btn.key;
+                      const config = btn.key ? SEVERITY_CONFIGS[btn.key as Severity] : null;
+                      return (
+                        <button
+                          key={btn.label}
+                          onClick={() => setSeverityFilter(btn.key)}
+                          className={`px-3 py-1.5 rounded-full text-xs font-medium transition-colors ${
+                            isActive
+                              ? config
+                                ? `${config.bgColor} ${config.color} border ${config.borderColor}`
+                                : "bg-[#00f3ff]/20 text-[#00f3ff] border border-[#00f3ff]/30"
+                              : "border border-white/10 text-muted-foreground hover:border-white/20 hover:text-foreground"
+                          }`}
+                        >
+                          {btn.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <div className="relative">
+                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+                    <input
+                      type="text"
+                      value={searchQuery}
+                      onChange={(e) => setSearchQuery(e.target.value)}
+                      placeholder="Search vulnerabilities..."
+                      className="w-full sm:w-80 glass rounded-lg pl-9 pr-4 py-2 text-sm bg-transparent border border-white/10 outline-none text-foreground placeholder:text-muted-foreground focus:border-[#00f3ff]/30 transition-colors"
+                    />
+                  </div>
+                  {(severityFilter || searchQuery) && (
+                    <p className="text-xs text-muted-foreground">
+                      Showing {filteredVulns.length} of {vulns.length} vulnerabilities
+                    </p>
+                  )}
+                </div>
+              )}
+
+              <div className="space-y-3">
+                {filteredVulns.length === 0 ? (
+                  <div className="glass rounded-xl p-8 text-center">
+                    <Shield className="w-12 h-12 text-green-400 mx-auto mb-4" />
+                    <h3 className="text-lg font-semibold text-foreground mb-2">
+                      {vulns.length === 0 ? "No Vulnerabilities Found" : "No Matching Vulnerabilities"}
+                    </h3>
+                    <p className="text-muted-foreground">
+                      {vulns.length === 0
+                        ? "Great job! Your application passed all security checks."
+                        : "Try adjusting your filters or search query."}
+                    </p>
+                  </div>
+                ) : (
+                  filteredVulns.map((vuln, index) => {
+                    const severityConfig = getSeverityConfig(vuln.severity);
+                    const isAnalyzing = analyzingIds.has(vuln.id);
+
+                    return (
+                      <motion.div
+                        key={vuln.id}
+                        initial={{ opacity: 0, x: -20 }}
+                        animate={{ opacity: 1, x: 0 }}
+                        transition={{ duration: 0.4, delay: 0.5 + index * 0.05 }}
+                        className={`glass rounded-xl overflow-hidden transition-all duration-300 ${
+                          vuln.fixed ? "opacity-60" : ""
+                        }`}
+                      >
+                        {/* Header */}
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setExpandedId(expandedId === vuln.id ? null : vuln.id)
+                          }
+                          className="w-full flex items-center justify-between p-4 text-left"
+                        >
+                          <div className="flex items-center gap-4">
+                            <span
+                              className={`px-3 py-1 rounded-full text-xs font-medium ${severityConfig.bgColor} ${severityConfig.color}`}
+                            >
+                              {severityConfig.label}
+                            </span>
+                            <span
+                              className={`text-foreground font-medium ${
+                                vuln.fixed ? "line-through" : ""
+                              }`}
+                            >
+                              {vuln.name}
+                            </span>
+                            {vuln.fixed && (
+                              <span className="flex items-center gap-1 text-green-400 text-sm">
+                                <Check className="w-4 h-4" />
+                                Fixed
+                              </span>
+                            )}
+                            {vuln.ai_analyzed && !vuln.fixed && (
+                              <span className="flex items-center gap-1 text-[#00f3ff] text-sm">
+                                <Sparkles className="w-4 h-4" />
+                                AI Analyzed
+                              </span>
+                            )}
+                          </div>
+                          {expandedId === vuln.id ? (
+                            <ChevronUp className="w-5 h-5 text-muted-foreground" />
+                          ) : (
+                            <ChevronDown className="w-5 h-5 text-muted-foreground" />
+                          )}
+                        </button>
+
+                        {/* Expanded Content */}
+                        <AnimatePresence>
+                          {expandedId === vuln.id && (
+                            <motion.div
+                              initial={{ height: 0, opacity: 0 }}
+                              animate={{ height: "auto", opacity: 1 }}
+                              exit={{ height: 0, opacity: 0 }}
+                              transition={{ duration: 0.3 }}
+                              className="overflow-hidden"
+                            >
+                              <div className="px-4 pb-4 space-y-4">
+                                {/* Description */}
+                                <div className="glass-strong rounded-xl p-4">
+                                  <h4 className="text-sm font-medium text-[#00f3ff] mb-2 flex items-center gap-2">
+                                    <Bot className="w-4 h-4" />
+                                    {"What's wrong?"}
+                                  </h4>
+                                  {vuln.ai_analyzed && vuln.description ? (
+                                    <p className="text-sm text-foreground/90 leading-relaxed">
+                                      {vuln.description}
+                                    </p>
+                                  ) : (
+                                    <div className="text-sm text-muted-foreground">
+                                      <p className="mb-2">
+                                        Detected at:{" "}
+                                        <code className="bg-secondary/50 px-2 py-1 rounded text-xs">
+                                          {vuln.matched_at}
+                                        </code>
+                                      </p>
+                                      {!vuln.ai_analyzed && (
+                                        <Button
+                                          onClick={() => handleAnalyzeVulnerability(vuln.id)}
+                                          disabled={isAnalyzing}
+                                          size="sm"
+                                          variant="outline"
+                                          className="mt-2 border-[#00f3ff]/30 text-[#00f3ff] hover:bg-[#00f3ff]/10"
+                                        >
+                                          {isAnalyzing ? (
+                                            <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                                          ) : (
+                                            <Sparkles className="w-4 h-4 mr-2" />
+                                          )}
+                                          {isAnalyzing ? "Analyzing..." : "Get AI Analysis"}
+                                        </Button>
+                                      )}
+                                    </div>
                                   )}
                                 </div>
-                              )}
-                            </div>
 
-                            {/* Code Diff (only show if AI analyzed) */}
-                            {vuln.ai_analyzed && vuln.before_code && vuln.after_code && (
-                              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                                {/* Before */}
-                                <div className="rounded-xl overflow-hidden">
-                                  <div className="bg-red-400/10 px-4 py-2 flex items-center gap-2">
-                                    <span className="text-red-400 text-sm font-medium">
-                                      Before (Vulnerable)
-                                    </span>
-                                  </div>
-                                  <pre className="bg-secondary/50 p-4 text-sm font-mono text-red-300 overflow-x-auto">
-                                    <code>{vuln.before_code}</code>
-                                  </pre>
-                                </div>
+                                {/* Code Diff (only show if AI analyzed) */}
+                                {vuln.ai_analyzed && vuln.before_code && vuln.after_code && (
+                                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                    {/* Before */}
+                                    <div className="rounded-xl overflow-hidden">
+                                      <div className="bg-red-400/10 px-4 py-2 flex items-center gap-2">
+                                        <span className="text-red-400 text-sm font-medium">
+                                          Before (Vulnerable)
+                                        </span>
+                                      </div>
+                                      <pre className="bg-secondary/50 p-4 text-sm font-mono text-red-300 overflow-x-auto">
+                                        <code>{vuln.before_code}</code>
+                                      </pre>
+                                    </div>
 
-                                {/* After */}
-                                <div className="rounded-xl overflow-hidden">
-                                  <div className="bg-green-400/10 px-4 py-2 flex items-center justify-between">
-                                    <span className="text-green-400 text-sm font-medium">
-                                      After (AI-Secured)
-                                    </span>
-                                    <button
-                                      onClick={() => handleCopyAfterCode(vuln.id, vuln.after_code || "")}
-                                      className="p-1.5 rounded-md text-green-400/60 hover:text-green-400 hover:bg-green-400/10 transition-colors"
-                                      title={copiedAfterCode === vuln.id ? "Copied!" : "Copy to clipboard"}
-                                    >
-                                      {copiedAfterCode === vuln.id ? (
-                                        <Check className="w-4 h-4" />
-                                      ) : (
-                                        <Copy className="w-4 h-4" />
-                                      )}
-                                    </button>
+                                    {/* After */}
+                                    <div className="rounded-xl overflow-hidden">
+                                      <div className="bg-green-400/10 px-4 py-2 flex items-center justify-between">
+                                        <span className="text-green-400 text-sm font-medium">
+                                          After (AI-Secured)
+                                        </span>
+                                        <button
+                                          onClick={() => handleCopyAfterCode(vuln.id, vuln.after_code || "")}
+                                          className="p-1.5 rounded-md text-green-400/60 hover:text-green-400 hover:bg-green-400/10 transition-colors"
+                                          title={copiedAfterCode === vuln.id ? "Copied!" : "Copy to clipboard"}
+                                        >
+                                          {copiedAfterCode === vuln.id ? (
+                                            <Check className="w-4 h-4" />
+                                          ) : (
+                                            <Copy className="w-4 h-4" />
+                                          )}
+                                        </button>
+                                      </div>
+                                      <pre className="bg-secondary/50 p-4 text-sm font-mono text-green-300 overflow-x-auto">
+                                        <code>{vuln.after_code}</code>
+                                      </pre>
+                                    </div>
                                   </div>
-                                  <pre className="bg-secondary/50 p-4 text-sm font-mono text-green-300 overflow-x-auto">
-                                    <code>{vuln.after_code}</code>
-                                  </pre>
+                                )}
+
+                                {/* Fix Steps */}
+                                {vuln.ai_analyzed && vuln.fix_steps && vuln.fix_steps.length > 0 && (
+                                  <div className="glass-strong rounded-xl p-4">
+                                    <h4 className="text-sm font-medium text-green-400 mb-2">
+                                      How to Fix
+                                    </h4>
+                                    <ol className="list-decimal list-inside space-y-1 text-sm text-foreground/90">
+                                      {vuln.fix_steps.map((step, i) => (
+                                        <li key={i}>{step}</li>
+                                      ))}
+                                    </ol>
+                                  </div>
+                                )}
+
+                                {/* Actions */}
+                                <div className="flex flex-wrap gap-3">
+                                  <Button
+                                    onClick={() => handleApplyFix(vuln.id)}
+                                    disabled={vuln.fixed}
+                                    className="bg-[#00f3ff] text-background hover:bg-[#00f3ff]/90 disabled:opacity-50"
+                                  >
+                                    <Check className="w-4 h-4 mr-2" />
+                                    {vuln.fixed ? "Fix Applied" : "Mark as Fixed"}
+                                  </Button>
                                 </div>
                               </div>
-                            )}
-
-                            {/* Fix Steps */}
-                            {vuln.ai_analyzed && vuln.fix_steps && vuln.fix_steps.length > 0 && (
-                              <div className="glass-strong rounded-xl p-4">
-                                <h4 className="text-sm font-medium text-green-400 mb-2">
-                                  How to Fix
-                                </h4>
-                                <ol className="list-decimal list-inside space-y-1 text-sm text-foreground/90">
-                                  {vuln.fix_steps.map((step, i) => (
-                                    <li key={i}>{step}</li>
-                                  ))}
-                                </ol>
-                              </div>
-                            )}
-
-                            {/* Actions */}
-                            <div className="flex flex-wrap gap-3">
-                              <Button
-                                onClick={() => handleApplyFix(vuln.id)}
-                                disabled={vuln.fixed}
-                                className="bg-[#00f3ff] text-background hover:bg-[#00f3ff]/90 disabled:opacity-50"
-                              >
-                                <Check className="w-4 h-4 mr-2" />
-                                {vuln.fixed ? "Fix Applied" : "Mark as Fixed"}
-                              </Button>
-                            </div>
-                          </div>
-                        </motion.div>
-                      )}
-                    </AnimatePresence>
-                  </motion.div>
-                );
-              })
-            )}
-          </div>
+                            </motion.div>
+                          )}
+                        </AnimatePresence>
+                      </motion.div>
+                    );
+                  })
+                )}
+              </div>
+            </>
+          )}
         </motion.div>
 
         {/* Trust Badge Section */}
@@ -931,8 +1301,8 @@ export function DashboardView({ scanResult, onNavigate, onNewScan }: DashboardVi
           </motion.div>
         )}
 
-        {/* Scheduled Recurring Scan Section */}
-        <motion.div
+        {/* Scheduled Recurring Scan Section (URL scans only) */}
+        {!isRepoScan && <motion.div
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.5, delay: 0.7 }}
@@ -1097,7 +1467,7 @@ export function DashboardView({ scanResult, onNavigate, onNewScan }: DashboardVi
               )
             )}
           </div>
-        </motion.div>
+        </motion.div>}
       </div>
     </div>
   );

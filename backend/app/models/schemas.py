@@ -223,3 +223,118 @@ class AIAnalysisResult(BaseModel):
     fix_steps: list[str]
     fix_complexity: FixComplexity
     reference_urls: list[str] = []
+
+
+# ==================== REPO SCAN SCHEMAS ====================
+
+
+class RepoScanType(str, Enum):
+    """Repo scan type options"""
+    FULL = "full"
+    SECRETS = "secrets"
+    SAST = "sast"
+    SCA = "sca"
+
+
+class RepoVulnType(str, Enum):
+    """Repo vulnerability type"""
+    SECRET = "secret"
+    SAST = "sast"
+    SCA = "sca"
+
+
+class RepoScanRequest(BaseModel):
+    """Request to start a new repo scan"""
+    repo_url: str = Field(..., description="GitHub repository URL")
+    branch: str = Field(default="main", description="Branch to scan")
+    scan_type: RepoScanType = Field(default=RepoScanType.FULL, description="Scan type")
+
+
+class RepoScanCreate(BaseModel):
+    """Schema for creating a repo scan in database"""
+    repo_url: str
+    repo_name: str
+    branch: str = "main"
+    scan_type: str = "full"
+    status: str = "pending"
+
+
+class RepoVulnerabilitySummary(BaseModel):
+    """Summary counts by severity for repo scan"""
+    critical: int = 0
+    high: int = 0
+    medium: int = 0
+    low: int = 0
+    info: int = 0
+    secrets: int = 0
+    sast: int = 0
+    sca: int = 0
+
+
+class RepoVulnerabilityBase(BaseModel):
+    """Base repo vulnerability data"""
+    id: str
+    vuln_type: str
+    name: str
+    severity: Severity
+    file_path: Optional[str] = None
+    line_number: Optional[int] = None
+    code_snippet: Optional[str] = None
+    description: Optional[str] = None
+    fix_suggestion: Optional[str] = None
+    package_name: Optional[str] = None
+    installed_version: Optional[str] = None
+    fixed_version: Optional[str] = None
+    cve_id: Optional[str] = None
+    pattern_id: Optional[str] = None
+    ai_analyzed: bool = False
+    is_fixed: bool = False
+
+
+class RepoScanStartResponse(BaseModel):
+    """Response when repo scan is started"""
+    scan_id: str
+    status: ScanStatus
+    repo_url: str
+    repo_name: str
+    branch: str
+    created_at: datetime
+
+
+class RepoScanStatusResponse(BaseModel):
+    """Response for repo scan status check"""
+    scan_id: str
+    status: ScanStatus
+    repo_url: str
+    repo_name: str
+    branch: str
+    commit_hash: Optional[str] = None
+    progress: Optional[int] = None
+    current_stage: Optional[str] = None
+    scan_type: str = "full"
+    score: Optional[int] = None
+    grade: Optional[str] = None
+    summary: Optional[RepoVulnerabilitySummary] = None
+    vulnerabilities: list[RepoVulnerabilityBase] = []
+    files_scanned: int = 0
+    error_message: Optional[str] = None
+    started_at: Optional[datetime] = None
+    completed_at: Optional[datetime] = None
+
+
+class RecentRepoScanItem(BaseModel):
+    """A single recent repo scan entry"""
+    scan_id: str
+    repo_url: str
+    repo_name: str
+    score: Optional[int] = None
+    grade: Optional[str] = None
+    summary: Optional[RepoVulnerabilitySummary] = None
+    scan_type: Optional[str] = None
+    created_at: datetime
+    completed_at: Optional[datetime] = None
+
+
+class RecentRepoScansResponse(BaseModel):
+    """Response for recent repo scans list"""
+    scans: list[RecentRepoScanItem]
