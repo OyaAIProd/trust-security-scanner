@@ -302,11 +302,7 @@ export function LandingView({ onStartScan, onStartRepoScan, onNavigateToMcp, onV
                   {scanTab === "github" ? (
                     <Github className="w-5 h-5" />
                   ) : (
-                    <>
-                      <Globe className="w-5 h-5" />
-                      <span className="hidden sm:inline text-sm">or</span>
-                      <Github className="w-5 h-5" />
-                    </>
+                    <Globe className="w-5 h-5" />
                   )}
                 </div>
                 <input
@@ -318,7 +314,7 @@ export function LandingView({ onStartScan, onStartRepoScan, onNavigateToMcp, onV
                   placeholder={
                     scanTab === "github"
                       ? "owner/repo or https://github.com/owner/repo"
-                      : "Enter URL or GitHub Repository"
+                      : "Enter URL to scan (e.g. https://example.com)"
                   }
                   className="flex-1 bg-transparent border-none outline-none text-foreground placeholder:text-muted-foreground text-lg py-3"
                 />
