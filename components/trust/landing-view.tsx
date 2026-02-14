@@ -190,9 +190,9 @@ export function LandingView({ onStartScan, onStartRepoScan, onNavigateToMcp, onV
       {/* Header */}
       <header className="relative z-10 flex items-center justify-between px-6 py-4 md:px-12">
         <motion.div
-          initial={{ opacity: 0, x: -20 }}
-          animate={{ opacity: 1, x: 0 }}
-          transition={{ duration: 0.5 }}
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          transition={{ duration: 0.3 }}
           className="flex items-center gap-3"
         >
           <div className="relative">
@@ -205,9 +205,9 @@ export function LandingView({ onStartScan, onStartRepoScan, onNavigateToMcp, onV
         </motion.div>
 
         <motion.nav
-          initial={{ opacity: 0, x: 20 }}
-          animate={{ opacity: 1, x: 0 }}
-          transition={{ duration: 0.5, delay: 0.1 }}
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          transition={{ duration: 0.3, delay: 0.05 }}
           className="flex items-center gap-4"
         >
           <Button
@@ -226,16 +226,16 @@ export function LandingView({ onStartScan, onStartRepoScan, onNavigateToMcp, onV
       {/* Hero Section */}
       <div className="flex-1 flex flex-col items-center justify-center px-6 py-12 md:py-20">
         <motion.div
-          initial={{ opacity: 0, y: 30 }}
+          initial={{ opacity: 0, y: 16 }}
           animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.6, delay: 0.2 }}
+          transition={{ duration: 0.4, delay: 0.1 }}
           className="text-center max-w-4xl mx-auto"
         >
           {/* Badge */}
           <motion.div
-            initial={{ opacity: 0, scale: 0.9 }}
-            animate={{ opacity: 1, scale: 1 }}
-            transition={{ duration: 0.5, delay: 0.3 }}
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            transition={{ duration: 0.3, delay: 0.15 }}
             className="inline-flex items-center gap-2 px-4 py-2 rounded-full glass mb-8"
           >
             <Sparkles className="w-4 h-4 text-[#00f3ff]" />
@@ -258,9 +258,9 @@ export function LandingView({ onStartScan, onStartRepoScan, onNavigateToMcp, onV
 
           {/* Scan Tab Switcher */}
           <motion.div
-            initial={{ opacity: 0, y: 15 }}
+            initial={{ opacity: 0, y: 10 }}
             animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.5, delay: 0.35 }}
+            transition={{ duration: 0.3, delay: 0.2 }}
             className="flex gap-1 glass rounded-lg p-1 w-fit mx-auto mb-4"
           >
             <button
@@ -290,9 +290,9 @@ export function LandingView({ onStartScan, onStartRepoScan, onNavigateToMcp, onV
           {/* Input Area */}
           <form onSubmit={handleSubmit} className="w-full max-w-2xl mx-auto">
             <motion.div
-              initial={{ opacity: 0, y: 20 }}
+              initial={{ opacity: 0, y: 10 }}
               animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.5, delay: 0.4 }}
+              transition={{ duration: 0.3, delay: 0.25 }}
               className={`relative glass-strong rounded-2xl p-2 transition-all duration-300 ${
                 isFocused ? "neon-border neon-glow" : ""
               }`}
@@ -358,7 +358,7 @@ export function LandingView({ onStartScan, onStartRepoScan, onNavigateToMcp, onV
           <motion.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
-            transition={{ duration: 0.5, delay: 0.6 }}
+            transition={{ duration: 0.3, delay: 0.3 }}
             className="flex flex-wrap items-center justify-center gap-3 mt-6"
           >
             <span className="text-sm text-muted-foreground">Try:</span>
@@ -395,9 +395,9 @@ export function LandingView({ onStartScan, onStartRepoScan, onNavigateToMcp, onV
 
         {/* Feature Cards */}
         <motion.div
-          initial={{ opacity: 0, y: 40 }}
+          initial={{ opacity: 0, y: 16 }}
           animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.6, delay: 0.7 }}
+          transition={{ duration: 0.4, delay: 0.35 }}
           className="grid grid-cols-1 md:grid-cols-3 gap-6 max-w-5xl mx-auto mt-20 px-4"
         >
           {[
@@ -419,12 +419,9 @@ export function LandingView({ onStartScan, onStartRepoScan, onNavigateToMcp, onV
               description:
                 "Get instant, AI-generated fixes with explanations tailored for developers.",
             },
-          ].map((feature, index) => (
-            <motion.div
+          ].map((feature) => (
+            <div
               key={feature.title}
-              initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.5, delay: 0.8 + index * 0.1 }}
               className="glass rounded-2xl p-6 hover:bg-white/[0.04] transition-colors group"
             >
               <div className="w-12 h-12 rounded-xl bg-[#00f3ff]/10 flex items-center justify-center mb-4 group-hover:bg-[#00f3ff]/20 transition-colors">
@@ -436,16 +433,16 @@ export function LandingView({ onStartScan, onStartRepoScan, onNavigateToMcp, onV
               <p className="text-sm text-muted-foreground leading-relaxed">
                 {feature.description}
               </p>
-            </motion.div>
+            </div>
           ))}
         </motion.div>
 
         {/* Recent Scans Section */}
         {recentScans.length > 0 && (
           <motion.div
-            initial={{ opacity: 0, y: 40 }}
+            initial={{ opacity: 0, y: 16 }}
             animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.6, delay: 1.0 }}
+            transition={{ duration: 0.4, delay: 0.4 }}
             className="w-full max-w-5xl mx-auto mt-20 px-4"
           >
             <div className="flex items-center justify-between mb-6">
@@ -491,11 +488,8 @@ export function LandingView({ onStartScan, onStartRepoScan, onNavigateToMcp, onV
                   const gradeConfig = scan.grade ? GRADE_CONFIGS[scan.grade] : null;
                   const totalVulns = getTotalVulns(scan.summary);
                   return (
-                    <motion.button
+                    <button
                       key={scan.scan_id}
-                      initial={{ opacity: 0, y: 10 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      transition={{ duration: 0.3, delay: 1.1 + index * 0.05 }}
                       onClick={() => onViewReport?.(scan.scan_id)}
                       className="glass rounded-2xl p-5 text-left hover:bg-white/[0.04] transition-all group cursor-pointer"
                     >
@@ -544,7 +538,7 @@ export function LandingView({ onStartScan, onStartRepoScan, onNavigateToMcp, onV
                           )}
                         </div>
                       </div>
-                    </motion.button>
+                    </button>
                   );
                 })}
               </div>
@@ -555,9 +549,9 @@ export function LandingView({ onStartScan, onStartRepoScan, onNavigateToMcp, onV
         {/* Recent Repo Scans Section */}
         {recentRepoScans.length > 0 && (
           <motion.div
-            initial={{ opacity: 0, y: 40 }}
+            initial={{ opacity: 0, y: 16 }}
             animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.6, delay: 1.2 }}
+            transition={{ duration: 0.4, delay: 0.45 }}
             className="w-full max-w-5xl mx-auto mt-12 px-4"
           >
             <div className="flex items-center gap-3 mb-6">
@@ -572,11 +566,8 @@ export function LandingView({ onStartScan, onStartRepoScan, onNavigateToMcp, onV
                   ? scan.summary.critical + scan.summary.high + scan.summary.medium + scan.summary.low + scan.summary.info
                   : 0;
                 return (
-                  <motion.button
+                  <button
                     key={scan.scan_id}
-                    initial={{ opacity: 0, y: 10 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ duration: 0.3, delay: 1.3 + index * 0.05 }}
                     onClick={() => onViewRepoReport?.(scan.scan_id)}
                     className="glass rounded-2xl p-5 text-left hover:bg-white/[0.04] transition-all group cursor-pointer"
                   >
@@ -625,7 +616,7 @@ export function LandingView({ onStartScan, onStartRepoScan, onNavigateToMcp, onV
                         )}
                       </div>
                     </div>
-                  </motion.button>
+                  </button>
                 );
               })}
             </div>

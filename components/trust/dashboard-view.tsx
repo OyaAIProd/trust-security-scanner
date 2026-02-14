@@ -303,11 +303,12 @@ export function DashboardView({ scanResult, isRepoScan, repoScanResult, onNaviga
   };
 
   const handleExport = async (format: "pdf" | "csv") => {
-    if (!scanResult?.scan_id) return;
+    const currentScanId = isRepoScan ? repoScanResult?.scan_id : scanResult?.scan_id;
+    if (!currentScanId) return;
     setExportingFormat(format);
     setExportOpen(false);
     try {
-      await exportReport(scanResult.scan_id, format);
+      await exportReport(currentScanId, format);
     } catch (error) {
       console.error(`Failed to export ${format}:`, error);
     } finally {

@@ -221,50 +221,74 @@ async def get_benchmark(score: Optional[int] = None):
 async def export_scan(scan_id: str, format: ExportFormat = ExportFormat.CSV):
     """
     Export scan results as CSV or PDF.
+    Supports both URL scans and repo scans.
 
     - **scan_id**: UUID of the scan
     - **format**: Export format (csv or pdf)
     """
     supabase = get_supabase_service()
 
+    # Try URL scan first, then fall back to repo scan
     scan = await supabase.get_scan(scan_id)
+    is_repo = False
+    if not scan:
+        scan = await supabase.get_repo_scan(scan_id)
+        is_repo = True
     if not scan:
         raise HTTPException(status_code=404, detail="Scan not found")
     if scan["status"] != "completed":
         raise HTTPException(status_code=400, detail="Scan is not completed yet")
 
-    vulns = await supabase.get_vulnerabilities_by_scan(scan_id)
-
-    target_url = scan["target_url"]
-    safe_name = target_url.replace("https://", "").replace("http://", "").replace("/", "_")[:40]
+    if is_repo:
+        vulns = await supabase.get_repo_vulnerabilities_by_scan(scan_id)
+        repo_name = scan.get("repo_name", scan.get("repo_url", ""))
+        safe_name = repo_name.replace("/", "_").replace("https://github.com/", "")[:40]
+    else:
+        vulns = await supabase.get_vulnerabilities_by_scan(scan_id)
+        target_url = scan["target_url"]
+        safe_name = target_url.replace("https://", "").replace("http://", "").replace("/", "_")[:40]
 
     if format == ExportFormat.CSV:
-        return _generate_csv(scan, vulns, safe_name)
+        return _generate_csv(scan, vulns, safe_name, is_repo=is_repo)
     else:
-        return _generate_pdf(scan, vulns, safe_name)
+        return _generate_pdf(scan, vulns, safe_name, is_repo=is_repo)
 
 
-def _generate_csv(scan: dict, vulns: list[dict], safe_name: str) -> StreamingResponse:
+def _generate_csv(scan: dict, vulns: list[dict], safe_name: str, is_repo: bool = False) -> StreamingResponse:
     """Generate CSV export of scan vulnerabilities."""
     output = io.StringIO()
     writer = csv.writer(output)
-    writer.writerow(["Name", "Severity", "Template ID", "Matched At", "Description", "Fix Steps", "Is Fixed"])
 
-    for v in vulns:
-        fix_steps = ""
-        if v.get("fix_steps"):
-            steps = v["fix_steps"]
-            if isinstance(steps, list):
-                fix_steps = "; ".join(steps)
-        writer.writerow([
-            v.get("name", ""),
-            v.get("severity", ""),
-            v.get("template_id", ""),
-            v.get("matched_at", ""),
-            v.get("description", ""),
-            fix_steps,
-            "Yes" if v.get("is_fixed") else "No",
-        ])
+    if is_repo:
+        writer.writerow(["Name", "Severity", "Type", "File Path", "Line", "Description", "Fix Suggestion", "Is Fixed"])
+        for v in vulns:
+            writer.writerow([
+                v.get("name", ""),
+                v.get("severity", ""),
+                v.get("vuln_type", ""),
+                v.get("file_path", ""),
+                v.get("line_number", ""),
+                v.get("description", ""),
+                v.get("fix_suggestion", ""),
+                "Yes" if v.get("is_fixed") else "No",
+            ])
+    else:
+        writer.writerow(["Name", "Severity", "Template ID", "Matched At", "Description", "Fix Steps", "Is Fixed"])
+        for v in vulns:
+            fix_steps = ""
+            if v.get("fix_steps"):
+                steps = v["fix_steps"]
+                if isinstance(steps, list):
+                    fix_steps = "; ".join(steps)
+            writer.writerow([
+                v.get("name", ""),
+                v.get("severity", ""),
+                v.get("template_id", ""),
+                v.get("matched_at", ""),
+                v.get("description", ""),
+                fix_steps,
+                "Yes" if v.get("is_fixed") else "No",
+            ])
 
     output.seek(0)
     return StreamingResponse(
@@ -274,7 +298,7 @@ def _generate_csv(scan: dict, vulns: list[dict], safe_name: str) -> StreamingRes
     )
 
 
-def _generate_pdf(scan: dict, vulns: list[dict], safe_name: str) -> StreamingResponse:
+def _generate_pdf(scan: dict, vulns: list[dict], safe_name: str, is_repo: bool = False) -> StreamingResponse:
     """Generate PDF report of scan results."""
     from reportlab.lib.pagesizes import A4
     from reportlab.lib import colors
@@ -293,12 +317,19 @@ def _generate_pdf(scan: dict, vulns: list[dict], safe_name: str) -> StreamingRes
     elements = []
 
     # Header
-    elements.append(Paragraph("Trust Security Report", title_style))
+    report_type = "Repository Security Report" if is_repo else "Trust Security Report"
+    elements.append(Paragraph(report_type, title_style))
     elements.append(Spacer(1, 5*mm))
-    elements.append(Paragraph(f"Target: {scan['target_url']}", subtitle_style))
+
+    if is_repo:
+        elements.append(Paragraph(f"Repository: {scan.get('repo_name', scan.get('repo_url', 'N/A'))}", subtitle_style))
+        elements.append(Paragraph(f"Branch: {scan.get('branch', 'N/A')}", subtitle_style))
+    else:
+        elements.append(Paragraph(f"Target: {scan['target_url']}", subtitle_style))
+
     scan_date = scan.get("completed_at", scan.get("created_at", ""))
     if scan_date:
-        elements.append(Paragraph(f"Date: {scan_date[:10]}", subtitle_style))
+        elements.append(Paragraph(f"Date: {str(scan_date)[:10]}", subtitle_style))
 
     score = scan.get("score", "N/A")
     grade = scan.get("grade", "N/A")
@@ -308,13 +339,20 @@ def _generate_pdf(scan: dict, vulns: list[dict], safe_name: str) -> StreamingRes
     # Summary
     summary = scan.get("summary", {})
     if summary:
-        summary_text = (
-            f"Critical: {summary.get('critical', 0)}  |  "
-            f"High: {summary.get('high', 0)}  |  "
-            f"Medium: {summary.get('medium', 0)}  |  "
-            f"Low: {summary.get('low', 0)}  |  "
-            f"Info: {summary.get('info', 0)}"
-        )
+        if is_repo:
+            summary_text = (
+                f"Secrets: {summary.get('secrets', 0)}  |  "
+                f"SAST: {summary.get('sast', 0)}  |  "
+                f"SCA: {summary.get('sca', 0)}"
+            )
+        else:
+            summary_text = (
+                f"Critical: {summary.get('critical', 0)}  |  "
+                f"High: {summary.get('high', 0)}  |  "
+                f"Medium: {summary.get('medium', 0)}  |  "
+                f"Low: {summary.get('low', 0)}  |  "
+                f"Info: {summary.get('info', 0)}"
+            )
         elements.append(Paragraph(summary_text, styles["Normal"]))
         elements.append(Spacer(1, 8*mm))
 
@@ -322,14 +360,28 @@ def _generate_pdf(scan: dict, vulns: list[dict], safe_name: str) -> StreamingRes
     if vulns:
         cell_style = ParagraphStyle("Cell", parent=styles["Normal"], fontSize=8, leading=10)
 
-        table_data = [["Severity", "Name", "Matched At", "Fixed"]]
-        for v in vulns:
-            table_data.append([
-                v.get("severity", "").upper(),
-                Paragraph(v.get("name", "")[:60], cell_style),
-                Paragraph(v.get("matched_at", "")[:50], cell_style),
-                "Yes" if v.get("is_fixed") else "No",
-            ])
+        if is_repo:
+            table_data = [["Severity", "Type", "Name", "File", "Fixed"]]
+            for v in vulns:
+                file_info = v.get("file_path", "")
+                if v.get("line_number"):
+                    file_info += f":{v['line_number']}"
+                table_data.append([
+                    v.get("severity", "").upper(),
+                    v.get("vuln_type", "").upper(),
+                    Paragraph(v.get("name", "")[:50], cell_style),
+                    Paragraph(file_info[:40], cell_style),
+                    "Yes" if v.get("is_fixed") else "No",
+                ])
+        else:
+            table_data = [["Severity", "Name", "Matched At", "Fixed"]]
+            for v in vulns:
+                table_data.append([
+                    v.get("severity", "").upper(),
+                    Paragraph(v.get("name", "")[:60], cell_style),
+                    Paragraph(v.get("matched_at", "")[:50], cell_style),
+                    "Yes" if v.get("is_fixed") else "No",
+                ])
 
         severity_colors = {
             "CRITICAL": colors.HexColor("#dc2626"),
@@ -339,7 +391,7 @@ def _generate_pdf(scan: dict, vulns: list[dict], safe_name: str) -> StreamingRes
             "INFO": colors.HexColor("#6b7280"),
         }
 
-        col_widths = [55, 220, 150, 40]
+        col_widths = [55, 45, 175, 140, 40] if is_repo else [55, 220, 150, 40]
         table = Table(table_data, colWidths=col_widths)
         style_commands = [
             ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#1a1a2e")),
