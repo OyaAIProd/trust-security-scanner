@@ -4,6 +4,7 @@ Source code scanning: Secret Detection, SAST, SCA (dependency vulnerabilities)
 """
 
 import asyncio
+import base64
 import json
 import logging
 import os
@@ -34,6 +35,11 @@ SAST_FILE_EXTENSIONS = {
 
 MAX_FILE_SIZE = 1 * 1024 * 1024  # 1MB
 MAX_FILES = 10_000
+
+SECRET_REDUCED_SEVERITY_FILES = {
+    ".env.example", ".env.sample", ".env.template",
+    "README.md", "CONTRIBUTING.md", "SETUP.md",
+}
 
 # ==================== SECRET PATTERNS ====================
 
@@ -181,9 +187,9 @@ SECRET_PATTERNS = [
     {
         "id": "heroku-api-key",
         "name": "Heroku API Key",
-        "regex": r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}",
-        "severity": "low",
-        "description": "Possible Heroku API key (UUID format) detected.",
+        "regex": r"(?:HEROKU|heroku).*[=:]\s*['\"]?([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})['\"]?",
+        "severity": "medium",
+        "description": "Heroku API key detected.",
     },
     {
         "id": "mailgun-api-key",
@@ -358,6 +364,15 @@ SAST_PATTERNS = [
     },
 ]
 
+# Safe patterns for dangerouslySetInnerHTML (static content, not user input)
+SAFE_DANGEROUSLY_PATTERNS = [
+    r"__html:\s*`[^$]*`",          # Template literal without variable interpolation
+    r"__html:\s*['\"][^'\"]*['\"]", # Simple string literal
+    r"GoogleAnalytics",             # GA initialization component
+    r"JsonLd|json-ld|jsonld",       # JSON-LD structured data
+    r"gtag|gtm|analytics",          # Analytics related
+]
+
 # Compile SAST patterns
 _COMPILED_SAST_PATTERNS = [
     {**p, "_compiled": re.compile(p["regex"], re.IGNORECASE)}
@@ -527,6 +542,76 @@ def _get_code_snippet(lines: list[str], line_idx: int, context: int = 1) -> str:
     return "\n".join(snippet_lines)
 
 
+def _classify_supabase_jwt(token: str) -> tuple[str, str, str]:
+    """Classify a Supabase JWT by decoding payload to determine role."""
+    try:
+        parts = token.split(".")
+        if len(parts) < 2:
+            raise ValueError("Invalid JWT format")
+        payload_b64 = parts[1]
+        # Add padding for base64url decoding
+        payload_b64 += "=" * (-len(payload_b64) % 4)
+        payload_bytes = base64.urlsafe_b64decode(payload_b64)
+        payload = json.loads(payload_bytes)
+        role = payload.get("role", "")
+
+        if role == "service_role":
+            return (
+                "Supabase Service Role Key",
+                "critical",
+                "Supabase service_role key detected. This bypasses ALL RLS policies.",
+            )
+        elif role == "anon":
+            return (
+                "Supabase Anon Key (Public)",
+                "low",
+                "Supabase anon key detected. This is a public client key (RLS still applies), but hardcoding keys is not recommended. Use environment variables.",
+            )
+        else:
+            return (
+                f"Supabase JWT Key (role: {role})",
+                "high",
+                f"Supabase JWT with role '{role}' detected.",
+            )
+    except Exception:
+        return (
+            "Supabase JWT Key",
+            "high",
+            "Supabase JWT detected but could not determine role.",
+        )
+
+
+def _should_reduce_secret_severity(file_path: str) -> bool:
+    """Reduce severity for secrets found in documentation/example files."""
+    filename = Path(file_path).name
+    if filename in SECRET_REDUCED_SEVERITY_FILES:
+        return True
+    if ("docs/" in file_path or "/docs/" in file_path) and file_path.endswith(".md"):
+        return True
+    return False
+
+
+def _is_safe_dangerously_set_inner_html(lines: list[str], line_idx: int) -> bool:
+    """Check if dangerouslySetInnerHTML usage is a safe pattern (static content)."""
+    start = max(0, line_idx - 5)
+    end = min(len(lines), line_idx + 6)
+    context = "\n".join(lines[start:end])
+
+    for safe_pattern in SAFE_DANGEROUSLY_PATTERNS:
+        if re.search(safe_pattern, context, re.IGNORECASE):
+            return True
+
+    current_line = lines[line_idx]
+    # Dynamic variable usage → dangerous
+    if re.search(r"__html:\s*(?:props\.|state\.|data\.|response|fetch|input|user)", current_line):
+        return False
+    # Template literal with interpolation → dangerous
+    if re.search(r"__html:\s*`[^`]*\$\{", current_line):
+        return False
+
+    return False  # Default to dangerous (conservative)
+
+
 # ==================== MAIN SCANNER CLASS ====================
 
 class RepoScanner:
@@ -673,14 +758,26 @@ class RepoScanner:
                         # Mask the secret in the snippet
                         masked_snippet = snippet.replace(matched_text, _mask_secret(matched_text))
 
+                        # Classify Supabase JWT by decoding payload
+                        name = pattern["name"]
+                        severity = pattern["severity"]
+                        description = pattern["description"]
+
+                        if pattern["id"] == "supabase-service-role":
+                            name, severity, description = _classify_supabase_jwt(matched_text)
+
+                        if _should_reduce_secret_severity(rel_path):
+                            severity = "info"
+                            description += " (Found in documentation/example file - may be a placeholder.)"
+
                         self.vulnerabilities.append({
                             "vuln_type": "secret",
-                            "name": pattern["name"],
-                            "severity": pattern["severity"],
+                            "name": name,
+                            "severity": severity,
                             "file_path": rel_path,
                             "line_number": line_idx + 1,
                             "code_snippet": masked_snippet,
-                            "description": pattern["description"],
+                            "description": description,
                             "pattern_id": pattern["id"],
                         })
                         # One match per pattern per file is enough
@@ -710,14 +807,27 @@ class RepoScanner:
                     match = pattern["_compiled"].search(line)
                     if match:
                         snippet = _get_code_snippet(lines, line_idx)
+
+                        # Context analysis for dangerouslySetInnerHTML
+                        sast_severity = pattern["severity"]
+                        sast_description = pattern["description"]
+
+                        if pattern["id"] == "xss-dangerously-set":
+                            if _is_safe_dangerously_set_inner_html(lines, line_idx):
+                                sast_severity = "info"
+                                sast_description = (
+                                    "dangerouslySetInnerHTML used with static content (likely safe). "
+                                    "Verify no user input flows into this value."
+                                )
+
                         self.vulnerabilities.append({
                             "vuln_type": "sast",
                             "name": pattern["name"],
-                            "severity": pattern["severity"],
+                            "severity": sast_severity,
                             "file_path": rel_path,
                             "line_number": line_idx + 1,
                             "code_snippet": snippet,
-                            "description": pattern["description"],
+                            "description": sast_description,
                             "fix_suggestion": pattern.get("fix_suggestion"),
                             "pattern_id": pattern["id"],
                         })

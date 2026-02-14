@@ -2,6 +2,7 @@ FROM python:3.11-slim
 
 # Install system dependencies and Nuclei
 RUN apt-get update && apt-get install -y \
+    git \
     wget \
     unzip \
     ca-certificates \
