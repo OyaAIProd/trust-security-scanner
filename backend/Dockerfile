@@ -26,10 +26,10 @@ RUN nuclei -update-templates \
     && echo "Nuclei build-time verification complete"
 
 # Install Gitleaks for secret detection
-RUN wget https://github.com/gitleaks/gitleaks/releases/download/v8.21.2/gitleaks_8.21.2_linux_amd64.tar.gz \
-    && tar -xzf gitleaks_8.21.2_linux_amd64.tar.gz \
+RUN wget https://github.com/gitleaks/gitleaks/releases/download/v8.30.0/gitleaks_8.30.0_linux_x64.tar.gz \
+    && tar -xzf gitleaks_8.30.0_linux_x64.tar.gz \
     && mv gitleaks /usr/local/bin/ \
-    && rm gitleaks_8.21.2_linux_amd64.tar.gz LICENSE README.md \
+    && rm -f gitleaks_8.30.0_linux_x64.tar.gz LICENSE README.md \
     && gitleaks version
 
 # Set working directory
