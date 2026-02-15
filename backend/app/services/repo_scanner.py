@@ -904,7 +904,6 @@ class RepoScanner:
                 "--json",
                 "--output", output_file,
                 "--no-git-ignore",
-                "--metrics", "off",
                 self.temp_dir,
             ]
 
