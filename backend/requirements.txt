@@ -28,3 +28,6 @@ croniter>=2.0.0
 
 # MCP Server (Model Context Protocol)
 mcp>=1.0.0
+
+# Semgrep SAST engine
+semgrep>=1.56.0

@@ -739,7 +739,103 @@ class RepoScanner:
         return files
 
     async def _scan_secrets(self, files: list[Path]) -> None:
-        """Scan files for hardcoded secrets."""
+        """Scan files for hardcoded secrets. Uses Gitleaks if available, falls back to regex."""
+        if shutil.which("gitleaks"):
+            logger.info("Using Gitleaks engine for secret detection")
+            await self._scan_secrets_gitleaks()
+            return
+
+        logger.info("Gitleaks not found, falling back to regex-based secret detection")
+        await self._scan_secrets_regex(files)
+
+    async def _scan_secrets_gitleaks(self) -> None:
+        """Scan for secrets using Gitleaks CLI."""
+        report_path = f"/tmp/trust_scans/{id(self)}_gitleaks.json"
+
+        try:
+            proc = await asyncio.create_subprocess_exec(
+                "gitleaks", "dir", self.temp_dir,
+                "--report-format", "json",
+                "--report-path", report_path,
+                "--no-banner",
+                "--exit-code", "0",
+                stdout=asyncio.subprocess.PIPE,
+                stderr=asyncio.subprocess.PIPE,
+            )
+            stdout, stderr = await asyncio.wait_for(proc.communicate(), timeout=300)
+
+            if proc.returncode not in (0, 1):
+                logger.warning(f"Gitleaks exited with code {proc.returncode}: {stderr.decode('utf-8', errors='ignore')}")
+                return
+
+            # Parse report JSON
+            report_file = Path(report_path)
+            if not report_file.exists() or report_file.stat().st_size == 0:
+                logger.info("Gitleaks found no secrets")
+                return
+
+            findings = json.loads(report_file.read_text(encoding="utf-8"))
+            if not isinstance(findings, list):
+                return
+
+            logger.info(f"Gitleaks found {len(findings)} potential secrets")
+
+            for finding in findings:
+                rule_id = finding.get("RuleID", "unknown")
+                description = finding.get("Description", rule_id)
+                file_path = finding.get("File", "")
+                line_number = finding.get("StartLine", 0)
+                secret = finding.get("Secret", "")
+                match_text = finding.get("Match", "")
+
+                # Build relative path (gitleaks returns path relative to scanned dir)
+                rel_path = file_path
+
+                # Determine severity based on RuleID
+                rule_lower = rule_id.lower()
+                if "private-key" in rule_lower or "service-role" in rule_lower:
+                    severity = "critical"
+                else:
+                    severity = "high"
+
+                # Reduce severity for example/doc files
+                if _should_reduce_secret_severity(rel_path):
+                    severity = "info"
+                    description += " (Found in documentation/example file - may be a placeholder.)"
+
+                # Mask the secret in the snippet
+                masked_secret = _mask_secret(secret) if secret else ""
+                code_snippet = match_text.replace(secret, masked_secret) if secret and match_text else match_text
+
+                self.vulnerabilities.append({
+                    "vuln_type": "secret",
+                    "name": description,
+                    "severity": severity,
+                    "file_path": rel_path,
+                    "line_number": line_number,
+                    "code_snippet": code_snippet,
+                    "description": f"Secret detected by Gitleaks rule '{rule_id}'. {description}",
+                    "fix_suggestion": "Remove the secret from source code and rotate the credential. Use environment variables or a secrets manager instead.",
+                    "pattern_id": rule_id,
+                    "package_name": None,
+                    "installed_version": None,
+                    "fixed_version": None,
+                    "cve_id": None,
+                })
+
+        except asyncio.TimeoutError:
+            logger.warning("Gitleaks scan timed out")
+        except Exception as e:
+            logger.warning(f"Gitleaks scan failed: {e}")
+        finally:
+            # Cleanup report file
+            try:
+                Path(report_path).unlink(missing_ok=True)
+            except Exception:
+                pass
+
+    async def _scan_secrets_regex(self, files: list[Path]) -> None:
+        """Scan files for hardcoded secrets using regex patterns (fallback)."""
         for file_path in files:
             try:
                 content = file_path.read_text(encoding="utf-8", errors="ignore")
@@ -784,7 +880,149 @@ class RepoScanner:
                         break
 
     async def _scan_sast(self, files: list[Path]) -> None:
-        """Run SAST patterns on source files."""
+        """Run SAST analysis. Uses Semgrep if available, falls back to regex patterns."""
+        if shutil.which("semgrep"):
+            logger.info("Semgrep found — using Semgrep engine for SAST analysis")
+            try:
+                await self._scan_sast_semgrep()
+                return
+            except Exception as e:
+                logger.warning(f"Semgrep scan failed, falling back to regex patterns: {e}")
+        else:
+            logger.info("Semgrep not installed — using built-in regex patterns for SAST analysis")
+
+        await self._scan_sast_regex(files)
+
+    async def _scan_sast_semgrep(self) -> None:
+        """Run SAST analysis using Semgrep CLI."""
+        output_file = os.path.join(tempfile.gettempdir(), f"semgrep_{id(self)}.json")
+
+        try:
+            cmd = [
+                "semgrep", "scan",
+                "--config", "auto",
+                "--json",
+                "--output", output_file,
+                "--no-git-ignore",
+                "--metrics", "off",
+                self.temp_dir,
+            ]
+
+            proc = await asyncio.create_subprocess_exec(
+                *cmd,
+                stdout=asyncio.subprocess.PIPE,
+                stderr=asyncio.subprocess.PIPE,
+            )
+            stdout, stderr = await asyncio.wait_for(
+                proc.communicate(),
+                timeout=300,
+            )
+
+            # exit code 0 = no findings, 1 = findings found (not an error)
+            if proc.returncode not in (0, 1):
+                error_msg = stderr.decode("utf-8", errors="ignore").strip()
+                raise RuntimeError(f"Semgrep exited with code {proc.returncode}: {error_msg}")
+
+            # Parse JSON output
+            if not os.path.exists(output_file):
+                logger.warning("Semgrep output file not found, no results to parse")
+                return
+
+            with open(output_file, "r", encoding="utf-8") as f:
+                semgrep_data = json.load(f)
+
+            results = semgrep_data.get("results", [])
+            logger.info(f"Semgrep found {len(results)} findings")
+
+            for result in results:
+                self._convert_semgrep_result(result)
+
+        finally:
+            if os.path.exists(output_file):
+                os.remove(output_file)
+
+    def _convert_semgrep_result(self, result: dict) -> None:
+        """Convert a single Semgrep result to our vulnerability dict format."""
+        extra = result.get("extra", {})
+        metadata = extra.get("metadata", {})
+
+        # Severity mapping
+        semgrep_severity = extra.get("severity", "WARNING").upper()
+        severity = self._map_semgrep_severity(semgrep_severity, metadata)
+
+        # Extract CWE for the name
+        cwe_list = metadata.get("cwe", [])
+        if isinstance(cwe_list, str):
+            cwe_list = [cwe_list]
+        cwe_str = ""
+        if cwe_list:
+            first_cwe = cwe_list[0]
+            cwe_match = re.match(r"(CWE-\d+)", first_cwe)
+            if cwe_match:
+                cwe_str = f" ({cwe_match.group(1)})"
+
+        check_id = result.get("check_id", "unknown")
+        # Derive a readable name from check_id
+        name_parts = check_id.rsplit(".", 1)
+        readable_name = name_parts[-1].replace("-", " ").replace("_", " ").title()
+        name = f"{readable_name}{cwe_str}"
+
+        # File path — make relative to repo root
+        abs_path = result.get("path", "")
+        if self.temp_dir and abs_path.startswith(self.temp_dir):
+            rel_path = abs_path[len(self.temp_dir):].lstrip("/")
+        else:
+            rel_path = abs_path
+
+        # Code snippet
+        code_snippet = extra.get("lines", "").strip()
+
+        # Fix suggestion
+        fix = extra.get("fix", "")
+        fix_suggestion = fix if fix else metadata.get("fix", "Review and remediate this finding.")
+
+        self.vulnerabilities.append({
+            "vuln_type": "sast",
+            "name": name,
+            "severity": severity,
+            "file_path": rel_path,
+            "line_number": result.get("start", {}).get("line", 0),
+            "code_snippet": code_snippet,
+            "description": extra.get("message", ""),
+            "fix_suggestion": fix_suggestion,
+            "pattern_id": check_id,
+            "package_name": None,
+            "installed_version": None,
+            "fixed_version": None,
+            "cve_id": None,
+        })
+
+    @staticmethod
+    def _map_semgrep_severity(semgrep_severity: str, metadata: dict) -> str:
+        """Map Semgrep severity to our severity levels."""
+        impact = metadata.get("impact", "").upper()
+        confidence = metadata.get("confidence", "").upper()
+        cwe_list = metadata.get("cwe", [])
+        if isinstance(cwe_list, str):
+            cwe_list = [cwe_list]
+
+        # Critical CWEs that warrant "critical" severity when high-impact + high-confidence
+        critical_cwes = {"CWE-78", "CWE-89", "CWE-94", "CWE-502"}
+        for cwe_entry in cwe_list:
+            for critical_cwe in critical_cwes:
+                if critical_cwe in cwe_entry:
+                    if semgrep_severity == "ERROR" and impact == "HIGH" and confidence == "HIGH":
+                        return "critical"
+
+        severity_map = {
+            "ERROR": "high",
+            "WARNING": "medium",
+            "INFO": "low",
+        }
+        return severity_map.get(semgrep_severity, "medium")
+
+    async def _scan_sast_regex(self, files: list[Path]) -> None:
+        """Run SAST analysis using built-in regex patterns (fallback)."""
         for file_path in files:
             ext = file_path.suffix.lower()
             if ext not in SAST_FILE_EXTENSIONS:
