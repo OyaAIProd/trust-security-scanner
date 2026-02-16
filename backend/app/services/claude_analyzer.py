@@ -106,23 +106,30 @@ class ClaudeAnalyzer:
         use_cache: bool = True
     ) -> list[dict]:
         """
-        Analyze multiple vulnerabilities
+        Analyze multiple vulnerabilities concurrently
 
         Args:
             vulnerabilities: List of vulnerability data
             use_cache: Whether to use cached results
 
         Returns:
-            List of analysis results
+            List of analysis results (order matches input)
         """
-        results = []
+        semaphore = asyncio.Semaphore(5)
 
-        for vuln in vulnerabilities:
-            analysis = await self.analyze_vulnerability(vuln, use_cache)
-            analysis["vulnerability_id"] = vuln.get("id")
-            results.append(analysis)
+        async def _analyze_one(vuln: dict) -> dict:
+            async with semaphore:
+                try:
+                    analysis = await self.analyze_vulnerability(vuln, use_cache)
+                except Exception as e:
+                    analysis = self._get_default_analysis(vuln, str(e))
+                analysis["vulnerability_id"] = vuln.get("id")
+                return analysis
 
-        return results
+        results = await asyncio.gather(*[
+            _analyze_one(vuln) for vuln in vulnerabilities
+        ])
+        return list(results)
 
     def _build_analysis_prompt(self, vulnerability: dict) -> str:
         """Build the analysis prompt for Claude"""

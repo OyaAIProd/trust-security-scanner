@@ -195,9 +195,12 @@ export function ScanningView({
   const logContainerRef = useRef<HTMLDivElement>(null);
   const logIndexRef = useRef(0);
 
-  // Add log message
+  // Add log message (FIFO, max 50 entries)
   const addLog = useCallback((log: { prefix: string; message: string }) => {
-    setVisibleLogs((prev) => [...prev, log]);
+    setVisibleLogs((prev) => {
+      const next = [...prev, log];
+      return next.length > 50 ? next.slice(next.length - 50) : next;
+    });
   }, []);
 
   // Auto-scroll to bottom when new logs are added
@@ -336,7 +339,7 @@ export function ScanningView({
   const strokeDashoffset = circumference - (progress / 100) * circumference;
 
   return (
-    <div className="min-h-screen flex flex-col items-center justify-center px-6 py-12">
+    <div className="min-h-screen flex flex-col items-center justify-center px-6 py-12" role="main" aria-label="Security scan in progress">
       <div className="w-full max-w-4xl mx-auto">
         {/* Header */}
         <motion.div
@@ -346,6 +349,7 @@ export function ScanningView({
         >
           <button
             onClick={onGoHome}
+            aria-label="Go to Trust home page"
             className="flex items-center justify-center gap-3 mb-4 hover:opacity-80 transition-opacity cursor-pointer mx-auto"
           >
             <Shield className="w-8 h-8 text-[#00f3ff]" />
@@ -363,15 +367,17 @@ export function ScanningView({
             initial={{ opacity: 0, scale: 0.95 }}
             animate={{ opacity: 1, scale: 1 }}
             className="mb-8 p-6 glass rounded-2xl border border-red-400/30"
+            role="alert"
           >
             <div className="flex items-center gap-3 text-red-400 mb-4">
-              <AlertCircle className="w-6 h-6" />
+              <AlertCircle className="w-6 h-6" aria-hidden="true" />
               <span className="font-semibold">Scan Error</span>
             </div>
             <p className="text-muted-foreground mb-4">{error}</p>
             <Button
               onClick={handleRetry}
               disabled={retrying}
+              aria-label={retrying ? "Retrying scan" : "Retry scan"}
               className="bg-[#00f3ff] text-background hover:bg-[#00f3ff]/90"
             >
               <RefreshCw className={`w-4 h-4 mr-2 ${retrying ? "animate-spin" : ""}`} />
@@ -398,6 +404,11 @@ export function ScanningView({
               <svg
                 className="w-full h-full transform -rotate-90"
                 viewBox="0 0 256 256"
+                role="progressbar"
+                aria-valuenow={progress}
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-label={`Scan progress: ${progress}%`}
               >
                 {/* Background ring */}
                 <circle
@@ -460,6 +471,8 @@ export function ScanningView({
               <div
                 ref={logContainerRef}
                 className="font-mono text-sm space-y-2 overflow-y-auto h-48 pr-2 scroll-smooth"
+                aria-live="polite"
+                aria-label="Scan log output"
               >
                 {visibleLogs.map((log, index) => (
                   <motion.div

@@ -214,6 +214,7 @@ export function LandingView({ onStartScan, onStartRepoScan, onNavigateToMcp, onV
             variant="outline"
             size="sm"
             onClick={onNavigateToMcp}
+            aria-label="Navigate to MCP Agent"
             className="border-[#00f3ff]/30 text-[#00f3ff] hover:bg-[#00f3ff]/10 hover:border-[#00f3ff]/50 bg-transparent"
           >
             <Bot className="w-4 h-4 mr-2" />
@@ -266,33 +267,41 @@ export function LandingView({ onStartScan, onStartRepoScan, onNavigateToMcp, onV
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.3, delay: 0.2 }}
             className="flex gap-1 glass rounded-lg p-1 w-fit mx-auto mb-4"
+            role="tablist"
+            aria-label="Scan type"
           >
             <button
               onClick={() => handleTabSwitch("url")}
+              role="tab"
+              aria-selected={scanTab === "url"}
+              aria-controls="scan-input-panel"
               className={`flex items-center gap-2 px-4 py-2 rounded-md text-sm font-medium transition-colors ${
                 scanTab === "url"
                   ? "bg-[#00f3ff]/20 text-[#00f3ff]"
                   : "text-muted-foreground hover:text-foreground"
               }`}
             >
-              <Globe className="w-4 h-4" />
+              <Globe className="w-4 h-4" aria-hidden="true" />
               URL Scan
             </button>
             <button
               onClick={() => handleTabSwitch("github")}
+              role="tab"
+              aria-selected={scanTab === "github"}
+              aria-controls="scan-input-panel"
               className={`flex items-center gap-2 px-4 py-2 rounded-md text-sm font-medium transition-colors ${
                 scanTab === "github"
                   ? "bg-[#00f3ff]/20 text-[#00f3ff]"
                   : "text-muted-foreground hover:text-foreground"
               }`}
             >
-              <Github className="w-4 h-4" />
+              <Github className="w-4 h-4" aria-hidden="true" />
               GitHub Repo
             </button>
           </motion.div>
 
           {/* Input Area */}
-          <form onSubmit={handleSubmit} className="w-full max-w-2xl mx-auto">
+          <form onSubmit={handleSubmit} className="w-full max-w-2xl mx-auto" id="scan-input-panel" role="tabpanel" aria-label={scanTab === "github" ? "GitHub repository scan" : "URL scan"}>
             <motion.div
               initial={{ opacity: 0, y: 10 }}
               animate={{ opacity: 1, y: 0 }}
@@ -320,11 +329,13 @@ export function LandingView({ onStartScan, onStartRepoScan, onNavigateToMcp, onV
                       ? "owner/repo or https://github.com/owner/repo"
                       : "Enter URL to scan (e.g. https://example.com)"
                   }
+                  aria-label={scanTab === "github" ? "GitHub repository URL or owner/repo" : "URL to scan"}
                   className="flex-1 bg-transparent border-none outline-none text-foreground placeholder:text-muted-foreground text-lg py-3"
                 />
                 <Button
                   type="submit"
                   disabled={!inputValue.trim() || !isInputValid}
+                  aria-label="Start security scan"
                   className="bg-[#00f3ff] text-background hover:bg-[#00f3ff]/90 font-semibold px-6 py-6 rounded-xl disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   <Zap className="w-5 h-5 mr-2" />
@@ -348,13 +359,14 @@ export function LandingView({ onStartScan, onStartRepoScan, onNavigateToMcp, onV
                   value={branchValue}
                   onChange={(e) => setBranchValue(e.target.value)}
                   placeholder="main"
+                  aria-label="Git branch name"
                   className="glass rounded-lg px-3 py-1.5 text-sm bg-transparent border border-white/10 outline-none text-foreground placeholder:text-muted-foreground focus:border-[#00f3ff]/30 transition-colors w-full"
                 />
               </motion.div>
             )}
 
             {urlError && (
-              <p className="text-red-400 text-sm mt-2">{urlError}</p>
+              <p className="text-red-400 text-sm mt-2" role="alert">{urlError}</p>
             )}
           </form>
 
@@ -454,9 +466,11 @@ export function LandingView({ onStartScan, onStartRepoScan, onNavigateToMcp, onV
                 <Clock className="w-5 h-5 text-[#00f3ff]" />
                 <h2 className="text-xl font-semibold text-foreground">Recent Scans</h2>
               </div>
-              <div className="flex gap-1 glass rounded-lg p-1">
+              <div className="flex gap-1 glass rounded-lg p-1" role="tablist" aria-label="Scan history filter">
                 <button
                   onClick={() => setHistoryTab("all")}
+                  role="tab"
+                  aria-selected={historyTab === "all"}
                   className={`px-3 py-1.5 rounded-md text-sm transition-colors ${
                     historyTab === "all"
                       ? "bg-[#00f3ff]/20 text-[#00f3ff]"
@@ -467,6 +481,8 @@ export function LandingView({ onStartScan, onStartRepoScan, onNavigateToMcp, onV
                 </button>
                 <button
                   onClick={() => setHistoryTab("mine")}
+                  role="tab"
+                  aria-selected={historyTab === "mine"}
                   className={`px-3 py-1.5 rounded-md text-sm transition-colors ${
                     historyTab === "mine"
                       ? "bg-[#00f3ff]/20 text-[#00f3ff]"
@@ -495,6 +511,7 @@ export function LandingView({ onStartScan, onStartRepoScan, onNavigateToMcp, onV
                     <button
                       key={scan.scan_id}
                       onClick={() => onViewReport?.(scan.scan_id)}
+                      aria-label={`View report for ${scan.target_url.replace(/^https?:\/\//, "")}${scan.grade ? `, grade ${scan.grade}` : ""}`}
                       className="glass rounded-2xl p-5 text-left hover:bg-white/[0.04] transition-all group cursor-pointer"
                     >
                       <div className="flex items-start justify-between mb-3">
@@ -573,6 +590,7 @@ export function LandingView({ onStartScan, onStartRepoScan, onNavigateToMcp, onV
                   <button
                     key={scan.scan_id}
                     onClick={() => onViewRepoReport?.(scan.scan_id)}
+                    aria-label={`View repo report for ${scan.repo_name}${scan.grade ? `, grade ${scan.grade}` : ""}`}
                     className="glass rounded-2xl p-5 text-left hover:bg-white/[0.04] transition-all group cursor-pointer"
                   >
                     <div className="flex items-start justify-between mb-3">

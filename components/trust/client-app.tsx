@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { motion, AnimatePresence } from "framer-motion";
+import { LazyMotion, domAnimation, m, AnimatePresence } from "framer-motion";
 import { LandingView, saveScanToHistory } from "@/components/trust/landing-view";
 import { ScanningView } from "@/components/trust/scanning-view";
 import { DashboardView } from "@/components/trust/dashboard-view";
@@ -117,7 +117,7 @@ export function ClientApp() {
   };
 
   return (
-    <main className="min-h-screen bg-background overflow-hidden relative">
+    <main className="min-h-screen bg-background overflow-hidden relative" aria-live="polite">
       {/* Background grid pattern */}
       <div
         className="fixed inset-0 opacity-[0.02] pointer-events-none"
@@ -134,69 +134,71 @@ export function ClientApp() {
       <div className="fixed top-0 left-1/4 w-[600px] h-[600px] bg-[#00f3ff]/5 rounded-full blur-[80px] pointer-events-none" style={{ transform: 'translateZ(0)' }} />
       <div className="fixed bottom-0 right-1/4 w-[500px] h-[500px] bg-[#00f3ff]/3 rounded-full blur-[60px] pointer-events-none" style={{ transform: 'translateZ(0)' }} />
 
-      <AnimatePresence mode="wait">
-        {appState === "landing" && (
-          <motion.div
-            key="landing"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0, y: -20 }}
-            transition={{ duration: 0.4 }}
-          >
-            <LandingView onStartScan={handleStartScan} onStartRepoScan={handleStartRepoScan} onNavigateToMcp={() => setAppState("mcp")} onViewReport={handleViewReport} onViewRepoReport={handleViewRepoReport} />
-          </motion.div>
-        )}
+      <LazyMotion features={domAnimation}>
+        <AnimatePresence mode="wait">
+          {appState === "landing" && (
+            <m.div
+              key="landing"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0, y: -20 }}
+              transition={{ duration: 0.4 }}
+            >
+              <LandingView onStartScan={handleStartScan} onStartRepoScan={handleStartRepoScan} onNavigateToMcp={() => setAppState("mcp")} onViewReport={handleViewReport} onViewRepoReport={handleViewRepoReport} />
+            </m.div>
+          )}
 
-        {appState === "scanning" && (
-          <motion.div
-            key="scanning"
-            initial={{ opacity: 0, scale: 0.95 }}
-            animate={{ opacity: 1, scale: 1 }}
-            exit={{ opacity: 0, scale: 1.05 }}
-            transition={{ duration: 0.4 }}
-          >
-            <ScanningView
-              target={scanTarget}
-              scanId={scanId}
-              isRepoScan={isRepoScan}
-              onComplete={handleScanComplete}
-              onError={handleScanError}
-              initialError={scanError}
-              onGoHome={handleNewScan}
-            />
-          </motion.div>
-        )}
+          {appState === "scanning" && (
+            <m.div
+              key="scanning"
+              initial={{ opacity: 0, scale: 0.95 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 1.05 }}
+              transition={{ duration: 0.4 }}
+            >
+              <ScanningView
+                target={scanTarget}
+                scanId={scanId}
+                isRepoScan={isRepoScan}
+                onComplete={handleScanComplete}
+                onError={handleScanError}
+                initialError={scanError}
+                onGoHome={handleNewScan}
+              />
+            </m.div>
+          )}
 
-        {appState === "dashboard" && (
-          <motion.div
-            key="dashboard"
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -20 }}
-            transition={{ duration: 0.4 }}
-          >
-            <DashboardView
-              scanResult={scanResult}
-              isRepoScan={isRepoScan}
-              repoScanResult={repoScanResult}
-              onNavigate={handleNavigate}
-              onNewScan={handleNewScan}
-            />
-          </motion.div>
-        )}
+          {appState === "dashboard" && (
+            <m.div
+              key="dashboard"
+              initial={{ opacity: 0, y: 20 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -20 }}
+              transition={{ duration: 0.4 }}
+            >
+              <DashboardView
+                scanResult={scanResult}
+                isRepoScan={isRepoScan}
+                repoScanResult={repoScanResult}
+                onNavigate={handleNavigate}
+                onNewScan={handleNewScan}
+              />
+            </m.div>
+          )}
 
-        {appState === "mcp" && (
-          <motion.div
-            key="mcp"
-            initial={{ opacity: 0, x: 20 }}
-            animate={{ opacity: 1, x: 0 }}
-            exit={{ opacity: 0, x: -20 }}
-            transition={{ duration: 0.4 }}
-          >
-            <MCPView onNavigate={handleNavigate} />
-          </motion.div>
-        )}
-      </AnimatePresence>
+          {appState === "mcp" && (
+            <m.div
+              key="mcp"
+              initial={{ opacity: 0, x: 20 }}
+              animate={{ opacity: 1, x: 0 }}
+              exit={{ opacity: 0, x: -20 }}
+              transition={{ duration: 0.4 }}
+            >
+              <MCPView onNavigate={handleNavigate} />
+            </m.div>
+          )}
+        </AnimatePresence>
+      </LazyMotion>
     </main>
   );
 }

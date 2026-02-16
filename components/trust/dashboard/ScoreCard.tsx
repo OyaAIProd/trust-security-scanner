@@ -1,0 +1,104 @@
+"use client";
+
+import { motion } from "framer-motion";
+import { GRADE_CONFIGS } from "@/lib/types";
+
+interface SummaryCard {
+  icon: React.ComponentType<{ className?: string }>;
+  title: string;
+  count: number;
+  color: string;
+  bgColor: string;
+  borderColor: string;
+}
+
+interface ScoreCardProps {
+  score: number;
+  grade: string;
+  summaryCards: SummaryCard[];
+}
+
+export function ScoreCard({ score, grade, summaryCards }: ScoreCardProps) {
+  const circumference = 2 * Math.PI * 80;
+  const strokeDashoffset = circumference - (score / 100) * circumference;
+  const gradeConfig = GRADE_CONFIGS[grade] || GRADE_CONFIGS["B"];
+
+  return (
+    <div className="grid grid-cols-1 lg:grid-cols-4 gap-8 mb-10">
+      {/* Score Gauge */}
+      <motion.div
+        initial={{ opacity: 0, scale: 0.9 }}
+        animate={{ opacity: 1, scale: 1 }}
+        transition={{ duration: 0.5 }}
+        className="lg:col-span-1 glass rounded-2xl p-6 flex flex-col items-center justify-center"
+      >
+        <div className="relative w-44 h-44">
+          <svg className="w-full h-full transform -rotate-90" viewBox="0 0 180 180" role="progressbar" aria-valuenow={score} aria-valuemin={0} aria-valuemax={100} aria-label={`Security score: ${score} out of 100`}>
+            <circle
+              cx="90"
+              cy="90"
+              r="80"
+              fill="none"
+              stroke="rgba(255,255,255,0.05)"
+              strokeWidth="12"
+            />
+            <motion.circle
+              initial={{ strokeDashoffset: circumference }}
+              animate={{ strokeDashoffset }}
+              transition={{ duration: 1, delay: 0.3 }}
+              cx="90"
+              cy="90"
+              r="80"
+              fill="none"
+              stroke="#00f3ff"
+              strokeWidth="12"
+              strokeLinecap="round"
+              strokeDasharray={circumference}
+            />
+          </svg>
+
+          <div className="absolute inset-0 flex flex-col items-center justify-center">
+            <span className="text-4xl font-bold text-foreground">
+              {score}
+            </span>
+            <span className="text-sm text-muted-foreground">/100</span>
+          </div>
+        </div>
+
+        <div className="mt-4 text-center">
+          <span className={`text-2xl font-bold neon-text ${gradeConfig.textColor}`}>
+            Grade: {grade}
+          </span>
+          <p className="text-sm text-muted-foreground mt-1">
+            Security Score
+          </p>
+        </div>
+      </motion.div>
+
+      {/* Summary Cards */}
+      <div className="lg:col-span-3 grid grid-cols-1 sm:grid-cols-3 gap-4">
+        {summaryCards.map((card, index) => (
+          <motion.div
+            key={card.title}
+            initial={{ opacity: 0, y: 20 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.4, delay: 0.2 + index * 0.1 }}
+            className={`glass rounded-2xl p-6 border ${card.borderColor}`}
+          >
+            <div
+              className={`w-12 h-12 ${card.bgColor} rounded-xl flex items-center justify-center mb-4`}
+            >
+              <card.icon className={`w-6 h-6 ${card.color}`} />
+            </div>
+            <p className="text-sm text-muted-foreground mb-1">
+              {card.title}
+            </p>
+            <p className={`text-3xl font-bold ${card.color}`}>
+              {card.count}
+            </p>
+          </motion.div>
+        ))}
+      </div>
+    </div>
+  );
+}
