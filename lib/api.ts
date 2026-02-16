@@ -36,34 +36,58 @@ export class APIError extends Error {
 }
 
 /**
- * Generic fetch wrapper with error handling
+ * Generic fetch wrapper with error handling, retry, and timeout
  */
 async function apiFetch<T>(
   endpoint: string,
-  options: RequestInit = {}
+  options: RequestInit & { retries?: number } = {}
 ): Promise<T> {
   const url = `${API_URL}${endpoint}`;
+  const { retries: maxRetries = 3, ...fetchOptions } = options;
+  let lastError!: Error;
 
-  const response = await fetch(url, {
-    ...options,
-    headers: {
-      "Content-Type": "application/json",
-      ...options.headers,
-    },
-  });
-
-  if (!response.ok) {
-    let errorMessage = `API error: ${response.status}`;
+  for (let attempt = 0; attempt <= maxRetries; attempt++) {
     try {
-      const errorData = await response.json();
-      errorMessage = errorData.detail || errorMessage;
-    } catch {
-      // Ignore JSON parse errors
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 15000);
+
+      const response = await fetch(url, {
+        ...fetchOptions,
+        signal: controller.signal,
+        headers: {
+          "Content-Type": "application/json",
+          ...fetchOptions.headers,
+        },
+      });
+
+      clearTimeout(timeout);
+
+      if (!response.ok) {
+        let errorMessage = `API error: ${response.status}`;
+        try {
+          const errorData = await response.json();
+          errorMessage = errorData.detail || errorMessage;
+        } catch {
+          // Ignore JSON parse errors
+        }
+        throw new APIError(errorMessage, response.status);
+      }
+
+      return response.json();
+    } catch (error) {
+      lastError = error instanceof Error ? error : new Error(String(error));
+      // Don't retry on 4xx client errors (except 408/429)
+      if (error instanceof APIError && error.status >= 400 && error.status < 500 && error.status !== 408 && error.status !== 429) {
+        throw error;
+      }
+      if (attempt < maxRetries) {
+        await new Promise((r) => setTimeout(r, Math.pow(2, attempt) * 1000));
+        continue;
+      }
     }
-    throw new APIError(errorMessage, response.status);
   }
 
-  return response.json();
+  throw lastError;
 }
 
 /**

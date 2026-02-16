@@ -8,6 +8,7 @@ import asyncio
 import csv
 import io
 import ipaddress
+import logging
 import socket
 from datetime import datetime
 from typing import Optional
@@ -15,6 +16,8 @@ from urllib.parse import urlparse
 
 from fastapi import APIRouter, HTTPException, BackgroundTasks, Request
 from fastapi.responses import StreamingResponse
+
+logger = logging.getLogger(__name__)
 
 from app.models.schemas import (
     ScanRequest,
@@ -139,7 +142,8 @@ async def start_scan(
     try:
         scan = await supabase.create_scan(scan_data)
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Failed to create scan: {str(e)}")
+        logger.error(f"Failed to create scan: {e}", exc_info=True)
+        raise HTTPException(status_code=500, detail="Failed to create scan")
 
     # Start scan in background
     background_tasks.add_task(
@@ -569,10 +573,11 @@ async def run_scan_background(
 
     except Exception as e:
         # Update scan as failed
+        logger.error(f"Scan {scan_id} failed: {e}", exc_info=True)
         await supabase.update_scan_status(
             scan_id,
             ScanStatus.FAILED,
-            error_message=str(e),
+            error_message="Scan failed due to an internal error",
             completed_at=datetime.utcnow().isoformat()
         )
 
@@ -598,9 +603,10 @@ async def diagnose(request: Request):
             "diagnostics": diagnostics
         }
     except Exception as e:
+        logger.error(f"Diagnose failed: {e}", exc_info=True)
         return {
             "status": "error",
-            "error": str(e)
+            "error": "Diagnostics failed"
         }
 
 
@@ -622,7 +628,8 @@ async def mark_vulnerability_fixed(vuln_id: str):
         result = await supabase.mark_vulnerability_fixed(vuln_id)
         return {"status": "ok", "vulnerability_id": vuln_id, "is_fixed": True}
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Failed to mark as fixed: {str(e)}")
+        logger.error(f"Failed to mark vulnerability {vuln_id} as fixed: {e}", exc_info=True)
+        raise HTTPException(status_code=500, detail="Failed to mark as fixed")
 
 
 # ==================== SCHEDULED SCANS ====================
@@ -672,7 +679,8 @@ async def create_scheduled_scan(body: ScheduledScanCreate):
             "next_run_at": next_run,
         })
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Failed to create schedule: {str(e)}")
+        logger.error(f"Failed to create schedule: {e}", exc_info=True)
+        raise HTTPException(status_code=500, detail="Failed to create schedule")
 
     return _schedule_to_response(record)
 

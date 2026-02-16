@@ -3,6 +3,7 @@ Trust Backend Claude Analyzer Service
 AI-powered vulnerability analysis using Claude API
 """
 
+import asyncio
 import json
 from typing import Optional
 
@@ -74,13 +75,15 @@ class ClaudeAnalyzer:
 
         try:
             # Call Claude API
-            message = self.client.messages.create(
-                model=self.model,
-                max_tokens=1500,
-                system=SYSTEM_PROMPT,
-                messages=[
-                    {"role": "user", "content": user_prompt}
-                ]
+            message = await asyncio.to_thread(
+                lambda: self.client.messages.create(
+                    model=self.model,
+                    max_tokens=1500,
+                    system=SYSTEM_PROMPT,
+                    messages=[
+                        {"role": "user", "content": user_prompt}
+                    ]
+                )
             )
 
             # Parse response

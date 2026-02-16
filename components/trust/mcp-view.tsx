@@ -19,7 +19,7 @@ import {
   GitBranch,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import type { AppState } from "@/app/page";
+import type { AppState } from "@/components/trust/client-app";
 
 interface MCPViewProps {
   onNavigate: (state: AppState) => void;

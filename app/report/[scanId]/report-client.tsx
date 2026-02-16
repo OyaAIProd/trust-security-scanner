@@ -6,7 +6,7 @@ import { getScanStatus } from "@/lib/api";
 import { DashboardView } from "@/components/trust/dashboard-view";
 import { Shield, Loader2 } from "lucide-react";
 import type { ScanResult } from "@/lib/types";
-import type { AppState } from "@/app/page";
+import type { AppState } from "@/components/trust/client-app";
 
 interface ReportClientProps {
   scanId: string;

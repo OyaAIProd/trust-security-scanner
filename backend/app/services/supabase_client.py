@@ -3,6 +3,7 @@ Trust Backend Supabase Client
 Database operations for scans, vulnerabilities, and AI cache
 """
 
+import asyncio
 from datetime import datetime
 from typing import Optional
 from supabase import create_client, Client
@@ -32,12 +33,14 @@ class SupabaseService:
 
     async def create_scan(self, scan_data: ScanCreate) -> dict:
         """Create a new scan record"""
-        result = self.client.table("scans").insert({
-            "target_url": scan_data.target_url,
-            "scan_mode": scan_data.scan_mode,
-            "status": scan_data.status,
-            "created_at": datetime.utcnow().isoformat(),
-        }).execute()
+        result = await asyncio.to_thread(
+            lambda: self.client.table("scans").insert({
+                "target_url": scan_data.target_url,
+                "scan_mode": scan_data.scan_mode,
+                "status": scan_data.status,
+                "created_at": datetime.utcnow().isoformat(),
+            }).execute()
+        )
 
         if result.data:
             return result.data[0]
@@ -45,7 +48,9 @@ class SupabaseService:
 
     async def get_scan(self, scan_id: str) -> Optional[dict]:
         """Get a scan by ID"""
-        result = self.client.table("scans").select("*").eq("id", scan_id).execute()
+        result = await asyncio.to_thread(
+            lambda: self.client.table("scans").select("*").eq("id", scan_id).execute()
+        )
 
         if result.data:
             return result.data[0]
@@ -73,7 +78,9 @@ class SupabaseService:
         if "error_message" in kwargs:
             update_data["error_message"] = kwargs["error_message"]
 
-        result = self.client.table("scans").update(update_data).eq("id", scan_id).execute()
+        result = await asyncio.to_thread(
+            lambda: self.client.table("scans").update(update_data).eq("id", scan_id).execute()
+        )
 
         if result.data:
             return result.data[0]
@@ -81,8 +88,8 @@ class SupabaseService:
 
     async def get_recent_scans(self, limit: int = 20) -> list[dict]:
         """Get recent completed scans, ordered by creation date descending"""
-        result = (
-            self.client.table("scans")
+        result = await asyncio.to_thread(
+            lambda: self.client.table("scans")
             .select("id, target_url, score, grade, summary, scan_mode, created_at, completed_at")
             .eq("status", "completed")
             .order("created_at", desc=True)
@@ -91,20 +98,29 @@ class SupabaseService:
         )
         return result.data or []
 
+    async def get_scans_by_status(self, status: str) -> list[dict]:
+        """Get all scans with a given status"""
+        result = await asyncio.to_thread(
+            lambda: self.client.table("scans").select("*").eq("status", status).execute()
+        )
+        return result.data or []
+
     # ==================== VULNERABILITIES ====================
 
     async def create_vulnerability(self, vuln_data: VulnerabilityCreate) -> dict:
         """Create a new vulnerability record"""
-        result = self.client.table("vulnerabilities").insert({
-            "scan_id": vuln_data.scan_id,
-            "template_id": vuln_data.template_id,
-            "name": vuln_data.name,
-            "severity": vuln_data.severity,
-            "matched_at": vuln_data.matched_at,
-            "extracted_results": vuln_data.extracted_results,
-            "ai_analyzed": False,
-            "created_at": datetime.utcnow().isoformat(),
-        }).execute()
+        result = await asyncio.to_thread(
+            lambda: self.client.table("vulnerabilities").insert({
+                "scan_id": vuln_data.scan_id,
+                "template_id": vuln_data.template_id,
+                "name": vuln_data.name,
+                "severity": vuln_data.severity,
+                "matched_at": vuln_data.matched_at,
+                "extracted_results": vuln_data.extracted_results,
+                "ai_analyzed": False,
+                "created_at": datetime.utcnow().isoformat(),
+            }).execute()
+        )
 
         if result.data:
             return result.data[0]
@@ -133,7 +149,9 @@ class SupabaseService:
             for v in vulnerabilities
         ]
 
-        result = self.client.table("vulnerabilities").insert(records).execute()
+        result = await asyncio.to_thread(
+            lambda: self.client.table("vulnerabilities").insert(records).execute()
+        )
 
         if result.data:
             return result.data
@@ -141,8 +159,8 @@ class SupabaseService:
 
     async def get_vulnerabilities_by_scan(self, scan_id: str) -> list[dict]:
         """Get all vulnerabilities for a scan"""
-        result = (
-            self.client.table("vulnerabilities")
+        result = await asyncio.to_thread(
+            lambda: self.client.table("vulnerabilities")
             .select("*")
             .eq("scan_id", scan_id)
             .order("severity", desc=False)
@@ -153,8 +171,8 @@ class SupabaseService:
 
     async def get_vulnerabilities_by_ids(self, vuln_ids: list[str]) -> list[dict]:
         """Get specific vulnerabilities by IDs"""
-        result = (
-            self.client.table("vulnerabilities")
+        result = await asyncio.to_thread(
+            lambda: self.client.table("vulnerabilities")
             .select("*")
             .in_("id", vuln_ids)
             .execute()
@@ -176,8 +194,8 @@ class SupabaseService:
             "after_code": analysis.get("after_code"),
         }
 
-        result = (
-            self.client.table("vulnerabilities")
+        result = await asyncio.to_thread(
+            lambda: self.client.table("vulnerabilities")
             .update(update_data)
             .eq("id", vuln_id)
             .execute()
@@ -189,8 +207,8 @@ class SupabaseService:
 
     async def mark_vulnerability_fixed(self, vuln_id: str, is_fixed: bool = True) -> dict:
         """Mark a vulnerability as fixed or unfixed"""
-        result = (
-            self.client.table("vulnerabilities")
+        result = await asyncio.to_thread(
+            lambda: self.client.table("vulnerabilities")
             .update({"is_fixed": is_fixed})
             .eq("id", vuln_id)
             .execute()
@@ -203,8 +221,8 @@ class SupabaseService:
 
     async def get_cached_analysis(self, template_id: str) -> Optional[dict]:
         """Get cached AI analysis for a template"""
-        result = (
-            self.client.table("ai_cache")
+        result = await asyncio.to_thread(
+            lambda: self.client.table("ai_cache")
             .select("*")
             .eq("template_id", template_id)
             .execute()
@@ -213,23 +231,27 @@ class SupabaseService:
         if result.data:
             # Update usage stats
             cache_entry = result.data[0]
-            self.client.table("ai_cache").update({
-                "usage_count": cache_entry["usage_count"] + 1,
-                "last_used_at": datetime.utcnow().isoformat(),
-            }).eq("template_id", template_id).execute()
+            await asyncio.to_thread(
+                lambda: self.client.table("ai_cache").update({
+                    "usage_count": cache_entry["usage_count"] + 1,
+                    "last_used_at": datetime.utcnow().isoformat(),
+                }).eq("template_id", template_id).execute()
+            )
 
             return cache_entry.get("cached_response")
         return None
 
     async def save_cached_analysis(self, template_id: str, analysis: dict) -> dict:
         """Save AI analysis to cache"""
-        result = self.client.table("ai_cache").upsert({
-            "template_id": template_id,
-            "cached_response": analysis,
-            "usage_count": 1,
-            "created_at": datetime.utcnow().isoformat(),
-            "last_used_at": datetime.utcnow().isoformat(),
-        }).execute()
+        result = await asyncio.to_thread(
+            lambda: self.client.table("ai_cache").upsert({
+                "template_id": template_id,
+                "cached_response": analysis,
+                "usage_count": 1,
+                "created_at": datetime.utcnow().isoformat(),
+                "last_used_at": datetime.utcnow().isoformat(),
+            }).execute()
+        )
 
         if result.data:
             return result.data[0]
@@ -240,8 +262,8 @@ class SupabaseService:
         from datetime import timedelta
         cutoff = (datetime.utcnow() - timedelta(days=days)).isoformat()
 
-        result = (
-            self.client.table("ai_cache")
+        result = await asyncio.to_thread(
+            lambda: self.client.table("ai_cache")
             .delete()
             .lt("last_used_at", cutoff)
             .execute()
@@ -254,12 +276,14 @@ class SupabaseService:
 
     async def create_trust_badge(self, scan_id: str, badge_url: str, embed_code: str) -> dict:
         """Create a trust badge for a scan"""
-        result = self.client.table("trust_badges").insert({
-            "scan_id": scan_id,
-            "badge_url": badge_url,
-            "embed_code": embed_code,
-            "issued_at": datetime.utcnow().isoformat(),
-        }).execute()
+        result = await asyncio.to_thread(
+            lambda: self.client.table("trust_badges").insert({
+                "scan_id": scan_id,
+                "badge_url": badge_url,
+                "embed_code": embed_code,
+                "issued_at": datetime.utcnow().isoformat(),
+            }).execute()
+        )
 
         if result.data:
             return result.data[0]
@@ -267,8 +291,8 @@ class SupabaseService:
 
     async def get_trust_badge(self, scan_id: str) -> Optional[dict]:
         """Get trust badge for a scan"""
-        result = (
-            self.client.table("trust_badges")
+        result = await asyncio.to_thread(
+            lambda: self.client.table("trust_badges")
             .select("*")
             .eq("scan_id", scan_id)
             .execute()
@@ -282,15 +306,17 @@ class SupabaseService:
 
     async def create_scheduled_scan(self, data: dict) -> dict:
         """Create a new scheduled scan"""
-        result = self.client.table("scheduled_scans").insert({
-            "target_url": data["target_url"],
-            "cron_expression": data.get("cron_expression", "0 * * * *"),
-            "notification_email": data.get("notification_email"),
-            "slack_webhook_url": data.get("slack_webhook_url"),
-            "next_run_at": data.get("next_run_at"),
-            "enabled": True,
-            "created_at": datetime.utcnow().isoformat(),
-        }).execute()
+        result = await asyncio.to_thread(
+            lambda: self.client.table("scheduled_scans").insert({
+                "target_url": data["target_url"],
+                "cron_expression": data.get("cron_expression", "0 * * * *"),
+                "notification_email": data.get("notification_email"),
+                "slack_webhook_url": data.get("slack_webhook_url"),
+                "next_run_at": data.get("next_run_at"),
+                "enabled": True,
+                "created_at": datetime.utcnow().isoformat(),
+            }).execute()
+        )
 
         if result.data:
             return result.data[0]
@@ -298,8 +324,8 @@ class SupabaseService:
 
     async def get_scheduled_scans(self) -> list[dict]:
         """Get all scheduled scans"""
-        result = (
-            self.client.table("scheduled_scans")
+        result = await asyncio.to_thread(
+            lambda: self.client.table("scheduled_scans")
             .select("*")
             .order("created_at", desc=True)
             .execute()
@@ -308,8 +334,8 @@ class SupabaseService:
 
     async def delete_scheduled_scan(self, schedule_id: str) -> bool:
         """Delete a scheduled scan"""
-        result = (
-            self.client.table("scheduled_scans")
+        result = await asyncio.to_thread(
+            lambda: self.client.table("scheduled_scans")
             .delete()
             .eq("id", schedule_id)
             .execute()
@@ -319,8 +345,8 @@ class SupabaseService:
     async def get_due_schedules(self) -> list[dict]:
         """Get schedules that are due to run (next_run_at <= now and enabled)"""
         now = datetime.utcnow().isoformat()
-        result = (
-            self.client.table("scheduled_scans")
+        result = await asyncio.to_thread(
+            lambda: self.client.table("scheduled_scans")
             .select("*")
             .eq("enabled", True)
             .lte("next_run_at", now)
@@ -330,8 +356,8 @@ class SupabaseService:
 
     async def update_scheduled_scan(self, schedule_id: str, data: dict) -> dict:
         """Update a scheduled scan record"""
-        result = (
-            self.client.table("scheduled_scans")
+        result = await asyncio.to_thread(
+            lambda: self.client.table("scheduled_scans")
             .update(data)
             .eq("id", schedule_id)
             .execute()
@@ -344,8 +370,8 @@ class SupabaseService:
 
     async def get_benchmark_stats(self) -> dict:
         """Get benchmark statistics from all completed scans with scores"""
-        result = (
-            self.client.table("scans")
+        result = await asyncio.to_thread(
+            lambda: self.client.table("scans")
             .select("score")
             .eq("status", "completed")
             .not_.is_("score", "null")
@@ -388,14 +414,16 @@ class SupabaseService:
 
     async def create_repo_scan(self, scan_data: RepoScanCreate) -> dict:
         """Create a new repo scan record"""
-        result = self.client.table("repo_scans").insert({
-            "repo_url": scan_data.repo_url,
-            "repo_name": scan_data.repo_name,
-            "branch": scan_data.branch,
-            "scan_type": scan_data.scan_type,
-            "status": scan_data.status,
-            "created_at": datetime.utcnow().isoformat(),
-        }).execute()
+        result = await asyncio.to_thread(
+            lambda: self.client.table("repo_scans").insert({
+                "repo_url": scan_data.repo_url,
+                "repo_name": scan_data.repo_name,
+                "branch": scan_data.branch,
+                "scan_type": scan_data.scan_type,
+                "status": scan_data.status,
+                "created_at": datetime.utcnow().isoformat(),
+            }).execute()
+        )
 
         if result.data:
             return result.data[0]
@@ -403,7 +431,9 @@ class SupabaseService:
 
     async def get_repo_scan(self, scan_id: str) -> Optional[dict]:
         """Get a repo scan by ID"""
-        result = self.client.table("repo_scans").select("*").eq("id", scan_id).execute()
+        result = await asyncio.to_thread(
+            lambda: self.client.table("repo_scans").select("*").eq("id", scan_id).execute()
+        )
 
         if result.data:
             return result.data[0]
@@ -423,7 +453,9 @@ class SupabaseService:
             if field in kwargs:
                 update_data[field] = kwargs[field]
 
-        result = self.client.table("repo_scans").update(update_data).eq("id", scan_id).execute()
+        result = await asyncio.to_thread(
+            lambda: self.client.table("repo_scans").update(update_data).eq("id", scan_id).execute()
+        )
 
         if result.data:
             return result.data[0]
@@ -461,7 +493,9 @@ class SupabaseService:
             for v in vulnerabilities
         ]
 
-        result = self.client.table("repo_vulnerabilities").insert(records).execute()
+        result = await asyncio.to_thread(
+            lambda: self.client.table("repo_vulnerabilities").insert(records).execute()
+        )
 
         if result.data:
             return result.data
@@ -469,8 +503,8 @@ class SupabaseService:
 
     async def get_repo_vulnerabilities_by_scan(self, repo_scan_id: str) -> list[dict]:
         """Get all vulnerabilities for a repo scan"""
-        result = (
-            self.client.table("repo_vulnerabilities")
+        result = await asyncio.to_thread(
+            lambda: self.client.table("repo_vulnerabilities")
             .select("*")
             .eq("repo_scan_id", repo_scan_id)
             .order("severity", desc=False)
@@ -481,8 +515,8 @@ class SupabaseService:
 
     async def mark_repo_vulnerability_fixed(self, vuln_id: str, is_fixed: bool = True) -> dict:
         """Mark a repo vulnerability as fixed or unfixed"""
-        result = (
-            self.client.table("repo_vulnerabilities")
+        result = await asyncio.to_thread(
+            lambda: self.client.table("repo_vulnerabilities")
             .update({"is_fixed": is_fixed})
             .eq("id", vuln_id)
             .execute()
@@ -493,8 +527,8 @@ class SupabaseService:
 
     async def get_recent_repo_scans(self, limit: int = 20) -> list[dict]:
         """Get recent completed repo scans, ordered by creation date descending"""
-        result = (
-            self.client.table("repo_scans")
+        result = await asyncio.to_thread(
+            lambda: self.client.table("repo_scans")
             .select("id, repo_url, repo_name, score, grade, summary, scan_type, created_at, completed_at")
             .eq("status", "completed")
             .order("created_at", desc=True)

@@ -42,7 +42,7 @@ const nextConfig = {
             key: 'Content-Security-Policy',
             value: [
               "default-src 'self'",
-              "script-src 'self' 'unsafe-inline' 'unsafe-eval'",
+              "script-src 'self' 'unsafe-inline'",
               "style-src 'self' 'unsafe-inline'",
               `connect-src 'self' ${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8080'} https://trust-backend-knnd76vaqq-du.a.run.app https://sdqhirgvqplcdjmgbjxj.supabase.co`,
               "img-src 'self' data: blob: https:",

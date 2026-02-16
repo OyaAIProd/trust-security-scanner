@@ -6,10 +6,13 @@ GET /api/repo-scans/recent - Get recent repo scans
 PATCH /api/repo-vulnerability/{vuln_id}/fix - Mark repo vulnerability as fixed
 """
 
+import logging
 import re
 from datetime import datetime
 
 from fastapi import APIRouter, HTTPException, BackgroundTasks
+
+logger = logging.getLogger(__name__)
 
 from app.models.schemas import (
     RepoScanRequest,
@@ -99,7 +102,8 @@ async def start_repo_scan(
     try:
         scan = await supabase.create_repo_scan(scan_data)
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Failed to create repo scan: {str(e)}")
+        logger.error(f"Failed to create repo scan: {e}", exc_info=True)
+        raise HTTPException(status_code=500, detail="Failed to create repo scan")
 
     # Start scan in background
     background_tasks.add_task(
@@ -249,7 +253,8 @@ async def mark_repo_vulnerability_fixed(vuln_id: str):
         result = await supabase.mark_repo_vulnerability_fixed(vuln_id)
         return {"status": "ok", "vulnerability_id": vuln_id, "is_fixed": True}
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Failed to mark as fixed: {str(e)}")
+        logger.error(f"Failed to mark repo vulnerability {vuln_id} as fixed: {e}", exc_info=True)
+        raise HTTPException(status_code=500, detail="Failed to mark as fixed")
 
 
 async def run_repo_scan_background(
@@ -293,9 +298,10 @@ async def run_repo_scan_background(
 
     except Exception as e:
         # Update scan as failed
+        logger.error(f"Repo scan {scan_id} failed: {e}", exc_info=True)
         await supabase.update_repo_scan_status(
             scan_id,
             ScanStatus.FAILED,
-            error_message=str(e),
+            error_message="Repo scan failed due to an internal error",
             completed_at=datetime.utcnow().isoformat(),
         )

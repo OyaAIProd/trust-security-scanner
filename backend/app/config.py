@@ -44,6 +44,13 @@ class Settings:
     # Admin
     admin_secret: str = os.getenv("ADMIN_SECRET", "")
 
+    # CORS allowed origins
+    allowed_origins: list[str] = [
+        o.strip()
+        for o in os.getenv("ALLOWED_ORIGINS", "").split(",")
+        if o.strip()
+    ]
+
     def __init__(self):
         # Create scan output directory if it doesn't exist
         os.makedirs(self.scan_output_dir, exist_ok=True)

@@ -245,11 +245,15 @@ export function LandingView({ onStartScan, onStartRepoScan, onNavigateToMcp, onV
           </motion.div>
 
           {/* Headline */}
-          <h1 className="text-4xl md:text-6xl lg:text-7xl font-bold tracking-tight text-foreground mb-6 text-balance">
+          <h1 className="text-4xl md:text-6xl lg:text-7xl font-bold tracking-tight text-foreground mb-4 text-balance">
             Secure Your Vibe:{" "}
             <span className="text-[#00f3ff] neon-text">AI-Native</span> Security
             for Indie Devs
           </h1>
+
+          <p className="text-base md:text-lg text-[#00f3ff]/80 font-medium max-w-2xl mx-auto mb-3">
+            바이브 코더를 위한 무료 AI 보안 스캐너 — 30초 만에 취약점 발견
+          </p>
 
           <p className="text-lg md:text-xl text-muted-foreground max-w-2xl mx-auto mb-12 text-pretty">
             Scan your repositories and URLs for vulnerabilities, API leaks, and

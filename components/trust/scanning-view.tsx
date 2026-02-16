@@ -226,7 +226,8 @@ export function ScanningView({
     if (!scanId || error) return;
 
     let isMounted = true;
-    let pollInterval: NodeJS.Timeout;
+    let pollTimeout: NodeJS.Timeout;
+    const abortController = new AbortController();
 
     // Add initial logs
     scanStageMessages.initializing.forEach((log, i) => {
@@ -236,12 +237,14 @@ export function ScanningView({
     });
 
     const pollStatus = async () => {
+      if (abortController.signal.aborted) return;
+
       try {
         const result = isRepoScan
           ? await getRepoScanStatus(scanId)
           : await getScanStatus(scanId);
 
-        if (!isMounted) return;
+        if (!isMounted || abortController.signal.aborted) return;
 
         // Update progress
         setProgress(result.progress || 0);
@@ -297,9 +300,9 @@ export function ScanningView({
         }
 
         // Continue polling
-        pollInterval = setTimeout(pollStatus, 2000);
+        pollTimeout = setTimeout(pollStatus, 2000);
       } catch (err) {
-        if (isMounted) {
+        if (isMounted && !abortController.signal.aborted) {
           const errorMessage = err instanceof Error ? err.message : "Connection error";
           setError(errorMessage);
           onError(errorMessage);
@@ -314,10 +317,11 @@ export function ScanningView({
 
     return () => {
       isMounted = false;
+      abortController.abort();
       clearTimeout(startDelay);
-      clearTimeout(pollInterval);
+      clearTimeout(pollTimeout);
     };
-  }, [scanId, error, onComplete, onError, addLog]);
+  }, [scanId, error, onComplete, onError, addLog, isRepoScan]);
 
   const handleRetry = () => {
     setRetrying(true);
