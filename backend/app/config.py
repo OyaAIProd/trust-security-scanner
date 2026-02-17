@@ -7,7 +7,7 @@ import os
 from functools import lru_cache
 from typing import Optional
 
-from pydantic import field_validator
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -18,6 +18,7 @@ class Settings(BaseSettings):
         env_file=".env",
         env_file_encoding="utf-8",
         extra="ignore",
+        populate_by_name=True,
     )
 
     # Supabase
@@ -53,17 +54,14 @@ class Settings(BaseSettings):
     # Admin
     admin_secret: str = ""
 
-    # CORS allowed origins (comma-separated string in env)
-    allowed_origins: list[str] = []
+    # CORS allowed origins (comma-separated string in env, mapped from ALLOWED_ORIGINS)
+    allowed_origins_str: str = Field(default="", alias="ALLOWED_ORIGINS")
 
-    @field_validator("allowed_origins", mode="before")
-    @classmethod
-    def parse_allowed_origins(cls, v: object) -> list[str]:
-        if isinstance(v, str):
-            return [o.strip() for o in v.split(",") if o.strip()]
-        if isinstance(v, list):
-            return v
-        return []
+    @property
+    def allowed_origins(self) -> list[str]:
+        if not self.allowed_origins_str:
+            return []
+        return [o.strip() for o in self.allowed_origins_str.split(",") if o.strip()]
 
     def model_post_init(self, __context: object) -> None:
         # Create scan output directory if it doesn't exist
