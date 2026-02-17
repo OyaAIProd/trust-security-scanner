@@ -5,7 +5,7 @@ const nextConfig = {
 
   // Environment variables exposed to the browser
   env: {
-    NEXT_PUBLIC_API_URL: process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8080',
+    NEXT_PUBLIC_API_URL: (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8080').trim(),
   },
 
   // Rewrites for API proxy during development
@@ -44,7 +44,7 @@ const nextConfig = {
               "default-src 'self'",
               "script-src 'self' 'unsafe-inline'",
               "style-src 'self' 'unsafe-inline'",
-              `connect-src 'self' ${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8080'} https://trust-backend-knnd76vaqq-du.a.run.app https://sdqhirgvqplcdjmgbjxj.supabase.co`,
+              `connect-src 'self' ${(process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8080').trim()} https://trust-backend-knnd76vaqq-du.a.run.app https://sdqhirgvqplcdjmgbjxj.supabase.co`,
               "img-src 'self' data: blob: https:",
               "font-src 'self' data:",
               "frame-ancestors 'none'",
