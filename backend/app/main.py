@@ -124,6 +124,7 @@ _settings = get_settings()
 _default_origins = [
     "http://localhost:3000",
     "http://localhost:3001",
+    "https://trust-security.vercel.app",
 ]
 
 if _settings.environment == "production":
