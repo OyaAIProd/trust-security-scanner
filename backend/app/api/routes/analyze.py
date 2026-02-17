@@ -5,6 +5,7 @@ POST /api/analyze - Analyze vulnerabilities with Claude AI
 
 from fastapi import APIRouter, HTTPException
 
+from app.logging_config import get_logger
 from app.models.schemas import (
     AnalyzeRequest,
     AnalyzeResponse,
@@ -16,7 +17,9 @@ from app.models.schemas import (
 from app.services.supabase_client import get_supabase_service
 from app.services.claude_analyzer import get_claude_analyzer
 
-router = APIRouter(prefix="/api", tags=["analyze"])
+logger = get_logger(__name__)
+
+router = APIRouter(tags=["analyze"])
 
 
 @router.post("/analyze", response_model=AnalyzeResponse)
@@ -97,7 +100,7 @@ async def analyze_vulnerabilities(request: AnalyzeRequest):
             )
         except Exception as e:
             # Continue with other vulnerabilities even if one fails
-            print(f"Failed to update vulnerability {vuln['id']}: {e}")
+            logger.error("vulnerability_analysis_update_failed", vuln_id=vuln["id"], error=str(e))
 
     return AnalyzeResponse(
         analyzed_count=len(updated_vulns),

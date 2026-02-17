@@ -8,7 +8,6 @@ import asyncio
 import csv
 import io
 import ipaddress
-import logging
 import socket
 from datetime import datetime
 from typing import Optional
@@ -17,7 +16,11 @@ from urllib.parse import urlparse
 from fastapi import APIRouter, HTTPException, BackgroundTasks, Request
 from fastapi.responses import StreamingResponse
 
-logger = logging.getLogger(__name__)
+from app.logging_config import get_logger
+
+logger = get_logger(__name__)
+
+import base64
 
 from app.models.schemas import (
     ScanRequest,
@@ -36,6 +39,7 @@ from app.models.schemas import (
     ScheduledScanCreate,
     ScheduledScanResponse,
     ScheduledScansListResponse,
+    PaginatedResponse,
 )
 from app.config import get_settings
 from app.services.supabase_client import get_supabase_service
@@ -95,7 +99,7 @@ def validate_scan_target(url: str) -> None:
                 )
 
 
-router = APIRouter(prefix="/api", tags=["scan"])
+router = APIRouter(tags=["scan"])
 
 # 모드별 예상 스캔 시간 (초) - 진행률 계산용
 # 타임아웃보다 약간 짧게 설정하여 90%에서 멈추지 않도록
@@ -142,7 +146,7 @@ async def start_scan(
     try:
         scan = await supabase.create_scan(scan_data)
     except Exception as e:
-        logger.error(f"Failed to create scan: {e}", exc_info=True)
+        logger.error("scan_create_failed", error=str(e), exc_info=True)
         raise HTTPException(status_code=500, detail="Failed to create scan")
 
     # Start scan in background
@@ -161,17 +165,36 @@ async def start_scan(
     )
 
 
-@router.get("/scans/recent", response_model=RecentScansResponse)
-async def get_recent_scans(limit: int = 20):
+@router.get("/scans/recent", response_model=PaginatedResponse[RecentScanItem])
+async def get_recent_scans(cursor: Optional[str] = None, limit: int = 20):
     """
-    Get recent completed scans
+    Get recent completed scans with cursor-based pagination.
 
-    - **limit**: Maximum number of scans to return (default 20, max 50)
+    - **cursor**: Opaque cursor for the next page (from previous response)
+    - **limit**: Maximum number of scans to return (default 20, max 100)
     """
-    limit = min(max(limit, 1), 50)
+    limit = min(max(limit, 1), 100)
     supabase = get_supabase_service()
 
-    scans = await supabase.get_recent_scans(limit)
+    # Decode cursor: "created_at|id" base64-encoded
+    cursor_created_at = None
+    cursor_id = None
+    if cursor:
+        try:
+            decoded = base64.urlsafe_b64decode(cursor.encode()).decode()
+            cursor_created_at, cursor_id = decoded.rsplit("|", 1)
+        except Exception:
+            raise HTTPException(status_code=400, detail="Invalid cursor")
+
+    # Fetch one extra to determine has_more
+    scans = await supabase.get_recent_scans(
+        limit + 1,
+        cursor_created_at=cursor_created_at,
+        cursor_id=cursor_id,
+    )
+
+    has_more = len(scans) > limit
+    scans = scans[:limit]
 
     items = []
     for s in scans:
@@ -186,7 +209,13 @@ async def get_recent_scans(limit: int = 20):
             completed_at=datetime.fromisoformat(s["completed_at"].replace("Z", "+00:00")) if s.get("completed_at") else None,
         ))
 
-    return RecentScansResponse(scans=items)
+    next_cursor = None
+    if has_more and scans:
+        last = scans[-1]
+        raw = f"{last['created_at']}|{last['id']}"
+        next_cursor = base64.urlsafe_b64encode(raw.encode()).decode()
+
+    return PaginatedResponse(items=items, next_cursor=next_cursor, has_more=has_more)
 
 
 @router.get("/stats/benchmark", response_model=BenchmarkResponse)
@@ -573,7 +602,7 @@ async def run_scan_background(
 
     except Exception as e:
         # Update scan as failed
-        logger.error(f"Scan {scan_id} failed: {e}", exc_info=True)
+        logger.error("scan_failed", scan_id=scan_id, error=str(e), exc_info=True)
         await supabase.update_scan_status(
             scan_id,
             ScanStatus.FAILED,
@@ -603,7 +632,7 @@ async def diagnose(request: Request):
             "diagnostics": diagnostics
         }
     except Exception as e:
-        logger.error(f"Diagnose failed: {e}", exc_info=True)
+        logger.error("diagnose_failed", error=str(e), exc_info=True)
         return {
             "status": "error",
             "error": "Diagnostics failed"
@@ -628,7 +657,7 @@ async def mark_vulnerability_fixed(vuln_id: str):
         result = await supabase.mark_vulnerability_fixed(vuln_id)
         return {"status": "ok", "vulnerability_id": vuln_id, "is_fixed": True}
     except Exception as e:
-        logger.error(f"Failed to mark vulnerability {vuln_id} as fixed: {e}", exc_info=True)
+        logger.error("vulnerability_fix_failed", vuln_id=vuln_id, error=str(e), exc_info=True)
         raise HTTPException(status_code=500, detail="Failed to mark as fixed")
 
 
@@ -679,7 +708,7 @@ async def create_scheduled_scan(body: ScheduledScanCreate):
             "next_run_at": next_run,
         })
     except Exception as e:
-        logger.error(f"Failed to create schedule: {e}", exc_info=True)
+        logger.error("schedule_create_failed", error=str(e), exc_info=True)
         raise HTTPException(status_code=500, detail="Failed to create schedule")
 
     return _schedule_to_response(record)

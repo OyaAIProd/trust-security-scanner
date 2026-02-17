@@ -6,6 +6,7 @@ uvicorn[standard]>=0.27.0
 
 # Data validation
 pydantic>=2.5.0
+pydantic-settings>=2.1.0
 
 # Supabase client
 supabase>=2.3.0
@@ -20,6 +21,9 @@ python-multipart>=0.0.6
 # Environment variables
 python-dotenv>=1.0.0
 
+# Structured logging
+structlog>=24.1.0
+
 # PDF report generation
 reportlab>=4.1.0
 
@@ -31,3 +35,8 @@ mcp>=1.0.0
 
 # Semgrep SAST engine
 semgrep>=1.56.0
+
+# Testing
+pytest>=8.0.0
+pytest-asyncio>=0.23.0
+pytest-cov>=4.1.0

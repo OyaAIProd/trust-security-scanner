@@ -52,7 +52,7 @@ export function FilterBar({
             aria-pressed={!repoVulnTypeFilter && !severityFilter}
             className={`px-3 py-1.5 rounded-full text-xs font-medium transition-colors ${
               !repoVulnTypeFilter && !severityFilter
-                ? "bg-[#00f3ff]/20 text-[#00f3ff] border border-[#00f3ff]/30"
+                ? "bg-neon-cyan/20 text-neon-cyan border border-neon-cyan/30"
                 : "border border-white/10 text-muted-foreground hover:border-white/20 hover:text-foreground"
             }`}
           >
@@ -112,7 +112,7 @@ export function FilterBar({
                   isActive
                     ? config
                       ? `${config.bgColor} ${config.color} border ${config.borderColor}`
-                      : "bg-[#00f3ff]/20 text-[#00f3ff] border border-[#00f3ff]/30"
+                      : "bg-neon-cyan/20 text-neon-cyan border border-neon-cyan/30"
                     : "border border-white/10 text-muted-foreground hover:border-white/20 hover:text-foreground"
                 }`}
               >
@@ -132,7 +132,7 @@ export function FilterBar({
           onChange={(e) => setSearchQuery(e.target.value)}
           placeholder="Search vulnerabilities..."
           aria-label="Search vulnerabilities"
-          className="w-full sm:w-80 glass rounded-lg pl-9 pr-4 py-2 text-sm bg-transparent border border-white/10 outline-none text-foreground placeholder:text-muted-foreground focus:border-[#00f3ff]/30 transition-colors"
+          className="w-full sm:w-80 glass rounded-lg pl-9 pr-4 py-2 text-sm bg-transparent border border-white/10 outline-none text-foreground placeholder:text-muted-foreground focus:border-neon-cyan/30 transition-colors"
         />
       </div>
 

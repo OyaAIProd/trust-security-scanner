@@ -6,6 +6,9 @@ Sends scan result notifications via email (Resend) and Slack webhook.
 import httpx
 
 from app.config import get_settings
+from app.logging_config import get_logger
+
+logger = get_logger(__name__)
 
 # Frontend report URL base
 REPORT_BASE_URL = "https://trust-scanner.vercel.app/report"
@@ -28,7 +31,7 @@ async def send_email_notification(email: str, scan_result: dict) -> None:
     settings = get_settings()
     resend_key = getattr(settings, "resend_api_key", "")
     if not resend_key:
-        print(f"[Notifier] Skipping email notification (RESEND_API_KEY not configured)")
+        logger.info("email_notification_skipped", reason="RESEND_API_KEY not configured")
         return
 
     scan_id = scan_result["scan_id"]
@@ -84,11 +87,11 @@ async def send_email_notification(email: str, scan_result: dict) -> None:
                 },
             )
             if resp.status_code < 300:
-                print(f"[Notifier] Email sent to {email}")
+                logger.info("email_sent", recipient=email)
             else:
-                print(f"[Notifier] Email send failed ({resp.status_code}): {resp.text}")
+                logger.warning("email_send_failed", status_code=resp.status_code, response=resp.text)
     except Exception as e:
-        print(f"[Notifier] Email notification error: {e}")
+        logger.error("email_notification_error", error=str(e))
 
 
 async def send_slack_notification(webhook_url: str, scan_result: dict) -> None:
@@ -149,8 +152,8 @@ async def send_slack_notification(webhook_url: str, scan_result: dict) -> None:
         async with httpx.AsyncClient(timeout=10) as client:
             resp = await client.post(webhook_url, json=payload)
             if resp.status_code == 200:
-                print(f"[Notifier] Slack notification sent")
+                logger.info("slack_notification_sent")
             else:
-                print(f"[Notifier] Slack send failed ({resp.status_code}): {resp.text}")
+                logger.warning("slack_send_failed", status_code=resp.status_code, response=resp.text)
     except Exception as e:
-        print(f"[Notifier] Slack notification error: {e}")
+        logger.error("slack_notification_error", error=str(e))

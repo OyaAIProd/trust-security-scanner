@@ -77,7 +77,7 @@ function getCategoryColorClass(
 ): string {
   // Still scanning this category
   if (progress <= (index + 1) * 25) {
-    return "bg-[#00f3ff]"; // Cyan: in progress
+    return "bg-neon-cyan"; // Cyan: in progress
   }
 
   // Check if we have status info
@@ -352,12 +352,12 @@ export function ScanningView({
             aria-label="Go to Trust home page"
             className="flex items-center justify-center gap-3 mb-4 hover:opacity-80 transition-opacity cursor-pointer mx-auto"
           >
-            <Shield className="w-8 h-8 text-[#00f3ff]" />
+            <Shield className="w-8 h-8 text-neon-cyan" />
             <span className="text-xl font-semibold text-foreground">Trust</span>
           </button>
           <p className="text-muted-foreground">
             Scanning:{" "}
-            <span className="text-[#00f3ff] font-mono">{target}</span>
+            <span className="text-neon-cyan font-mono">{target}</span>
           </p>
         </motion.div>
 
@@ -378,7 +378,7 @@ export function ScanningView({
               onClick={handleRetry}
               disabled={retrying}
               aria-label={retrying ? "Retrying scan" : "Retry scan"}
-              className="bg-[#00f3ff] text-background hover:bg-[#00f3ff]/90"
+              className="bg-neon-cyan text-background hover:bg-neon-cyan/90"
             >
               <RefreshCw className={`w-4 h-4 mr-2 ${retrying ? "animate-spin" : ""}`} />
               {retrying ? "Retrying..." : "Try Again"}
@@ -397,7 +397,7 @@ export function ScanningView({
             >
               {/* Glow effect */}
               <div className="absolute inset-0 flex items-center justify-center">
-                <div className="w-48 h-48 bg-[#00f3ff]/20 rounded-full blur-3xl" />
+                <div className="w-48 h-48 bg-neon-cyan/20 rounded-full blur-3xl" />
               </div>
 
               {/* SVG Ring */}
@@ -425,7 +425,7 @@ export function ScanningView({
                   cy="128"
                   r="120"
                   fill="none"
-                  stroke="#00f3ff"
+                  stroke="var(--neon-cyan)"
                   strokeWidth="8"
                   strokeLinecap="round"
                   strokeDasharray={circumference}
@@ -442,7 +442,7 @@ export function ScanningView({
                   key={progress}
                   initial={{ scale: 1.1 }}
                   animate={{ scale: 1 }}
-                  className="text-5xl font-bold text-[#00f3ff] neon-text font-mono"
+                  className="text-5xl font-bold text-neon-cyan neon-text font-mono"
                 >
                   {progress}%
                 </motion.span>
@@ -485,7 +485,7 @@ export function ScanningView({
                     <span
                       className={`shrink-0 ${
                         log.prefix === "[Trust AI]"
-                          ? "text-[#00f3ff]"
+                          ? "text-neon-cyan"
                           : log.prefix === "[Nuclei]"
                             ? "text-green-400"
                             : log.prefix === "[Security]"
@@ -510,7 +510,7 @@ export function ScanningView({
                 <motion.span
                   animate={{ opacity: [1, 0, 1] }}
                   transition={{ duration: 1, repeat: Number.POSITIVE_INFINITY }}
-                  className="inline-block w-2 h-4 bg-[#00f3ff]"
+                  className="inline-block w-2 h-4 bg-neon-cyan"
                 />
               </div>
             </motion.div>

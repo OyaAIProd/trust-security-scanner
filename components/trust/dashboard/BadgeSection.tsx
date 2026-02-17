@@ -30,7 +30,7 @@ export function BadgeSection({
       >
         <div className="glass rounded-2xl p-6">
           <div className="flex items-center gap-3 mb-6">
-            <Award className="w-6 h-6 text-[#00f3ff]" />
+            <Award className="w-6 h-6 text-neon-cyan" />
             <h2 className="text-xl font-semibold text-foreground">
               Your Trust Badge
             </h2>
@@ -47,7 +47,7 @@ export function BadgeSection({
               href={badge.badge_url}
               target="_blank"
               rel="noopener noreferrer"
-              className="mt-4 text-xs text-[#00f3ff] hover:underline flex items-center gap-1"
+              className="mt-4 text-xs text-neon-cyan hover:underline flex items-center gap-1"
             >
               <ExternalLink className="w-3 h-3" />
               Open in new tab
@@ -67,7 +67,7 @@ export function BadgeSection({
         className="mt-8"
       >
         <div className="glass rounded-2xl p-6 text-center">
-          <Award className="w-12 h-12 text-[#00f3ff] mx-auto mb-4" />
+          <Award className="w-12 h-12 text-neon-cyan mx-auto mb-4" />
           <h3 className="text-lg font-semibold text-foreground mb-2">
             Celebrate Your Security!
           </h3>
@@ -78,7 +78,7 @@ export function BadgeSection({
             onClick={onGenerateBadge}
             disabled={isGeneratingBadge}
             aria-label={isGeneratingBadge ? "Generating trust badge" : "Generate trust badge for your README"}
-            className="bg-[#00f3ff] text-background hover:bg-[#00f3ff]/90"
+            className="bg-neon-cyan text-background hover:bg-neon-cyan/90"
           >
             {isGeneratingBadge ? (
               <Loader2 className="w-4 h-4 mr-2 animate-spin" />

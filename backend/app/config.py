@@ -1,57 +1,71 @@
 """
 Trust Backend Configuration
-Environment variables and settings
+Environment variables and settings via pydantic-settings
 """
 
 import os
 from functools import lru_cache
 from typing import Optional
 
+from pydantic import field_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
 
-class Settings:
-    """Application settings from environment variables"""
+
+class Settings(BaseSettings):
+    """Application settings loaded from environment variables and .env files."""
+
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_file_encoding="utf-8",
+        extra="ignore",
+    )
 
     # Supabase
-    supabase_url: str = os.getenv("SUPABASE_URL", "")
-    supabase_service_role_key: str = os.getenv("SUPABASE_SERVICE_ROLE_KEY", "")
-    supabase_anon_key: str = os.getenv("SUPABASE_ANON_KEY", "")
+    supabase_url: str = ""
+    supabase_service_role_key: str = ""
+    supabase_anon_key: str = ""
 
     # Claude API
-    claude_api_key: str = os.getenv("CLAUDE_API_KEY", "")
+    claude_api_key: str = ""
 
     # Application
-    environment: str = os.getenv("ENVIRONMENT", "development")
-    debug: bool = os.getenv("DEBUG", "false").lower() == "true"
+    environment: str = "development"
+    debug: bool = False
 
     # Nuclei
-    nuclei_timeout: int = int(os.getenv("NUCLEI_TIMEOUT", "300"))  # 5 minutes default
-    nuclei_rate_limit: int = int(os.getenv("NUCLEI_RATE_LIMIT", "150"))
-    nuclei_concurrency: int = int(os.getenv("NUCLEI_CONCURRENCY", "25"))
-    nuclei_templates_dir: str = os.getenv("NUCLEI_TEMPLATES_DIR", "/root/nuclei-templates")
+    nuclei_timeout: int = 300  # 5 minutes default
+    nuclei_rate_limit: int = 150
+    nuclei_concurrency: int = 25
+    nuclei_templates_dir: str = "/root/nuclei-templates"
 
     # Scan output directory
-    scan_output_dir: str = os.getenv("SCAN_OUTPUT_DIR", "/tmp/trust_scans")
+    scan_output_dir: str = "/tmp/trust_scans"
 
     # Notifications
-    resend_api_key: str = os.getenv("RESEND_API_KEY", "")
+    resend_api_key: str = ""
 
     # GitHub (for private repo scanning)
-    github_token: Optional[str] = os.getenv("GITHUB_TOKEN", None)
+    github_token: Optional[str] = None
 
     # Repo scan
-    repo_scan_timeout: int = int(os.getenv("REPO_SCAN_TIMEOUT", "600"))
+    repo_scan_timeout: int = 600
 
     # Admin
-    admin_secret: str = os.getenv("ADMIN_SECRET", "")
+    admin_secret: str = ""
 
-    # CORS allowed origins
-    allowed_origins: list[str] = [
-        o.strip()
-        for o in os.getenv("ALLOWED_ORIGINS", "").split(",")
-        if o.strip()
-    ]
+    # CORS allowed origins (comma-separated string in env)
+    allowed_origins: list[str] = []
 
-    def __init__(self):
+    @field_validator("allowed_origins", mode="before")
+    @classmethod
+    def parse_allowed_origins(cls, v: object) -> list[str]:
+        if isinstance(v, str):
+            return [o.strip() for o in v.split(",") if o.strip()]
+        if isinstance(v, list):
+            return v
+        return []
+
+    def model_post_init(self, __context: object) -> None:
         # Create scan output directory if it doesn't exist
         os.makedirs(self.scan_output_dir, exist_ok=True)
 

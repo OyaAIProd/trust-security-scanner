@@ -8,7 +8,10 @@ from datetime import datetime
 
 from croniter import croniter
 
+from app.logging_config import get_logger
 from app.services.supabase_client import get_supabase_service
+
+logger = get_logger(__name__)
 from app.services.nuclei_scanner import NucleiScanner, calculate_score
 from app.models.schemas import ScanStatus, ScanMode, ScanCreate
 
@@ -39,7 +42,7 @@ async def run_scheduled_scan(schedule: dict) -> dict | None:
     try:
         scan = await supabase.create_scan(scan_data)
     except Exception as e:
-        print(f"[Scheduler] Failed to create scan for {target_url}: {e}")
+        logger.error("scheduler_scan_create_failed", target_url=target_url, error=str(e))
         return None
 
     scan_id = scan["id"]
@@ -85,7 +88,7 @@ async def run_scheduled_scan(schedule: dict) -> dict | None:
         }
 
     except Exception as e:
-        print(f"[Scheduler] Scan failed for {target_url}: {e}")
+        logger.error("scheduler_scan_failed", target_url=target_url, error=str(e))
         await supabase.update_scan_status(
             scan_id,
             ScanStatus.FAILED,
@@ -110,7 +113,7 @@ async def check_and_run_due_scans() -> int:
 
     count = 0
     for schedule in due_schedules:
-        print(f"[Scheduler] Running scheduled scan for {schedule['target_url']}")
+        logger.info("scheduler_running_scan", target_url=schedule["target_url"])
 
         # Update next_run immediately to prevent double-execution
         await update_next_run(schedule["id"], schedule.get("cron_expression", "0 * * * *"))
@@ -127,12 +130,12 @@ async def check_and_run_due_scans() -> int:
 
 async def scheduler_loop() -> None:
     """Background loop that checks for due scans every 60 seconds."""
-    print("[Scheduler] Background scheduler started")
+    logger.info("scheduler_loop_started")
     while True:
         try:
             triggered = await check_and_run_due_scans()
             if triggered > 0:
-                print(f"[Scheduler] Triggered {triggered} scheduled scan(s)")
+                logger.info("scheduler_triggered", count=triggered)
         except Exception as e:
-            print(f"[Scheduler] Error in scheduler loop: {e}")
+            logger.error("scheduler_loop_error", error=str(e))
         await asyncio.sleep(60)

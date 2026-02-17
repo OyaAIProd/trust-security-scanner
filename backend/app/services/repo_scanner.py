@@ -6,7 +6,6 @@ Source code scanning: Secret Detection, SAST, SCA (dependency vulnerabilities)
 import asyncio
 import base64
 import json
-import logging
 import os
 import re
 import shutil
@@ -18,8 +17,9 @@ from typing import Optional
 import httpx
 
 from app.config import get_settings
+from app.logging_config import get_logger
 
-logger = logging.getLogger(__name__)
+logger = get_logger(__name__)
 
 # ==================== CONFIGURATION ====================
 

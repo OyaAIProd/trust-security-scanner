@@ -28,7 +28,7 @@ export function BenchmarkChart({ benchmark, score }: BenchmarkChartProps) {
       className="glass rounded-2xl p-6 mb-10"
     >
       <div className="flex items-center gap-3 mb-4">
-        <BarChart3 className="w-5 h-5 text-[#00f3ff]" />
+        <BarChart3 className="w-5 h-5 text-neon-cyan" />
         <h2 className="text-lg font-semibold text-foreground">
           Benchmark Comparison
         </h2>
@@ -39,7 +39,7 @@ export function BenchmarkChart({ benchmark, score }: BenchmarkChartProps) {
         {" | "}Average: <span className="text-foreground font-medium">{benchmark.avg_score}</span>
         {" | "}Median: <span className="text-foreground font-medium">{benchmark.median_score}</span>
       </p>
-      <p className="text-lg font-semibold neon-text text-[#00f3ff] mb-4">
+      <p className="text-lg font-semibold neon-text text-neon-cyan mb-4">
         You&apos;re in the top {benchmark.percentile}% of scanned sites
       </p>
 
@@ -77,8 +77,8 @@ export function BenchmarkChart({ benchmark, score }: BenchmarkChartProps) {
                 return (
                   <Cell
                     key={`cell-${index}`}
-                    fill={isCurrentRange ? "#00f3ff" : "rgba(0,243,255,0.25)"}
-                    stroke={isCurrentRange ? "#00f3ff" : "transparent"}
+                    fill={isCurrentRange ? "var(--neon-cyan)" : "rgba(0,243,255,0.25)"}
+                    stroke={isCurrentRange ? "var(--neon-cyan)" : "transparent"}
                     strokeWidth={isCurrentRange ? 2 : 0}
                   />
                 );

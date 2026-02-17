@@ -5,8 +5,10 @@ Data validation models for API requests and responses
 
 from datetime import datetime
 from enum import Enum
-from typing import Optional
+from typing import Generic, Optional, TypeVar
 from pydantic import BaseModel, Field, HttpUrl
+
+T = TypeVar("T")
 
 
 class ScanMode(str, Enum):
@@ -338,3 +340,22 @@ class RecentRepoScanItem(BaseModel):
 class RecentRepoScansResponse(BaseModel):
     """Response for recent repo scans list"""
     scans: list[RecentRepoScanItem]
+
+
+# ==================== API v1 SCHEMAS ====================
+
+
+class PaginatedResponse(BaseModel, Generic[T]):
+    """Cursor-based paginated response"""
+    items: list[T]
+    next_cursor: Optional[str] = None
+    has_more: bool = False
+
+
+class ProblemDetail(BaseModel):
+    """RFC 7807 Problem Details error response"""
+    type: str = "about:blank"
+    title: str
+    status: int
+    detail: str
+    instance: str = ""

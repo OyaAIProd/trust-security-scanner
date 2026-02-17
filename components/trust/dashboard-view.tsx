@@ -424,7 +424,7 @@ export function DashboardView({ scanResult, isRepoScan, repoScanResult, onNaviga
           aria-label="Go to Trust home page"
           className="flex items-center gap-3 hover:opacity-80 transition-opacity cursor-pointer"
         >
-          <Shield className="w-7 h-7 text-[#00f3ff]" aria-hidden="true" />
+          <Shield className="w-7 h-7 text-neon-cyan" aria-hidden="true" />
           <span className="text-lg font-semibold text-foreground">Trust</span>
         </button>
         <div className="flex items-center gap-2">
@@ -443,7 +443,7 @@ export function DashboardView({ scanResult, isRepoScan, repoScanResult, onNaviga
             size="sm"
             onClick={() => onNavigate("mcp")}
             aria-label="Navigate to MCP Agent"
-            className="border-[#00f3ff]/30 text-[#00f3ff] hover:bg-[#00f3ff]/10"
+            className="border-neon-cyan/30 text-neon-cyan hover:bg-neon-cyan/10"
           >
             <Bot className="w-4 h-4 mr-2" aria-hidden="true" />
             MCP Agent
@@ -469,15 +469,15 @@ export function DashboardView({ scanResult, isRepoScan, repoScanResult, onNaviga
             animate={{ opacity: 1, y: 0 }}
             className="glass rounded-xl p-4 mb-6 flex items-center gap-4"
           >
-            <div className="w-10 h-10 bg-[#00f3ff]/10 rounded-lg flex items-center justify-center shrink-0">
-              <ExternalLink className="w-5 h-5 text-[#00f3ff]" />
+            <div className="w-10 h-10 bg-neon-cyan/10 rounded-lg flex items-center justify-center shrink-0">
+              <ExternalLink className="w-5 h-5 text-neon-cyan" />
             </div>
             <div className="flex-1 min-w-0">
               <p className="text-sm font-medium text-foreground truncate">
                 {repoScanResult.repo_name}
               </p>
               <p className="text-xs text-muted-foreground">
-                Branch: <span className="text-[#00f3ff]">{repoScanResult.branch}</span>
+                Branch: <span className="text-neon-cyan">{repoScanResult.branch}</span>
                 {repoScanResult.commit_hash && (
                   <> &middot; Commit: <code className="text-xs">{repoScanResult.commit_hash.slice(0, 7)}</code></>
                 )}
@@ -490,7 +490,7 @@ export function DashboardView({ scanResult, isRepoScan, repoScanResult, onNaviga
               href={repoScanResult.repo_url}
               target="_blank"
               rel="noopener noreferrer"
-              className="text-xs text-[#00f3ff] hover:underline flex items-center gap-1 shrink-0"
+              className="text-xs text-neon-cyan hover:underline flex items-center gap-1 shrink-0"
             >
               View on GitHub
               <ExternalLink className="w-3 h-3" />
@@ -521,7 +521,7 @@ export function DashboardView({ scanResult, isRepoScan, repoScanResult, onNaviga
                 onClick={handleAnalyzeAll}
                 disabled={isAnalyzingAll}
                 aria-label={isAnalyzingAll ? "AI analysis in progress" : "Analyze all vulnerabilities with AI"}
-                className="bg-[#00f3ff] text-background hover:bg-[#00f3ff]/90"
+                className="bg-neon-cyan text-background hover:bg-neon-cyan/90"
               >
                 {isAnalyzingAll ? (
                   <Loader2 className="w-4 h-4 mr-2 animate-spin" />

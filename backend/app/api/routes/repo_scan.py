@@ -6,13 +6,16 @@ GET /api/repo-scans/recent - Get recent repo scans
 PATCH /api/repo-vulnerability/{vuln_id}/fix - Mark repo vulnerability as fixed
 """
 
-import logging
+import base64
 import re
 from datetime import datetime
+from typing import Optional
 
 from fastapi import APIRouter, HTTPException, BackgroundTasks
 
-logger = logging.getLogger(__name__)
+from app.logging_config import get_logger
+
+logger = get_logger(__name__)
 
 from app.models.schemas import (
     RepoScanRequest,
@@ -24,10 +27,11 @@ from app.models.schemas import (
     RecentRepoScanItem,
     RecentRepoScansResponse,
     ScanStatus,
+    PaginatedResponse,
 )
 from app.services.supabase_client import get_supabase_service
 
-router = APIRouter(prefix="/api", tags=["repo-scan"])
+router = APIRouter(tags=["repo-scan"])
 
 # GitHub URL validation regex
 _GITHUB_URL_PATTERNS = [
@@ -102,7 +106,7 @@ async def start_repo_scan(
     try:
         scan = await supabase.create_repo_scan(scan_data)
     except Exception as e:
-        logger.error(f"Failed to create repo scan: {e}", exc_info=True)
+        logger.error("repo_scan_create_failed", error=str(e), exc_info=True)
         raise HTTPException(status_code=500, detail="Failed to create repo scan")
 
     # Start scan in background
@@ -124,17 +128,34 @@ async def start_repo_scan(
     )
 
 
-@router.get("/repo-scans/recent", response_model=RecentRepoScansResponse)
-async def get_recent_repo_scans(limit: int = 20):
+@router.get("/repo-scans/recent", response_model=PaginatedResponse[RecentRepoScanItem])
+async def get_recent_repo_scans(cursor: Optional[str] = None, limit: int = 20):
     """
-    Get recent completed repo scans
+    Get recent completed repo scans with cursor-based pagination.
 
-    - **limit**: Maximum number of scans to return (default 20, max 50)
+    - **cursor**: Opaque cursor for the next page (from previous response)
+    - **limit**: Maximum number of scans to return (default 20, max 100)
     """
-    limit = min(max(limit, 1), 50)
+    limit = min(max(limit, 1), 100)
     supabase = get_supabase_service()
 
-    scans = await supabase.get_recent_repo_scans(limit)
+    cursor_created_at = None
+    cursor_id = None
+    if cursor:
+        try:
+            decoded = base64.urlsafe_b64decode(cursor.encode()).decode()
+            cursor_created_at, cursor_id = decoded.rsplit("|", 1)
+        except Exception:
+            raise HTTPException(status_code=400, detail="Invalid cursor")
+
+    scans = await supabase.get_recent_repo_scans(
+        limit + 1,
+        cursor_created_at=cursor_created_at,
+        cursor_id=cursor_id,
+    )
+
+    has_more = len(scans) > limit
+    scans = scans[:limit]
 
     items = []
     for s in scans:
@@ -150,7 +171,13 @@ async def get_recent_repo_scans(limit: int = 20):
             completed_at=datetime.fromisoformat(s["completed_at"].replace("Z", "+00:00")) if s.get("completed_at") else None,
         ))
 
-    return RecentRepoScansResponse(scans=items)
+    next_cursor = None
+    if has_more and scans:
+        last = scans[-1]
+        raw = f"{last['created_at']}|{last['id']}"
+        next_cursor = base64.urlsafe_b64encode(raw.encode()).decode()
+
+    return PaginatedResponse(items=items, next_cursor=next_cursor, has_more=has_more)
 
 
 @router.get("/repo-scan/{scan_id}", response_model=RepoScanStatusResponse)
@@ -253,7 +280,7 @@ async def mark_repo_vulnerability_fixed(vuln_id: str):
         result = await supabase.mark_repo_vulnerability_fixed(vuln_id)
         return {"status": "ok", "vulnerability_id": vuln_id, "is_fixed": True}
     except Exception as e:
-        logger.error(f"Failed to mark repo vulnerability {vuln_id} as fixed: {e}", exc_info=True)
+        logger.error("repo_vulnerability_fix_failed", vuln_id=vuln_id, error=str(e), exc_info=True)
         raise HTTPException(status_code=500, detail="Failed to mark as fixed")
 
 
@@ -298,7 +325,7 @@ async def run_repo_scan_background(
 
     except Exception as e:
         # Update scan as failed
-        logger.error(f"Repo scan {scan_id} failed: {e}", exc_info=True)
+        logger.error("repo_scan_failed", scan_id=scan_id, error=str(e), exc_info=True)
         await supabase.update_repo_scan_status(
             scan_id,
             ScanStatus.FAILED,

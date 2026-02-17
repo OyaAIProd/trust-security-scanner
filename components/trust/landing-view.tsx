@@ -9,68 +9,8 @@ import { Button } from "@/components/ui/button";
 import { getRecentScans, getRecentRepoScans } from "@/lib/api";
 import { GRADE_CONFIGS } from "@/lib/types";
 import type { RecentScanItem, RecentRepoScanItem } from "@/lib/types";
-
-function validateUrl(url: string): { valid: boolean; error?: string } {
-  const trimmed = url.trim();
-  if (!trimmed) return { valid: false };
-
-  // Extract hostname from URL or raw domain
-  let hostname = trimmed;
-  try {
-    // If it looks like a URL with protocol, parse it
-    if (/^https?:\/\//i.test(trimmed)) {
-      hostname = new URL(trimmed).hostname;
-    } else if (trimmed.includes("/")) {
-      // Has a path but no protocol - try adding one for parsing
-      hostname = new URL("https://" + trimmed).hostname;
-    }
-  } catch {
-    // Not a valid URL format, treat the whole string as hostname
-  }
-
-  // Must contain a dot (domain-like)
-  if (!hostname.includes(".")) {
-    return { valid: false, error: "Please enter a valid domain or URL (e.g., example.com)" };
-  }
-
-  // Block localhost
-  const lower = hostname.toLowerCase();
-  if (lower === "localhost" || lower === "0.0.0.0") {
-    return { valid: false, error: "Internal addresses are not allowed" };
-  }
-
-  // Block internal/private IPs
-  const ipMatch = hostname.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
-  if (ipMatch) {
-    const [, a, b] = ipMatch.map(Number);
-    if (
-      a === 127 ||                           // 127.*
-      a === 10 ||                            // 10.*
-      (a === 172 && b >= 16 && b <= 31) ||   // 172.16-31.*
-      (a === 192 && b === 168) ||            // 192.168.*
-      (a === 169 && b === 254)               // 169.254.*
-    ) {
-      return { valid: false, error: "Internal/private IP addresses are not allowed" };
-    }
-  }
-
-  return { valid: true };
-}
-
-function validateGitHubUrl(input: string): { valid: boolean; error?: string } {
-  const trimmed = input.trim();
-  if (!trimmed) return { valid: false };
-  // Accept owner/repo format
-  if (/^[a-zA-Z0-9._-]+\/[a-zA-Z0-9._-]+$/.test(trimmed)) return { valid: true };
-  try {
-    const url = new URL(trimmed.startsWith("http") ? trimmed : `https://${trimmed}`);
-    if (url.hostname === "github.com") {
-      const parts = url.pathname.split("/").filter(Boolean);
-      if (parts.length >= 2) return { valid: true };
-    }
-  } catch {}
-  return { valid: false, error: "Enter a valid GitHub repo (e.g., owner/repo)" };
-}
+import { validateUrl, validateGitHubUrl } from "@/lib/validators";
+import { formatTimeAgo, getTotalVulns } from "@/lib/formatters";
 
 const SCAN_HISTORY_KEY = "trust_scan_ids";
 
@@ -95,25 +35,6 @@ function getMyScanIds(): string[] {
   } catch {
     return [];
   }
-}
-
-function formatTimeAgo(dateStr: string): string {
-  const date = new Date(dateStr);
-  const now = new Date();
-  const diffMs = now.getTime() - date.getTime();
-  const diffMin = Math.floor(diffMs / 60000);
-  if (diffMin < 1) return "just now";
-  if (diffMin < 60) return `${diffMin}m ago`;
-  const diffHr = Math.floor(diffMin / 60);
-  if (diffHr < 24) return `${diffHr}h ago`;
-  const diffDay = Math.floor(diffHr / 24);
-  if (diffDay < 7) return `${diffDay}d ago`;
-  return date.toLocaleDateString();
-}
-
-function getTotalVulns(summary?: { critical: number; high: number; medium: number; low: number; info: number }): number {
-  if (!summary) return 0;
-  return summary.critical + summary.high + summary.medium + summary.low + summary.info;
 }
 
 interface LandingViewProps {
@@ -196,8 +117,8 @@ export function LandingView({ onStartScan, onStartRepoScan, onNavigateToMcp, onV
           className="flex items-center gap-3"
         >
           <div className="relative">
-            <Shield className="w-8 h-8 text-[#00f3ff]" />
-            <div className="absolute inset-0 w-8 h-8 bg-[#00f3ff]/30 blur-lg" />
+            <Shield className="w-8 h-8 text-neon-cyan" />
+            <div className="absolute inset-0 w-8 h-8 bg-neon-cyan/30 blur-lg" />
           </div>
           <span className="text-xl font-semibold tracking-tight text-foreground">
             Trust
@@ -215,7 +136,7 @@ export function LandingView({ onStartScan, onStartRepoScan, onNavigateToMcp, onV
             size="sm"
             onClick={onNavigateToMcp}
             aria-label="Navigate to MCP Agent"
-            className="border-[#00f3ff]/30 text-[#00f3ff] hover:bg-[#00f3ff]/10 hover:border-[#00f3ff]/50 bg-transparent"
+            className="border-neon-cyan/30 text-neon-cyan hover:bg-neon-cyan/10 hover:border-neon-cyan/50 bg-transparent"
           >
             <Bot className="w-4 h-4 mr-2" />
             MCP Agent
@@ -239,7 +160,7 @@ export function LandingView({ onStartScan, onStartRepoScan, onNavigateToMcp, onV
             transition={{ duration: 0.3, delay: 0.15 }}
             className="inline-flex items-center gap-2 px-4 py-2 rounded-full glass mb-8"
           >
-            <Sparkles className="w-4 h-4 text-[#00f3ff]" />
+            <Sparkles className="w-4 h-4 text-neon-cyan" />
             <span className="text-sm text-muted-foreground">
               AI-Powered Security Analysis
             </span>
@@ -248,11 +169,11 @@ export function LandingView({ onStartScan, onStartRepoScan, onNavigateToMcp, onV
           {/* Headline */}
           <h1 className="text-4xl md:text-6xl lg:text-7xl font-bold tracking-tight text-foreground mb-4 text-balance">
             Secure Your Vibe:{" "}
-            <span className="text-[#00f3ff] neon-text">AI-Native</span> Security
+            <span className="text-neon-cyan neon-text">AI-Native</span> Security
             for Indie Devs
           </h1>
 
-          <p className="text-base md:text-lg text-[#00f3ff]/80 font-medium max-w-2xl mx-auto mb-3">
+          <p className="text-base md:text-lg text-neon-cyan/80 font-medium max-w-2xl mx-auto mb-3">
             바이브 코더를 위한 무료 AI 보안 스캐너 — 30초 만에 취약점 발견
           </p>
 
@@ -277,7 +198,7 @@ export function LandingView({ onStartScan, onStartRepoScan, onNavigateToMcp, onV
               aria-controls="scan-input-panel"
               className={`flex items-center gap-2 px-4 py-2 rounded-md text-sm font-medium transition-colors ${
                 scanTab === "url"
-                  ? "bg-[#00f3ff]/20 text-[#00f3ff]"
+                  ? "bg-neon-cyan/20 text-neon-cyan"
                   : "text-muted-foreground hover:text-foreground"
               }`}
             >
@@ -291,7 +212,7 @@ export function LandingView({ onStartScan, onStartRepoScan, onNavigateToMcp, onV
               aria-controls="scan-input-panel"
               className={`flex items-center gap-2 px-4 py-2 rounded-md text-sm font-medium transition-colors ${
                 scanTab === "github"
-                  ? "bg-[#00f3ff]/20 text-[#00f3ff]"
+                  ? "bg-neon-cyan/20 text-neon-cyan"
                   : "text-muted-foreground hover:text-foreground"
               }`}
             >
@@ -336,7 +257,7 @@ export function LandingView({ onStartScan, onStartRepoScan, onNavigateToMcp, onV
                   type="submit"
                   disabled={!inputValue.trim() || !isInputValid}
                   aria-label="Start security scan"
-                  className="bg-[#00f3ff] text-background hover:bg-[#00f3ff]/90 font-semibold px-6 py-6 rounded-xl disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="bg-neon-cyan text-background hover:bg-neon-cyan/90 font-semibold px-6 py-6 rounded-xl disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   <Zap className="w-5 h-5 mr-2" />
                   Scan Now
@@ -360,7 +281,7 @@ export function LandingView({ onStartScan, onStartRepoScan, onNavigateToMcp, onV
                   onChange={(e) => setBranchValue(e.target.value)}
                   placeholder="main"
                   aria-label="Git branch name"
-                  className="glass rounded-lg px-3 py-1.5 text-sm bg-transparent border border-white/10 outline-none text-foreground placeholder:text-muted-foreground focus:border-[#00f3ff]/30 transition-colors w-full"
+                  className="glass rounded-lg px-3 py-1.5 text-sm bg-transparent border border-white/10 outline-none text-foreground placeholder:text-muted-foreground focus:border-neon-cyan/30 transition-colors w-full"
                 />
               </motion.div>
             )}
@@ -387,7 +308,7 @@ export function LandingView({ onStartScan, onStartRepoScan, onNavigateToMcp, onV
                     key={example}
                     type="button"
                     onClick={() => handleInputChange(example)}
-                    className="text-sm text-[#00f3ff]/70 hover:text-[#00f3ff] underline underline-offset-2 cursor-pointer transition-colors"
+                    className="text-sm text-neon-cyan/70 hover:text-neon-cyan underline underline-offset-2 cursor-pointer transition-colors"
                   >
                     {example}
                   </button>
@@ -400,7 +321,7 @@ export function LandingView({ onStartScan, onStartRepoScan, onNavigateToMcp, onV
                     key={example}
                     type="button"
                     onClick={() => handleInputChange(example)}
-                    className="text-sm text-[#00f3ff]/70 hover:text-[#00f3ff] underline underline-offset-2 cursor-pointer transition-colors"
+                    className="text-sm text-neon-cyan/70 hover:text-neon-cyan underline underline-offset-2 cursor-pointer transition-colors"
                   >
                     {example}
                   </button>
@@ -440,8 +361,8 @@ export function LandingView({ onStartScan, onStartRepoScan, onNavigateToMcp, onV
               key={feature.title}
               className="glass rounded-2xl p-6 hover:bg-white/[0.04] transition-colors group"
             >
-              <div className="w-12 h-12 rounded-xl bg-[#00f3ff]/10 flex items-center justify-center mb-4 group-hover:bg-[#00f3ff]/20 transition-colors">
-                <feature.icon className="w-6 h-6 text-[#00f3ff]" />
+              <div className="w-12 h-12 rounded-xl bg-neon-cyan/10 flex items-center justify-center mb-4 group-hover:bg-neon-cyan/20 transition-colors">
+                <feature.icon className="w-6 h-6 text-neon-cyan" />
               </div>
               <h3 className="text-lg font-semibold text-foreground mb-2">
                 {feature.title}
@@ -463,7 +384,7 @@ export function LandingView({ onStartScan, onStartRepoScan, onNavigateToMcp, onV
           >
             <div className="flex items-center justify-between mb-6">
               <div className="flex items-center gap-3">
-                <Clock className="w-5 h-5 text-[#00f3ff]" />
+                <Clock className="w-5 h-5 text-neon-cyan" />
                 <h2 className="text-xl font-semibold text-foreground">Recent Scans</h2>
               </div>
               <div className="flex gap-1 glass rounded-lg p-1" role="tablist" aria-label="Scan history filter">
@@ -473,7 +394,7 @@ export function LandingView({ onStartScan, onStartRepoScan, onNavigateToMcp, onV
                   aria-selected={historyTab === "all"}
                   className={`px-3 py-1.5 rounded-md text-sm transition-colors ${
                     historyTab === "all"
-                      ? "bg-[#00f3ff]/20 text-[#00f3ff]"
+                      ? "bg-neon-cyan/20 text-neon-cyan"
                       : "text-muted-foreground hover:text-foreground"
                   }`}
                 >
@@ -485,7 +406,7 @@ export function LandingView({ onStartScan, onStartRepoScan, onNavigateToMcp, onV
                   aria-selected={historyTab === "mine"}
                   className={`px-3 py-1.5 rounded-md text-sm transition-colors ${
                     historyTab === "mine"
-                      ? "bg-[#00f3ff]/20 text-[#00f3ff]"
+                      ? "bg-neon-cyan/20 text-neon-cyan"
                       : "text-muted-foreground hover:text-foreground"
                   }`}
                 >
@@ -576,16 +497,14 @@ export function LandingView({ onStartScan, onStartRepoScan, onNavigateToMcp, onV
             className="w-full max-w-5xl mx-auto mt-12 px-4"
           >
             <div className="flex items-center gap-3 mb-6">
-              <Github className="w-5 h-5 text-[#00f3ff]" />
+              <Github className="w-5 h-5 text-neon-cyan" />
               <h2 className="text-xl font-semibold text-foreground">Recent Repo Scans</h2>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4">
               {recentRepoScans.slice(0, 5).map((scan, index) => {
                 const gradeConfig = scan.grade ? GRADE_CONFIGS[scan.grade] : null;
-                const totalVulns = scan.summary
-                  ? scan.summary.critical + scan.summary.high + scan.summary.medium + scan.summary.low + scan.summary.info
-                  : 0;
+                const totalVulns = getTotalVulns(scan.summary);
                 return (
                   <button
                     key={scan.scan_id}

@@ -137,7 +137,7 @@ export function MCPView({ onNavigate }: MCPViewProps) {
           </Button>
         </div>
         <div className="flex items-center gap-3">
-          <Shield className="w-6 h-6 text-[#00f3ff]" />
+          <Shield className="w-6 h-6 text-neon-cyan" />
           <span className="font-semibold text-foreground">Trust MCP Server</span>
           <span className="px-2 py-1 text-xs rounded-full bg-green-400/10 text-green-400 border border-green-400/30">
             Available
@@ -158,9 +158,9 @@ export function MCPView({ onNavigate }: MCPViewProps) {
             <motion.div
               initial={{ scale: 0.9, opacity: 0 }}
               animate={{ scale: 1, opacity: 1 }}
-              className="inline-flex items-center justify-center w-16 h-16 rounded-2xl bg-[#00f3ff]/10 border border-[#00f3ff]/30 mb-4"
+              className="inline-flex items-center justify-center w-16 h-16 rounded-2xl bg-neon-cyan/10 border border-neon-cyan/30 mb-4"
             >
-              <Bot className="w-8 h-8 text-[#00f3ff]" />
+              <Bot className="w-8 h-8 text-neon-cyan" />
             </motion.div>
             <h1 className="text-3xl font-bold text-foreground mb-3">
               Trust MCP Server
@@ -186,7 +186,7 @@ export function MCPView({ onNavigate }: MCPViewProps) {
           {/* Configuration */}
           <div className="glass rounded-2xl p-6 mb-8">
             <h2 className="text-lg font-semibold text-foreground mb-4 flex items-center gap-2">
-              <Settings className="w-5 h-5 text-[#00f3ff]" />
+              <Settings className="w-5 h-5 text-neon-cyan" />
               Add to Your Environment
             </h2>
 
@@ -201,7 +201,7 @@ export function MCPView({ onNavigate }: MCPViewProps) {
                     onClick={() => setSelectedConfig(key)}
                     className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition-all ${
                       selectedConfig === key
-                        ? "bg-[#00f3ff]/10 text-[#00f3ff] border border-[#00f3ff]/30"
+                        ? "bg-neon-cyan/10 text-neon-cyan border border-neon-cyan/30"
                         : "bg-secondary/50 text-muted-foreground hover:text-foreground border border-transparent"
                     }`}
                   >
@@ -270,7 +270,7 @@ export function MCPView({ onNavigate }: MCPViewProps) {
           {/* Available Tools */}
           <div className="glass rounded-2xl p-6 mb-8">
             <h2 className="text-lg font-semibold text-foreground mb-4 flex items-center gap-2">
-              <Sparkles className="w-5 h-5 text-[#00f3ff]" />
+              <Sparkles className="w-5 h-5 text-neon-cyan" />
               Available Tools
             </h2>
             <div className="grid gap-4 md:grid-cols-2">
@@ -279,7 +279,7 @@ export function MCPView({ onNavigate }: MCPViewProps) {
                   key={tool.name}
                   className="bg-secondary/30 rounded-xl p-4 border border-border/50"
                 >
-                  <h3 className="font-mono text-sm text-[#00f3ff] mb-1">{tool.name}</h3>
+                  <h3 className="font-mono text-sm text-neon-cyan mb-1">{tool.name}</h3>
                   <p className="text-sm text-muted-foreground mb-2">{tool.description}</p>
                   <div className="text-xs text-foreground/70 italic">{tool.example}</div>
                 </div>
@@ -293,7 +293,7 @@ export function MCPView({ onNavigate }: MCPViewProps) {
               href="https://modelcontextprotocol.io/introduction"
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-[#00f3ff] transition-colors"
+              className="inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-neon-cyan transition-colors"
             >
               <Book className="w-4 h-4" />
               Learn about MCP

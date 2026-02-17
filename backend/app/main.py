@@ -4,17 +4,17 @@ AI-powered security vulnerability scanner
 """
 
 import asyncio
-import logging
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, HTTPException, Request, APIRouter
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
 from app.config import get_settings
+from app.logging_config import setup_logging, get_logger
 from app.limiter import RateLimitMiddleware
 from app.api.routes import scan, analyze, badge, repo_scan
+from app.api.error_handlers import register_error_handlers
 
-logger = logging.getLogger(__name__)
+logger = get_logger(__name__)
 
 
 @asynccontextmanager
@@ -25,24 +25,25 @@ async def lifespan(app: FastAPI):
 
     # Startup
     settings = get_settings()
+
+    # Initialize structured logging early
+    setup_logging(settings.environment)
+
     errors = settings.validate()
 
     if errors:
-        print("Configuration warnings:")
-        for error in errors:
-            print(f"  - {error}")
+        logger.warning("configuration_warnings", warnings=errors)
 
-    print("Trust API starting...")
-    print(f"Environment: {settings.environment}")
+    logger.info("api_starting", environment=settings.environment)
 
     # Check Nuclei installation
     try:
         result = subprocess.run(["nuclei", "-version"], capture_output=True, text=True, timeout=10)
-        print(f"Nuclei version: {result.stdout.strip()}")
+        logger.info("nuclei_check", version=result.stdout.strip())
         if result.stderr:
-            print(f"Nuclei stderr: {result.stderr.strip()}")
+            logger.debug("nuclei_stderr", output=result.stderr.strip())
     except Exception as e:
-        print(f"Nuclei check failed: {e}")
+        logger.warning("nuclei_check_failed", error=str(e))
 
     # Check templates directory
     templates_paths = [
@@ -55,13 +56,12 @@ async def lifespan(app: FastAPI):
             # Count actual yaml files
             import glob
             yaml_files = glob.glob(f"{path}/**/*.yaml", recursive=True)
-            print(f"Templates at {path}: {len(yaml_files)} yaml files")
             # List first level directories
             dirs = [d for d in os.listdir(path) if os.path.isdir(os.path.join(path, d))]
-            print(f"Template categories: {dirs[:10]}")
+            logger.info("nuclei_templates_found", path=path, yaml_count=len(yaml_files), categories=dirs[:10])
             break
     else:
-        print("WARNING: No nuclei templates directory found!")
+        logger.warning("nuclei_templates_not_found")
 
     # Cleanup expired AI cache entries on startup
     try:
@@ -69,9 +69,9 @@ async def lifespan(app: FastAPI):
         supabase = get_supabase_service()
         deleted = await supabase.cleanup_expired_cache(days=30)
         if deleted > 0:
-            print(f"Cleaned up {deleted} expired AI cache entries")
+            logger.info("ai_cache_cleanup", deleted_count=deleted)
     except Exception as e:
-        print(f"AI cache cleanup failed (non-critical): {e}")
+        logger.warning("ai_cache_cleanup_failed", error=str(e))
 
     # Recover stuck scans (left in "processing" state from previous crash)
     try:
@@ -84,18 +84,18 @@ async def lifespan(app: FastAPI):
                 error_message="Server restarted during scan",
             )
         if stuck_scans:
-            print(f"Recovered {len(stuck_scans)} stuck scans")
+            logger.info("stuck_scans_recovered", count=len(stuck_scans))
     except Exception as e:
-        print(f"Stuck scan recovery failed (non-critical): {e}")
+        logger.warning("stuck_scan_recovery_failed", error=str(e))
 
     # Start background scheduler for scheduled scans
     scheduler_task = None
     try:
         from app.services.scheduler import scheduler_loop
         scheduler_task = asyncio.create_task(scheduler_loop())
-        print("Background scheduler started")
+        logger.info("scheduler_started")
     except Exception as e:
-        print(f"Scheduler startup failed (non-critical): {e}")
+        logger.warning("scheduler_startup_failed", error=str(e))
 
     yield
 
@@ -106,7 +106,7 @@ async def lifespan(app: FastAPI):
             await scheduler_task
         except asyncio.CancelledError:
             pass
-    print("Trust API shutting down...")
+    logger.info("api_shutting_down")
 
 
 app = FastAPI(
@@ -149,20 +149,39 @@ else:
         allow_headers=["*"],
     )
 
-# Include routers
-app.include_router(scan.router)
-app.include_router(analyze.router)
-app.include_router(badge.router)
-app.include_router(repo_scan.router)
+# --- API Routers ---
+# Route modules no longer carry a prefix; we mount them under /api and /api/v1.
+
+# Legacy /api/* routes (backward-compatible, deprecated)
+_legacy_router = APIRouter(prefix="/api")
+_legacy_router.include_router(scan.router)
+_legacy_router.include_router(analyze.router)
+_legacy_router.include_router(badge.router)
+_legacy_router.include_router(repo_scan.router)
+app.include_router(_legacy_router)
+
+# Canonical /api/v1/* routes
+_v1_router = APIRouter(prefix="/api/v1")
+_v1_router.include_router(scan.router)
+_v1_router.include_router(analyze.router)
+_v1_router.include_router(badge.router)
+_v1_router.include_router(repo_scan.router)
+app.include_router(_v1_router)
+
+# RFC 7807 error handlers (replaces old global_exception_handler)
+register_error_handlers(app)
 
 
-@app.exception_handler(Exception)
-async def global_exception_handler(request: Request, exc: Exception):
-    logger.error(f"Unhandled exception: {exc}", exc_info=True)
-    return JSONResponse(
-        status_code=500,
-        content={"error": "Internal server error", "detail": "An unexpected error occurred"},
-    )
+@app.middleware("http")
+async def deprecation_header_middleware(request: Request, call_next):
+    """Add deprecation headers to legacy /api/* routes (not /api/v1/*)."""
+    response = await call_next(request)
+    path = request.url.path
+    if path.startswith("/api/") and not path.startswith("/api/v1/"):
+        response.headers["Deprecation"] = "true"
+        response.headers["Sunset"] = "2026-06-01"
+        response.headers["Link"] = f'</api/v1{path[4:]}>; rel="successor-version"'
+    return response
 
 
 @app.get("/")

@@ -50,7 +50,7 @@ export function ScoreCard({ score, grade, summaryCards }: ScoreCardProps) {
               cy="90"
               r="80"
               fill="none"
-              stroke="#00f3ff"
+              stroke="var(--neon-cyan)"
               strokeWidth="12"
               strokeLinecap="round"
               strokeDasharray={circumference}

@@ -86,16 +86,28 @@ class SupabaseService:
             return result.data[0]
         raise Exception(f"Failed to update scan {scan_id}")
 
-    async def get_recent_scans(self, limit: int = 20) -> list[dict]:
-        """Get recent completed scans, ordered by creation date descending"""
-        result = await asyncio.to_thread(
-            lambda: self.client.table("scans")
-            .select("id, target_url, score, grade, summary, scan_mode, created_at, completed_at")
-            .eq("status", "completed")
-            .order("created_at", desc=True)
-            .limit(limit)
-            .execute()
-        )
+    async def get_recent_scans(
+        self,
+        limit: int = 20,
+        cursor_created_at: str | None = None,
+        cursor_id: str | None = None,
+    ) -> list[dict]:
+        """Get recent completed scans with optional cursor-based pagination."""
+        def _query():
+            q = (
+                self.client.table("scans")
+                .select("id, target_url, score, grade, summary, scan_mode, created_at, completed_at")
+                .eq("status", "completed")
+            )
+            if cursor_created_at and cursor_id:
+                # Rows older than cursor (created_at DESC ordering)
+                q = q.or_(
+                    f"created_at.lt.{cursor_created_at},"
+                    f"and(created_at.eq.{cursor_created_at},id.lt.{cursor_id})"
+                )
+            return q.order("created_at", desc=True).order("id", desc=True).limit(limit).execute()
+
+        result = await asyncio.to_thread(_query)
         return result.data or []
 
     async def get_scans_by_status(self, status: str) -> list[dict]:
@@ -525,16 +537,27 @@ class SupabaseService:
             return result.data[0]
         raise Exception(f"Failed to update repo vulnerability {vuln_id}")
 
-    async def get_recent_repo_scans(self, limit: int = 20) -> list[dict]:
-        """Get recent completed repo scans, ordered by creation date descending"""
-        result = await asyncio.to_thread(
-            lambda: self.client.table("repo_scans")
-            .select("id, repo_url, repo_name, score, grade, summary, scan_type, created_at, completed_at")
-            .eq("status", "completed")
-            .order("created_at", desc=True)
-            .limit(limit)
-            .execute()
-        )
+    async def get_recent_repo_scans(
+        self,
+        limit: int = 20,
+        cursor_created_at: str | None = None,
+        cursor_id: str | None = None,
+    ) -> list[dict]:
+        """Get recent completed repo scans with optional cursor-based pagination."""
+        def _query():
+            q = (
+                self.client.table("repo_scans")
+                .select("id, repo_url, repo_name, score, grade, summary, scan_type, created_at, completed_at")
+                .eq("status", "completed")
+            )
+            if cursor_created_at and cursor_id:
+                q = q.or_(
+                    f"created_at.lt.{cursor_created_at},"
+                    f"and(created_at.eq.{cursor_created_at},id.lt.{cursor_id})"
+                )
+            return q.order("created_at", desc=True).order("id", desc=True).limit(limit).execute()
+
+        result = await asyncio.to_thread(_query)
         return result.data or []
 
     # ==================== UTILITY ====================

@@ -48,6 +48,16 @@ const config: Config = {
           400: "#00f3ff",
           500: "#00d4e0",
         },
+        neon: {
+          cyan: "var(--neon-cyan)",
+        },
+        severity: {
+          critical: "var(--severity-critical)",
+          high: "var(--severity-high)",
+          medium: "var(--severity-medium)",
+          low: "var(--severity-low)",
+          info: "var(--severity-info)",
+        },
       },
       borderRadius: {
         lg: "var(--radius)",

@@ -62,7 +62,7 @@ export function ScheduleSection({
       <div className="glass rounded-2xl p-6">
         <div className="flex items-center justify-between mb-4">
           <div className="flex items-center gap-3">
-            <Clock className="w-5 h-5 text-[#00f3ff]" />
+            <Clock className="w-5 h-5 text-neon-cyan" />
             <h2 className="text-lg font-semibold text-foreground">
               Schedule Recurring Scan
             </h2>
@@ -72,7 +72,7 @@ export function ScheduleSection({
               onClick={() => setShowScheduleForm(true)}
               size="sm"
               aria-label="Create new scheduled scan"
-              className="bg-[#00f3ff] text-background hover:bg-[#00f3ff]/90"
+              className="bg-neon-cyan text-background hover:bg-neon-cyan/90"
             >
               <Plus className="w-4 h-4 mr-2" aria-hidden="true" />
               New Schedule
@@ -94,7 +94,7 @@ export function ScheduleSection({
                 <div className="flex items-center justify-between">
                   <h3 className="text-sm font-medium text-foreground">
                     Schedule for{" "}
-                    <span className="text-[#00f3ff]">{targetUrl}</span>
+                    <span className="text-neon-cyan">{targetUrl}</span>
                   </h3>
                   <button
                     onClick={() => setShowScheduleForm(false)}
@@ -117,7 +117,7 @@ export function ScheduleSection({
                         aria-checked={scheduleFreq === freq}
                         className={`px-4 py-2 rounded-lg text-sm font-medium transition-all ${
                           scheduleFreq === freq
-                            ? "bg-[#00f3ff]/10 text-[#00f3ff] border border-[#00f3ff]/30"
+                            ? "bg-neon-cyan/10 text-neon-cyan border border-neon-cyan/30"
                             : "bg-secondary/50 text-muted-foreground hover:text-foreground border border-transparent"
                         }`}
                       >
@@ -139,7 +139,7 @@ export function ScheduleSection({
                     onChange={(e) => setScheduleEmail(e.target.value)}
                     placeholder="you@example.com"
                     aria-label="Email notification address"
-                    className="w-full sm:w-80 glass rounded-lg px-3 py-2 text-sm bg-transparent border border-white/10 outline-none text-foreground placeholder:text-muted-foreground focus:border-[#00f3ff]/30 transition-colors"
+                    className="w-full sm:w-80 glass rounded-lg px-3 py-2 text-sm bg-transparent border border-white/10 outline-none text-foreground placeholder:text-muted-foreground focus:border-neon-cyan/30 transition-colors"
                   />
                 </div>
 
@@ -155,14 +155,14 @@ export function ScheduleSection({
                     onChange={(e) => setScheduleSlack(e.target.value)}
                     placeholder="https://hooks.slack.com/services/..."
                     aria-label="Slack webhook URL"
-                    className="w-full glass rounded-lg px-3 py-2 text-sm bg-transparent border border-white/10 outline-none text-foreground placeholder:text-muted-foreground focus:border-[#00f3ff]/30 transition-colors"
+                    className="w-full glass rounded-lg px-3 py-2 text-sm bg-transparent border border-white/10 outline-none text-foreground placeholder:text-muted-foreground focus:border-neon-cyan/30 transition-colors"
                   />
                 </div>
 
                 <Button
                   onClick={onCreateSchedule}
                   disabled={isCreatingSchedule}
-                  className="bg-[#00f3ff] text-background hover:bg-[#00f3ff]/90"
+                  className="bg-neon-cyan text-background hover:bg-neon-cyan/90"
                 >
                   {isCreatingSchedule ? (
                     <Loader2 className="w-4 h-4 mr-2 animate-spin" />

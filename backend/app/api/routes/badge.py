@@ -12,7 +12,7 @@ from pydantic import BaseModel
 
 from app.services.supabase_client import get_supabase_service
 
-router = APIRouter(prefix="/api", tags=["badge"])
+router = APIRouter(tags=["badge"])
 
 
 # Grade to color mapping for shields.io

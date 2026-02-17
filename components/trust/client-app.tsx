@@ -131,8 +131,8 @@ export function ClientApp() {
       />
 
       {/* Ambient glow effects */}
-      <div className="fixed top-0 left-1/4 w-[600px] h-[600px] bg-[#00f3ff]/5 rounded-full blur-[80px] pointer-events-none" style={{ transform: 'translateZ(0)' }} />
-      <div className="fixed bottom-0 right-1/4 w-[500px] h-[500px] bg-[#00f3ff]/3 rounded-full blur-[60px] pointer-events-none" style={{ transform: 'translateZ(0)' }} />
+      <div className="fixed top-0 left-1/4 w-[600px] h-[600px] bg-neon-cyan/5 rounded-full blur-[80px] pointer-events-none" style={{ transform: 'translateZ(0)' }} />
+      <div className="fixed bottom-0 right-1/4 w-[500px] h-[500px] bg-neon-cyan/3 rounded-full blur-[60px] pointer-events-none" style={{ transform: 'translateZ(0)' }} />
 
       <LazyMotion features={domAnimation}>
         <AnimatePresence mode="wait">

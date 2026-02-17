@@ -44,7 +44,7 @@ export function ReportClient({ scanId }: ReportClientProps) {
     return (
       <main className="min-h-screen bg-background flex items-center justify-center">
         <div className="flex flex-col items-center gap-4">
-          <Loader2 className="w-8 h-8 text-[#00f3ff] animate-spin" />
+          <Loader2 className="w-8 h-8 text-neon-cyan animate-spin" />
           <p className="text-muted-foreground">Loading report...</p>
         </div>
       </main>
@@ -62,7 +62,7 @@ export function ReportClient({ scanId }: ReportClientProps) {
           </p>
           <button
             onClick={handleNewScan}
-            className="px-4 py-2 bg-[#00f3ff] text-background rounded-lg hover:bg-[#00f3ff]/90 transition-colors font-medium"
+            className="px-4 py-2 bg-neon-cyan text-background rounded-lg hover:bg-neon-cyan/90 transition-colors font-medium"
           >
             Start New Scan
           </button>
@@ -83,8 +83,8 @@ export function ReportClient({ scanId }: ReportClientProps) {
           backgroundSize: "60px 60px",
         }}
       />
-      <div className="fixed top-0 left-1/4 w-[600px] h-[600px] bg-[#00f3ff]/5 rounded-full blur-[150px] pointer-events-none" />
-      <div className="fixed bottom-0 right-1/4 w-[500px] h-[500px] bg-[#00f3ff]/3 rounded-full blur-[120px] pointer-events-none" />
+      <div className="fixed top-0 left-1/4 w-[600px] h-[600px] bg-neon-cyan/5 rounded-full blur-[150px] pointer-events-none" />
+      <div className="fixed bottom-0 right-1/4 w-[500px] h-[500px] bg-neon-cyan/3 rounded-full blur-[120px] pointer-events-none" />
 
       <DashboardView
         scanResult={scanResult}

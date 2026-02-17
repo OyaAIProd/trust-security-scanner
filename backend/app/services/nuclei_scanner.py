@@ -6,17 +6,16 @@ Based on vibe_security_scanner_fixed.py
 
 import asyncio
 import json
-import logging
 import os
 from datetime import datetime
 from pathlib import Path
 from typing import Optional, Callable
 
 from app.config import get_settings
+from app.logging_config import get_logger
 from app.models.schemas import ScanMode, ScanStatus
 
-# Setup logging
-logger = logging.getLogger(__name__)
+logger = get_logger(__name__)
 
 
 async def diagnose_nuclei_environment() -> dict:
@@ -46,7 +45,7 @@ async def diagnose_nuclei_environment() -> dict:
         stdout, stderr = await proc.communicate()
         version_output = (stdout or stderr).decode('utf-8', errors='ignore').strip()
         diagnostics["nuclei_version"] = version_output
-        print(f"[Diagnostics] Nuclei version: {version_output}")
+        logger.info("diagnostics_nuclei_version", version=version_output)
 
         # Check templates count
         proc = await asyncio.create_subprocess_exec(
@@ -58,14 +57,14 @@ async def diagnose_nuclei_environment() -> dict:
         stdout, stderr = await proc.communicate()
         templates = stdout.decode('utf-8', errors='ignore').strip().split('\n')
         diagnostics["templates_count"] = len([t for t in templates if t.strip()])
-        print(f"[Diagnostics] Templates count: {diagnostics['templates_count']}")
+        logger.info("diagnostics_templates_count", count=diagnostics["templates_count"])
 
         # Check templates directory
         templates_dir = Path("/root/nuclei-templates")
         diagnostics["templates_dir_exists"] = templates_dir.exists()
         if templates_dir.exists():
             subdirs = [d.name for d in templates_dir.iterdir() if d.is_dir()][:10]
-            print(f"[Diagnostics] Templates subdirs: {subdirs}")
+            logger.info("diagnostics_templates_subdirs", subdirs=subdirs)
 
         # Network test with curl
         proc = await asyncio.create_subprocess_exec(
@@ -75,11 +74,11 @@ async def diagnose_nuclei_environment() -> dict:
         )
         await proc.communicate()
         diagnostics["network_test"] = proc.returncode == 0
-        print(f"[Diagnostics] Network test: {diagnostics['network_test']}")
+        logger.info("diagnostics_network_test", success=diagnostics["network_test"])
 
     except Exception as e:
         diagnostics["errors"].append(str(e))
-        print(f"[Diagnostics] Error: {e}")
+        logger.error("diagnostics_error", error=str(e))
 
     return diagnostics
 
@@ -190,9 +189,7 @@ class NucleiScanner:
             on_progress(self._progress, self._current_stage)
 
         try:
-            # Log the command being executed
-            print(f"[NucleiScanner] Executing command: {' '.join(cmd)}")
-            logger.info(f"Executing Nuclei command: {' '.join(cmd)}")
+            logger.info("nuclei_executing", scan_id=self.scan_id, command=" ".join(cmd))
 
             # Set environment variables for Nuclei to work in non-interactive mode
             env = os.environ.copy()
@@ -220,7 +217,7 @@ class NucleiScanner:
                     timeout=timeout
                 )
             except asyncio.TimeoutError:
-                logger.warning(f"Scan timeout after {timeout}s, killing process")
+                logger.warning("nuclei_timeout", scan_id=self.scan_id, timeout_seconds=timeout)
                 process.kill()
                 stdout_data, stderr_data = await process.communicate()
                 timed_out = True
@@ -228,15 +225,13 @@ class NucleiScanner:
             # Log output for debugging
             if stdout_data:
                 output_text = stdout_data.decode('utf-8', errors='ignore')
-                print(f"[NucleiScanner] Nuclei stdout:\n{output_text[:3000]}")
-                logger.info(f"Nuclei output:\n{output_text[:2000]}")
+                logger.info("nuclei_stdout", scan_id=self.scan_id, output=output_text[:2000])
 
             if stderr_data:
                 stderr_text = stderr_data.decode('utf-8', errors='ignore')
-                print(f"[NucleiScanner] Nuclei stderr:\n{stderr_text[:3000]}")
-                logger.warning(f"Nuclei stderr:\n{stderr_text[:2000]}")
+                logger.warning("nuclei_stderr", scan_id=self.scan_id, output=stderr_text[:2000])
 
-            logger.info(f"Nuclei process return code: {process.returncode}")
+            logger.info("nuclei_process_exit", scan_id=self.scan_id, return_code=process.returncode)
 
             self._current_stage = "parsing"
             self._progress = 92
@@ -245,25 +240,21 @@ class NucleiScanner:
                 on_progress(self._progress, self._current_stage)
 
             # Parse results
-            logger.info(f"Checking output file: {output_file}")
-            print(f"[NucleiScanner] Checking output file: {output_file}")
+            logger.info("nuclei_parsing", scan_id=self.scan_id, output_file=str(output_file))
 
             # List all files in output directory for debugging
             if self.output_dir.exists():
-                files_in_dir = list(self.output_dir.iterdir())
-                print(f"[NucleiScanner] Files in output dir: {files_in_dir}")
+                files_in_dir = [str(f) for f in self.output_dir.iterdir()]
+                logger.debug("nuclei_output_dir_contents", files=files_in_dir)
 
             if output_file.exists():
                 file_size = output_file.stat().st_size
-                print(f"[NucleiScanner] Output file exists, size: {file_size} bytes")
-                logger.info(f"Output file exists, size: {file_size} bytes")
+                logger.info("nuclei_output_file", scan_id=self.scan_id, size_bytes=file_size)
                 if file_size > 0:
                     self._findings = self._parse_results(output_file)
-                    print(f"[NucleiScanner] Parsed {len(self._findings)} findings")
-                    logger.info(f"Parsed {len(self._findings)} findings")
+                    logger.info("nuclei_findings_parsed", scan_id=self.scan_id, count=len(self._findings))
             else:
-                print(f"[NucleiScanner] Output file does not exist: {output_file}")
-                logger.warning(f"Output file does not exist: {output_file}")
+                logger.warning("nuclei_output_missing", scan_id=self.scan_id, path=str(output_file))
 
             # 타임아웃 발생 + 결과 0개 = 스캔 실패로 처리
             if timed_out and len(self._findings) == 0:
@@ -350,7 +341,7 @@ class NucleiScanner:
                         continue
 
         except Exception as e:
-            print(f"Error parsing results: {e}")
+            logger.error("nuclei_parse_error", error=str(e))
 
         return findings
 
