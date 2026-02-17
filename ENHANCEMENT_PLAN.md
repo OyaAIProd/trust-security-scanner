@@ -1,7 +1,7 @@
 # Trust Security Scanner — 고도화 로드맵
 
-> **최종 업데이트**: 2026-02-16
-> **현재 버전**: P1 고도화 완료 (커밋 `d7cd324`)
+> **최종 업데이트**: 2026-02-17
+> **현재 버전**: P1 고도화 + 프로덕션 핫픽스 완료 (커밋 `e497c13`)
 > **롤백 포인트**: `v1.0.0-stable` 태그
 
 ---
@@ -136,6 +136,20 @@ URL을 입력하면 Nuclei로 취약점을 탐지하고, Claude AI가 한국어�
 
 - **영향**: 스크린리더 사용자가 서비스의 핵심 기능을 사용할 수 있게 됨. WCAG 2.1 Level A 기본 요건 충족에 근접.
 
+#### P1-7. 프로덕션 CORS 핫픽스 — 스캔 0% 버그 해결 (2026-02-17)
+
+- **문제**: P0-2에서 CORS를 `ALLOWED_ORIGINS` 환경변수로 제한했으나, Cloud Run 배포 워크플로우에 해당 환경변수가 누락되어 있었다. 결과적으로 프로덕션에서 `trust-security.vercel.app`의 모든 API 요청이 CORS에 의해 차단되어, 스캔 시작은 되지만 진행률이 영원히 0%에 머무는 현상 발생.
+- **해결**: `deploy-backend.yml`에 `ALLOWED_ORIGINS=https://trust-security.vercel.app` 환경변수 추가 + `main.py` 기본 오리진 목록에 프로덕션 도메인 포함 (이중 안전장치).
+- **영향**: 프로덕션 스캔이 정상 동작 (0% → 3% → 10% → 완료 확인됨).
+- **파일**: `.github/workflows/deploy-backend.yml`, `backend/app/main.py`
+
+#### P1-8. CSP connect-src 파싱 에러 수정 (2026-02-17)
+
+- **문제**: Vercel에 설정된 `NEXT_PUBLIC_API_URL` 환경변수에 trailing newline(`\n`)이 포함되어, CSP `connect-src` 디렉티브에 `%0A`가 삽입됨. 브라우저가 해당 소스를 무효로 처리하여 콘솔 에러 발생.
+- **해결**: `next.config.js`에서 `.trim()` 적용.
+- **영향**: CSP 파싱 에러 제거.
+- **파일**: `next.config.js`
+
 #### P1-6. 번들 최적화 — 초기 로딩 속도 개선
 
 - **문제**: 사용하지 않는 Radix UI 패키지 26개가 번들에 포함, recharts(차트 라이브러리)가 초기 로딩에 포함, framer-motion 전체가 로드됨.
@@ -196,6 +210,9 @@ URL을 입력하면 Nuclei로 취약점을 탐지하고, Claude AI가 한국어�
 ## 4. 커밋 히스토리 (고도화 관련)
 
 ```
+e497c13  fix: CSP connect-src 환경변수 줄바꿈 제거 (.trim())
+46fa5ab  fix: CORS 설정 수정 - production에서 trust-security.vercel.app 허용
+1c253c2  docs: 프로젝트 문서 정리 - outdated 문서 삭제 + ENHANCEMENT_PLAN 업데이트
 d7cd324  feat: P1 고도화 일괄 적용 - DashboardView 분할 + ARIA 접근성 + 번들 최적화 + BE 성능
 a63f1ae  feat: P0 고도화 일괄 적용 - BE 보안/성능 + FE 안정성/SEO + Growth UX
 428f9a6  docs: Trust 서비스 고도화 계획서 작성
