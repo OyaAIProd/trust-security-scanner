@@ -64,10 +64,10 @@ export function LandingView({ onStartScan, onStartRepoScan, onNavigateToMcp, onV
   useEffect(() => {
     setMyScanIds(getMyScanIds());
     getRecentScans(20)
-      .then((res) => setRecentScans(res.scans))
+      .then((res) => setRecentScans(res.items))
       .catch(() => {});
     getRecentRepoScans(20)
-      .then((res) => setRecentRepoScans(res.scans))
+      .then((res) => setRecentRepoScans(res.items))
       .catch(() => {});
   }, []);
 

@@ -109,7 +109,9 @@ export interface RecentScanItem {
 }
 
 export interface RecentScansResponse {
-  scans: RecentScanItem[];
+  items: RecentScanItem[];
+  next_cursor?: string | null;
+  has_more?: boolean;
 }
 
 // Scheduled scan
@@ -307,7 +309,9 @@ export interface RecentRepoScanItem {
 }
 
 export interface RecentRepoScansResponse {
-  scans: RecentRepoScanItem[];
+  items: RecentRepoScanItem[];
+  next_cursor?: string | null;
+  has_more?: boolean;
 }
 
 export const VULN_TYPE_CONFIGS: Record<RepoVulnType, { label: string; color: string; bgColor: string }> = {
