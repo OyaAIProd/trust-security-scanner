@@ -1,8 +1,8 @@
 # Trust Security Scanner — 고도화 로드맵
 
 > **최종 업데이트**: 2026-02-18
-> **현재 버전**: P2-9/P2-10 완료 (커밋 `9ec8dc7`)
-> **롤백 포인트**: `v1.0.0-stable` 태그 (P0 이전), `164e7a4` (P2 적용 직전)
+> **현재 버전**: Phase 1 Auth 완료 (커밋 `c33cbcf`)
+> **롤백 포인트**: `v1.0.0-stable` 태그 (P0 이전), `164e7a4` (P2 적용 직전), `27ed6b1` (P2-9/P2-10 완료 직전)
 
 ---
 
@@ -261,9 +261,21 @@ URL을 입력하면 Nuclei로 취약점을 탐지하고, Claude AI가 한국어�
 
 | # | 영역 | 작업 | 목적 | 난이도 | 상태 |
 |---|------|------|------|--------|------|
-| P2-1 | Full | Supabase Auth 기반 인증 | 사용자별 스캔 이력 관리, Rate Limit을 사용자 단위로 전환 | 높음 | 미착수 |
+| P2-1 | Full | Supabase Auth 기반 인증 | 사용자별 스캔 이력 관리, Rate Limit을 사용자 단위로 전환 | 높음 | **완료** |
 | P2-9 | Full | 리텐션 기능 | 주간 보안 리포트 이메일 (Resend API), 점수 트렌드 차트 | 높음 | **완료** |
 | P2-10 | FE | 온보딩 | 첫 방문 3단계 가이드 투어, 보안 용어 툴팁 | 중간 | **완료** |
+
+#### P2-1 완료 내역 — Phase 1 Auth (2026-02-18, 커밋 `c33cbcf`)
+- `backend/app/api/auth.py`: `get_current_user` (선택적) + `require_auth` (필수) FastAPI 의존성. Supabase `client.auth.get_user(token)` 검증.
+- `supabase_client.py`: `create_scan` / `create_repo_scan`에 `user_id: str | None = None` 파라미터 추가 → 스캔 레코드에 사용자 연결
+- `scan.py` / `repo_scan.py`: `start_scan` / `start_repo_scan`에 `Depends(get_current_user)` 추가 (비회원도 스캔 가능, 로그인 시 user_id 저장)
+- `supabase/migrations/001_auth_identity.sql`: `public.users` + `public.subscriptions` 테이블, RLS, `handle_new_user` 트리거, `scans`/`repo_scans`에 `user_id` 컬럼 추가 **(Supabase SQL 에디터에서 수동 실행 필요)**
+- `lib/supabase.ts`: `createBrowserClient` 팩토리
+- `app/auth/callback/route.ts`: GitHub OAuth 콜백 라우트 핸들러
+- `components/trust/AuthButton.tsx`: 헤더 GitHub 로그인/로그아웃 드롭다운 (아바타 + 이메일 표시)
+- `landing-view.tsx`: 헤더 nav에 AuthButton 추가
+- **Vercel 환경변수 추가 필요**: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`
+- **Supabase 설정 필요**: Dashboard → Authentication → Providers → GitHub OAuth 활성화
 
 #### P2-9 완료 내역 (2026-02-18)
 - `POST /api/cron/send-weekly-reports`: scheduled_scans 이메일 목록 기준 최근 7일 스캔 요약 발송 (`backend/app/main.py`)
@@ -293,7 +305,7 @@ URL을 입력하면 Nuclei로 취약점을 탐지하고, Claude AI가 한국어�
 |------|------|-----------|
 | `vulnerabilities.template_id` 인덱스 | 미존재 | 인덱스 추가 |
 | TEXT 타입 남용 (status, severity) | CHECK 미적용 | CHECK/ENUM 제약조건 추가 |
-| 사용자 테이블 | 미존재 | P2-1에서 Supabase Auth 연동 시 추가 |
+| 사용자 테이블 | **완료** | Phase 1에서 `public.users` + `public.subscriptions` 추가 (`001_auth_identity.sql`) |
 | soft delete | 미구현 | `deleted_at` 컬럼 고려 |
 
 ---
