@@ -1,7 +1,7 @@
 # Trust Security Scanner — 고도화 로드맵
 
-> **최종 업데이트**: 2026-02-17
-> **현재 버전**: P2 고도화 완료 (커밋 `53dc893`)
+> **최종 업데이트**: 2026-02-18
+> **현재 버전**: P2-9/P2-10 완료 (커밋 `9ec8dc7`)
 > **롤백 포인트**: `v1.0.0-stable` 태그 (P0 이전), `164e7a4` (P2 적용 직전)
 
 ---
@@ -259,11 +259,21 @@ URL을 입력하면 Nuclei로 취약점을 탐지하고, Claude AI가 한국어�
 
 ### P2 미완 (풀스택 기능)
 
-| # | 영역 | 작업 | 목적 | 난이도 |
-|---|------|------|------|--------|
-| P2-1 | Full | Supabase Auth 기반 인증 | 사용자별 스캔 이력 관리, Rate Limit을 사용자 단위로 전환 | 높음 |
-| P2-9 | Full | 리텐션 기능 | 주간 보안 리포트 이메일 (Resend API), 점수 트렌드 차트 | 높음 |
-| P2-10 | FE | 온보딩 | 첫 방문 3단계 가이드 투어, 보안 용어 툴팁 | 중간 |
+| # | 영역 | 작업 | 목적 | 난이도 | 상태 |
+|---|------|------|------|--------|------|
+| P2-1 | Full | Supabase Auth 기반 인증 | 사용자별 스캔 이력 관리, Rate Limit을 사용자 단위로 전환 | 높음 | 미착수 |
+| P2-9 | Full | 리텐션 기능 | 주간 보안 리포트 이메일 (Resend API), 점수 트렌드 차트 | 높음 | **완료** |
+| P2-10 | FE | 온보딩 | 첫 방문 3단계 가이드 투어, 보안 용어 툴팁 | 중간 | **완료** |
+
+#### P2-9 완료 내역 (2026-02-18)
+- `POST /api/cron/send-weekly-reports`: scheduled_scans 이메일 목록 기준 최근 7일 스캔 요약 발송 (`backend/app/main.py`)
+- `deploy-backend.yml`에 `RESEND_API_KEY` 환경변수 추가
+- `/history` 페이지: localStorage 스캔 이력 + 점수 트렌드 라인차트 (recharts, SSR off) + 이력 테이블 (`app/history/`)
+- `sitemap.ts`에 `/history` 추가
+
+#### P2-10 완료 내역 (2026-02-18)
+- `OnboardingTour` 컴포넌트: 3단계 모달 (Globe→Bot→Shield), `localStorage["trust_onboarding_done"]` 최초 방문 감지 (`components/trust/OnboardingTour.tsx`)
+- `VulnerabilityList`에 보안 용어 툴팁 10개 추가 (XSS, SSRF, SQLi, RCE, IDOR, LFI, Open Redirect, CSRF, XXE, SQL Injection)
 
 ### P3 — 장기
 
@@ -327,3 +337,38 @@ a63f1ae  feat: P0 고도화 일괄 적용 - BE 보안/성능 + FE 안정성/SEO 
 - 수정 파일: 42개 (BE 15, FE 20, 설정 7)
 - 신규 파일: 22개 (테스트 6, 컴포넌트 7, 유틸 2, 설정 3, SEO 2, 로깅 1, 에러핸들러 1)
 - 코드: +4,112 / -2,975 (순증 1,137줄 — 테스트 + 인프라 코드가 추가됨)
+
+
+
+---
+2/18(수) 오전 11:48 최종 작업내용 (전임자)
+전체 작업 요약                                                                    
+                                                                                      
+  1단계: 로컬 테스트                                                                  
+                                                                                      
+  - Frontend: npm run build 성공 (sitemap.xml, robots.txt 정적 생성)
+  - Backend: 94/94 pytest 통과 (2.13초)                                               
+                                                                                    
+  2단계: 커밋 & 배포 & 프로덕션 검증
+
+  - P2 일괄 커밋 (164e7a4): 42 files, +1682/-322
+  - 핫픽스 1 (53dc893): pydantic-settings allowed_origins list 파싱 오류 수정
+  - 핫픽스 2 (dfcd978): FE 응답 타입을 PaginatedResponse (items)에 맞게 수정
+  - 문서 커밋 (04a8270): ENHANCEMENT_PLAN 최신화 + outdated HANDOFF_DOCUMENT 삭제
+
+  프로덕션 검증:
+  - Backend Cloud Run: health, v1 endpoints, deprecation headers, RFC 7807 에러 모두
+  정상
+  - Frontend Vercel: 스캔 전 과정 (입력 → 진행 → 결과) Playwright로 end-to-end 검증
+  완료
+
+  3단계: 문서 최신화
+
+  - ENHANCEMENT_PLAN.md: P2 완료 기록, 후임자 주의사항 8개 항목 추가
+  - backend/HANDOFF_DOCUMENT.md: outdated (2026-01-29) → 삭제
+
+  발견 & 수정한 이슈 2건
+
+  1. pydantic-settings list 파싱: list[str] 필드가 JSON 파싱 시도 → str + @property로
+  해결
+  2. FE 응답 타입 불일치: backend가 {items} 반환하는데 FE가 {scans} 기대 → 타입 수정
