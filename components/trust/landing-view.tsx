@@ -11,6 +11,7 @@ import { GRADE_CONFIGS } from "@/lib/types";
 import type { RecentScanItem, RecentRepoScanItem } from "@/lib/types";
 import { validateUrl, validateGitHubUrl } from "@/lib/validators";
 import { formatTimeAgo, getTotalVulns } from "@/lib/formatters";
+import { AuthButton } from "@/components/trust/AuthButton";
 
 const SCAN_HISTORY_KEY = "trust_scan_ids";
 
@@ -142,6 +143,7 @@ export function LandingView({ onStartScan, onStartRepoScan, onNavigateToMcp, onV
             MCP Agent
             <ArrowRight className="w-4 h-4 ml-2" />
           </Button>
+          <AuthButton />
         </motion.nav>
       </header>
 

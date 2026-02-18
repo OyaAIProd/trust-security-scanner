@@ -31,13 +31,14 @@ class SupabaseService:
 
     # ==================== SCANS ====================
 
-    async def create_scan(self, scan_data: ScanCreate) -> dict:
+    async def create_scan(self, scan_data: ScanCreate, user_id: str | None = None) -> dict:
         """Create a new scan record"""
         result = await asyncio.to_thread(
             lambda: self.client.table("scans").insert({
                 "target_url": scan_data.target_url,
                 "scan_mode": scan_data.scan_mode,
                 "status": scan_data.status,
+                "user_id": user_id,
                 "created_at": datetime.utcnow().isoformat(),
             }).execute()
         )
@@ -424,7 +425,7 @@ class SupabaseService:
 
     # ==================== REPO SCANS ====================
 
-    async def create_repo_scan(self, scan_data: RepoScanCreate) -> dict:
+    async def create_repo_scan(self, scan_data: RepoScanCreate, user_id: str | None = None) -> dict:
         """Create a new repo scan record"""
         result = await asyncio.to_thread(
             lambda: self.client.table("repo_scans").insert({
@@ -433,6 +434,7 @@ class SupabaseService:
                 "branch": scan_data.branch,
                 "scan_type": scan_data.scan_type,
                 "status": scan_data.status,
+                "user_id": user_id,
                 "created_at": datetime.utcnow().isoformat(),
             }).execute()
         )

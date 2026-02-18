@@ -11,7 +11,7 @@ import re
 from datetime import datetime
 from typing import Optional
 
-from fastapi import APIRouter, HTTPException, BackgroundTasks
+from fastapi import APIRouter, HTTPException, BackgroundTasks, Depends, Request
 
 from app.logging_config import get_logger
 
@@ -30,6 +30,7 @@ from app.models.schemas import (
     PaginatedResponse,
 )
 from app.services.supabase_client import get_supabase_service
+from app.api.auth import get_current_user
 
 router = APIRouter(tags=["repo-scan"])
 
@@ -80,6 +81,7 @@ def _normalize_repo_url(url: str) -> str:
 async def start_repo_scan(
     request: RepoScanRequest,
     background_tasks: BackgroundTasks,
+    current_user=Depends(get_current_user),
 ):
     """
     Start a new GitHub repository security scan
@@ -103,8 +105,10 @@ async def start_repo_scan(
         status="pending",
     )
 
+    user_id = current_user.id if current_user else None
+
     try:
-        scan = await supabase.create_repo_scan(scan_data)
+        scan = await supabase.create_repo_scan(scan_data, user_id=user_id)
     except Exception as e:
         logger.error("repo_scan_create_failed", error=str(e), exc_info=True)
         raise HTTPException(status_code=500, detail="Failed to create repo scan")
