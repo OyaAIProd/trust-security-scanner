@@ -1,8 +1,8 @@
 # Trust Security Scanner — 고도화 로드맵
 
 > **최종 업데이트**: 2026-02-17
-> **현재 버전**: P1 고도화 + 프로덕션 핫픽스 완료 (커밋 `e497c13`)
-> **롤백 포인트**: `v1.0.0-stable` 태그
+> **현재 버전**: P2 고도화 완료 (커밋 `53dc893`)
+> **롤백 포인트**: `v1.0.0-stable` 태그 (P0 이전), `164e7a4` (P2 적용 직전)
 
 ---
 
@@ -18,6 +18,10 @@ URL을 입력하면 Nuclei로 취약점을 탐지하고, Claude AI가 한국어�
 | Database | Supabase (PostgreSQL + RLS) | Supabase Cloud |
 | AI | Anthropic Claude Sonnet 4 | API |
 | MCP | FastMCP, Streamable HTTP | Cloud Run |
+
+**프로덕션 URL**:
+- Frontend: `https://trust-security.vercel.app`
+- Backend: `https://trust-backend-knnd76vaqq-du.a.run.app`
 
 ---
 
@@ -136,20 +140,6 @@ URL을 입력하면 Nuclei로 취약점을 탐지하고, Claude AI가 한국어�
 
 - **영향**: 스크린리더 사용자가 서비스의 핵심 기능을 사용할 수 있게 됨. WCAG 2.1 Level A 기본 요건 충족에 근접.
 
-#### P1-7. 프로덕션 CORS 핫픽스 — 스캔 0% 버그 해결 (2026-02-17)
-
-- **문제**: P0-2에서 CORS를 `ALLOWED_ORIGINS` 환경변수로 제한했으나, Cloud Run 배포 워크플로우에 해당 환경변수가 누락되어 있었다. 결과적으로 프로덕션에서 `trust-security.vercel.app`의 모든 API 요청이 CORS에 의해 차단되어, 스캔 시작은 되지만 진행률이 영원히 0%에 머무는 현상 발생.
-- **해결**: `deploy-backend.yml`에 `ALLOWED_ORIGINS=https://trust-security.vercel.app` 환경변수 추가 + `main.py` 기본 오리진 목록에 프로덕션 도메인 포함 (이중 안전장치).
-- **영향**: 프로덕션 스캔이 정상 동작 (0% → 3% → 10% → 완료 확인됨).
-- **파일**: `.github/workflows/deploy-backend.yml`, `backend/app/main.py`
-
-#### P1-8. CSP connect-src 파싱 에러 수정 (2026-02-17)
-
-- **문제**: Vercel에 설정된 `NEXT_PUBLIC_API_URL` 환경변수에 trailing newline(`\n`)이 포함되어, CSP `connect-src` 디렉티브에 `%0A`가 삽입됨. 브라우저가 해당 소스를 무효로 처리하여 콘솔 에러 발생.
-- **해결**: `next.config.js`에서 `.trim()` 적용.
-- **영향**: CSP 파싱 에러 제거.
-- **파일**: `next.config.js`
-
 #### P1-6. 번들 최적화 — 초기 로딩 속도 개선
 
 - **문제**: 사용하지 않는 Radix UI 패키지 26개가 번들에 포함, recharts(차트 라이브러리)가 초기 로딩에 포함, framer-motion 전체가 로드됨.
@@ -165,24 +155,115 @@ URL을 입력하면 Nuclei로 취약점을 탐지하고, Claude AI가 한국어�
 
 - **영향**: 초기 JavaScript 번들 크기 감소 → 첫 페이지 로딩 속도 개선. 특히 모바일 환경에서 체감 차이가 크다.
 
+#### P1-7. 프로덕션 CORS 핫픽스 — 스캔 0% 버그 해결 (2026-02-17)
+
+- **문제**: P0-2에서 CORS를 `ALLOWED_ORIGINS` 환경변수로 제한했으나, Cloud Run 배포 워크플로우에 해당 환경변수가 누락되어 있었다. 결과적으로 프로덕션에서 `trust-security.vercel.app`의 모든 API 요청이 CORS에 의해 차단되어, 스캔 시작은 되지만 진행률이 영원히 0%에 머무는 현상 발생.
+- **해결**: `deploy-backend.yml`에 `ALLOWED_ORIGINS=https://trust-security.vercel.app` 환경변수 추가 + `main.py` 기본 오리진 목록에 프로덕션 도메인 포함 (이중 안전장치).
+- **영향**: 프로덕션 스캔이 정상 동작 (0% → 3% → 10% → 완료 확인됨).
+- **파일**: `.github/workflows/deploy-backend.yml`, `backend/app/main.py`
+
+#### P1-8. CSP connect-src 파싱 에러 수정 (2026-02-17)
+
+- **문제**: Vercel에 설정된 `NEXT_PUBLIC_API_URL` 환경변수에 trailing newline(`\n`)이 포함되어, CSP `connect-src` 디렉티브에 `%0A`가 삽입됨. 브라우저가 해당 소스를 무효로 처리하여 콘솔 에러 발생.
+- **해결**: `next.config.js`에서 `.trim()` 적용.
+- **영향**: CSP 파싱 에러 제거.
+- **파일**: `next.config.js`
+
+---
+
+### P2 — 코드 인프라 + API 표준화 + FE 정리 (2026-02-17 완료)
+
+> P2의 목적: **백엔드 인프라를 프로덕션 수준으로 격상하고, 프론트엔드 코드 품질을 높이며, 테스트 안전망을 확보.**
+> 구조화 로깅, 설정 관리, API 버전 관리, 에러 표준화는 서비스가 안정적으로 운영되기 위한 필수 인프라다.
+
+#### P2-2. pytest 통합 테스트 — 핵심 로직 안전망 확보
+
+- **문제**: 테스트가 0건. 점수 계산, URL 검증, AI 응답 파싱 등 핵심 로직이 리팩토링 시 깨지는지 알 수 없었다.
+- **해결**: 94개 pytest 테스트 작성 (전량 통과, 2.13초).
+
+  | 테스트 모듈 | 테스트 수 | 대상 |
+  |-------------|-----------|------|
+  | `test_score.py` | 20 | `calculate_score()` — 등급, 캡, INFO 오버라이드, edge case |
+  | `test_validators.py` | 15 | `validate_scan_target()` — URL, 차단 호스트, private IP, SSRF |
+  | `test_claude_analyzer.py` | 22 | AI 응답 파싱, markdown 코드블록, category/complexity 정규화 |
+  | `test_nuclei_scanner.py` | 15 | JSONL 파싱, 명령어 빌드, 스캔 모드 설정 |
+  | `test_supabase_client.py` | 22 | summary 계산, percentile, mock CRUD |
+
+- **영향**: `python3 -m pytest tests/`로 핵심 로직 검증 가능. 외부 서비스 의존 없이 전량 로컬 실행.
+- **파일**: `backend/tests/` (6개 신규), `backend/requirements.txt`
+
+#### P2-3. API 설계 개선 — v1 prefix, cursor 페이지네이션, RFC 7807
+
+- **문제**: API에 버전 관리 없음, offset 페이지네이션(비효율), 에러 형식 비표준.
+- **해결**:
+  1. **`/api/v1/` prefix**: 모든 라우트를 `/api/v1/`과 `/api/`에 이중 등록. Legacy `/api/` 라우트에 `Deprecation: true`, `Sunset: 2026-06-01` 헤더 자동 추가.
+  2. **Cursor 페이지네이션**: `GET /api/v1/scans/recent?cursor=...&limit=20` → `{items, next_cursor, has_more}` 응답. Base64 인코딩된 `(created_at, id)` 커서로 안정적인 순서 보장.
+  3. **RFC 7807 에러**: `application/problem+json` 콘텐츠 타입, `{type, title, status, detail, instance}` 표준 형식.
+- **영향**: 프론트엔드는 기존 `/api/` 경로 그대로 사용 가능 (하위 호환). 새 클라이언트는 `/api/v1/` 사용 권장.
+- **파일**: `main.py`, `scan.py`, `repo_scan.py`, `analyze.py`, `badge.py`, `schemas.py`, `supabase_client.py`, `error_handlers.py` (신규)
+
+#### P2-4. 구조화 로깅 — Cloud Logging 연동
+
+- **문제**: `print()` 기반 로깅. Cloud Logging에서 구조화된 검색/필터링 불가. 에러 발생 시 context(scan_id, client_ip 등) 부재.
+- **해결**: `structlog` 도입. 프로덕션에서 JSON 출력, 개발에서 컬러 콘솔 출력.
+
+  ```python
+  # Before
+  print(f"Scan started: {scan_id}")
+
+  # After
+  logger.info("scan_started", scan_id=scan_id, target=url, mode=mode)
+  ```
+
+- **영향**: Cloud Logging에서 `jsonPayload.scan_id = "abc-123"`으로 특정 스캔의 전체 로그를 추적 가능.
+- **파일**: `logging_config.py` (신규), `main.py`, `scan.py`, `repo_scan.py`, `analyze.py`, `nuclei_scanner.py`, `notifier.py`, `scheduler.py`
+
+#### P2-5. Config 개선 — pydantic-settings BaseSettings
+
+- **문제**: `config.py`가 `os.getenv()`로 개별 변수를 읽는 방식. 타입 검증 없음, 필수 값 누락 시 런타임 에러.
+- **해결**: `pydantic-settings.BaseSettings`로 전환. 타입 자동 변환, `.env` 파일 지원, 환경별 설정 분리.
+- **주의사항**: `list[str]` 타입 필드는 pydantic-settings가 JSON 파싱을 시도하므로, `ALLOWED_ORIGINS` 같은 comma-separated 환경변수는 `str` 타입 + `@property`로 처리해야 한다 (P2 배포 시 이 문제로 한 번 롤백됨).
+- **파일**: `config.py`
+
+#### P2-6. CSS 변수 기반 색상 시스템 — 하드코딩 77곳 제거
+
+- **문제**: `#00f3ff` (네온 시안) 등 색상값이 12개 컴포넌트에 77곳 이상 하드코딩. 색상 변경 시 모든 파일을 수작업으로 수정해야 했다.
+- **해결**:
+  1. `globals.css :root`에 CSS 커스텀 프로퍼티 정의 (`--neon-cyan`, `--severity-critical` 등)
+  2. `tailwind.config.ts`에 `neon`, `severity` 색상 그룹 매핑
+  3. 모든 하드코딩된 hex 값을 `text-neon-cyan`, `bg-severity-critical` 등 Tailwind 클래스로 교체
+- **영향**: 색상 변경이 CSS 변수 1곳 수정으로 전체 반영. 다크모드 대응 구조 기반 마련.
+- **파일**: `globals.css`, `tailwind.config.ts`, 12개 컴포넌트 파일
+
+#### P2-7. sitemap.xml + robots.txt — SEO 완성
+
+- **문제**: 검색 엔진이 사이트 구조를 파악할 수 없었다.
+- **해결**: Next.js App Router의 `MetadataRoute` 타입 활용.
+  - `app/sitemap.ts`: `/`, `/report` 경로 포함
+  - `app/robots.ts`: `Allow: /`, `Disallow: /api/`, `Sitemap: https://trust-security.vercel.app/sitemap.xml`
+- **영향**: Google/Bing 등 검색 엔진이 사이트 구조를 정확하게 크롤링. 프로덕션에서 정적 생성 확인됨.
+- **파일**: `app/sitemap.ts` (신규), `app/robots.ts` (신규)
+
+#### P2-8. 유틸 함수 정리 — 코드 중복 제거
+
+- **문제**: URL 검증, 날짜 포맷 등 유틸 함수가 `landing-view.tsx` 등에 인라인 정의. 동일 로직이 여러 곳에 중복.
+- **해결**:
+  - `lib/validators.ts`: URL 검증, GitHub URL 파싱
+  - `lib/formatters.ts`: 시간 표시, 취약점 합계 계산
+- **영향**: 컴포넌트 코드 간결화, 유틸 함수 단독 테스트 가능.
+- **파일**: `lib/validators.ts` (신규), `lib/formatters.ts` (신규), `landing-view.tsx`
+
 ---
 
 ## 3. 남은 작업
 
-### P2 — 중기 고도화
+### P2 미완 (풀스택 기능)
 
-| # | 영역 | 작업 | 목적 |
-|---|------|------|------|
-| P2-1 | BE | Supabase Auth 기반 인증 | 사용자별 스캔 이력 관리, Rate Limit을 사용자 단위로 전환 |
-| P2-2 | BE | pytest 통합 테스트 | calculate_score, validate_scan_target, AI 응답 파싱 등 핵심 로직 검증 |
-| P2-3 | BE | API 설계 개선 | `/api/v1/` 버전 prefix, cursor 페이지네이션, RFC 7807 에러 표준화 |
-| P2-4 | BE | 구조화 로깅 | `structlog` 도입, `print()` 제거, Cloud Logging JSON 연동 |
-| P2-5 | BE | Config 개선 | `pydantic-settings.BaseSettings` 전환, 환경별 설정 분리 |
-| P2-6 | FE | 색상 시스템 통일 | `#00f3ff` 하드코딩 30+ 곳 → CSS 변수/Tailwind 커스텀 색상 |
-| P2-7 | FE | sitemap.xml + robots.txt | `app/sitemap.ts`, `app/robots.ts` 추가로 SEO 완성 |
-| P2-8 | FE | 유틸 함수 정리 | landing-view.tsx 내 유틸 → `lib/validators.ts`, `lib/formatters.ts` |
-| P2-9 | Growth | 리텐션 기능 | 주간 보안 리포트 이메일 (Resend API), 점수 트렌드 차트 |
-| P2-10 | Growth | 온보딩 | 첫 방문 3단계 가이드 투어, 보안 용어 툴팁 |
+| # | 영역 | 작업 | 목적 | 난이도 |
+|---|------|------|------|--------|
+| P2-1 | Full | Supabase Auth 기반 인증 | 사용자별 스캔 이력 관리, Rate Limit을 사용자 단위로 전환 | 높음 |
+| P2-9 | Full | 리텐션 기능 | 주간 보안 리포트 이메일 (Resend API), 점수 트렌드 차트 | 높음 |
+| P2-10 | FE | 온보딩 | 첫 방문 3단계 가이드 투어, 보안 용어 툴팁 | 중간 |
 
 ### P3 — 장기
 
@@ -207,9 +288,33 @@ URL을 입력하면 Nuclei로 취약점을 탐지하고, Claude AI가 한국어�
 
 ---
 
-## 4. 커밋 히스토리 (고도화 관련)
+## 4. 후임자를 위한 주의사항
+
+### 배포 관련
+
+1. **ALLOWED_ORIGINS 환경변수**: `deploy-backend.yml`에 반드시 포함해야 함. 누락 시 프론트엔드 API 호출이 CORS로 전량 차단됨 (P1-7에서 한 번 겪음).
+2. **pydantic-settings와 list 타입**: `list[str]` 필드에 plain string 환경변수를 넣으면 JSON 파싱 에러 발생. `str` 타입 + property 패턴 사용 (P2-5 배포 시 한 번 겪음).
+3. **Vercel 환경변수 trim**: `NEXT_PUBLIC_API_URL` 등 Vercel 환경변수에 trailing newline이 포함될 수 있음. `next.config.js`에서 `.trim()` 필수.
+
+### 아키텍처 관련
+
+4. **API 이중 라우팅**: 현재 `/api/`와 `/api/v1/` 모두 동일 핸들러를 호출. 프론트엔드는 `/api/`를 사용 중. `/api/v1/`으로 전환 후 legacy 라우트는 2026-06-01 이후 제거 예정.
+5. **structlog 초기화 타이밍**: `get_logger()`는 모듈 수준에서 호출 가능하나, `setup_logging()`은 lifespan 내에서 호출됨. 앱 시작 전 로그는 structlog 기본 설정으로 출력됨.
+6. **프론트엔드 색상**: `text-neon-cyan`, `bg-severity-critical` 등 커스텀 Tailwind 클래스 사용. `tailwind.config.ts`와 `globals.css :root` 참조.
+
+### 테스트
+
+7. **pytest 실행**: `cd backend && python3.11 -m pytest tests/ -v`
+8. **외부 서비스 mock**: 모든 테스트는 unittest.mock으로 Supabase/Anthropic/DNS를 mock 처리. 실제 API 키 불필요.
+
+---
+
+## 5. 커밋 히스토리 (고도화 관련)
 
 ```
+53dc893  fix: pydantic-settings allowed_origins 파싱 오류 수정
+164e7a4  feat: P2 고도화 일괄 적용 - BE 인프라/API 표준화 + FE 색상/SEO/유틸 + 테스트
+e3cf34d  docs: ENHANCEMENT_PLAN에 CORS/CSP 핫픽스 기록 추가
 e497c13  fix: CSP connect-src 환경변수 줄바꿈 제거 (.trim())
 46fa5ab  fix: CORS 설정 수정 - production에서 trust-security.vercel.app 허용
 1c253c2  docs: 프로젝트 문서 정리 - outdated 문서 삭제 + ENHANCEMENT_PLAN 업데이트
@@ -218,7 +323,7 @@ a63f1ae  feat: P0 고도화 일괄 적용 - BE 보안/성능 + FE 안정성/SEO 
 428f9a6  docs: Trust 서비스 고도화 계획서 작성
 ```
 
-**변경 규모 (P0 + P1 합산)**:
-- 수정 파일: 25개 (BE 8, FE 17)
-- 신규 파일: 9개 (dashboard 서브 컴포넌트 7 + barrel + OG 이미지)
-- 코드: +2,430 / -2,653 (순감 223줄 — 분할·정리로 총량이 줄었음)
+**변경 규모 (P0 + P1 + P2 합산)**:
+- 수정 파일: 42개 (BE 15, FE 20, 설정 7)
+- 신규 파일: 22개 (테스트 6, 컴포넌트 7, 유틸 2, 설정 3, SEO 2, 로깅 1, 에러핸들러 1)
+- 코드: +4,112 / -2,975 (순증 1,137줄 — 테스트 + 인프라 코드가 추가됨)
