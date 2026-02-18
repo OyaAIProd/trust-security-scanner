@@ -67,7 +67,8 @@ jobs:
             --set-env-vars "SUPABASE_SERVICE_ROLE_KEY=${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}" \
             --set-env-vars "CLAUDE_API_KEY=${{ secrets.CLAUDE_API_KEY }}" \
             --set-env-vars "ENVIRONMENT=production" \
-            --set-env-vars "ALLOWED_ORIGINS=https://trust-security.vercel.app"
+            --set-env-vars "ALLOWED_ORIGINS=https://trust-security.vercel.app" \
+            --set-env-vars "RESEND_API_KEY=${{ secrets.RESEND_API_KEY }}"
 
       - name: Show Cloud Run URL
         run: |

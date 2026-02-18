@@ -8,6 +8,7 @@ import { DashboardView } from "@/components/trust/dashboard-view";
 import { MCPView } from "@/components/trust/mcp-view";
 import type { ScanResult, RepoScanResult } from "@/lib/types";
 import { startScan, getScanStatus, startRepoScan, getRepoScanStatus } from "@/lib/api";
+import { OnboardingTour } from "@/components/trust/OnboardingTour";
 
 export type AppState = "landing" | "scanning" | "dashboard" | "mcp";
 
@@ -118,6 +119,7 @@ export function ClientApp() {
 
   return (
     <main className="min-h-screen bg-background overflow-hidden relative" aria-live="polite">
+      <OnboardingTour />
       {/* Background grid pattern */}
       <div
         className="fixed inset-0 opacity-[0.02] pointer-events-none"

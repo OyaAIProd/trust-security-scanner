@@ -218,6 +218,88 @@ async def cron_run_schedules(request: Request):
     return {"status": "ok", "triggered": triggered}
 
 
+@app.post("/api/cron/send-weekly-reports")
+async def cron_send_weekly_reports(request: Request):
+    """
+    Send weekly security report emails to users who have scheduled scans with email notifications.
+    Protected by admin secret in production.
+    """
+    settings = get_settings()
+
+    if settings.environment == "production":
+        admin_secret = request.headers.get("X-Admin-Secret", "")
+        if not settings.admin_secret or admin_secret != settings.admin_secret:
+            raise HTTPException(status_code=403, detail="Forbidden")
+
+    from datetime import datetime, timedelta
+    from app.services.supabase_client import get_supabase_service
+    from app.services.notifier import send_email_notification
+
+    supabase = get_supabase_service()
+    emails_sent = 0
+    errors = 0
+
+    try:
+        # 1. Get all scheduled scans with notification_email set
+        schedules = await asyncio.to_thread(
+            lambda: supabase.client.table("scheduled_scans")
+            .select("target_url, notification_email")
+            .not_.is_("notification_email", "null")
+            .eq("enabled", True)
+            .execute()
+        )
+        rows = schedules.data or []
+
+        # 2. Group target_urls by email
+        email_targets: dict[str, list[str]] = {}
+        for row in rows:
+            email = row["notification_email"]
+            url = row["target_url"]
+            email_targets.setdefault(email, []).append(url)
+
+        # 3. For each email, get recent completed scans for their targets
+        seven_days_ago = (datetime.utcnow() - timedelta(days=7)).isoformat()
+
+        for email, target_urls in email_targets.items():
+            try:
+                for target_url in target_urls:
+                    scans_result = await asyncio.to_thread(
+                        lambda url=target_url: supabase.client.table("scans")
+                        .select("id, target_url, score, grade, summary, completed_at")
+                        .eq("target_url", url)
+                        .eq("status", "completed")
+                        .gte("completed_at", seven_days_ago)
+                        .order("completed_at", desc=True)
+                        .limit(1)
+                        .execute()
+                    )
+                    recent_scans = scans_result.data or []
+
+                    if recent_scans:
+                        scan = recent_scans[0]
+                        scan_result = {
+                            "scan_id": scan["id"],
+                            "target_url": scan["target_url"],
+                            "score": scan.get("score"),
+                            "grade": scan.get("grade"),
+                            "summary": scan.get("summary", {}),
+                        }
+                        await send_email_notification(email, scan_result)
+                        emails_sent += 1
+                        logger.info("weekly_report_sent", email=email, target_url=target_url)
+
+            except Exception as e:
+                errors += 1
+                logger.error("weekly_report_email_failed", email=email, error=str(e))
+
+    except Exception as e:
+        logger.error("weekly_report_cron_failed", error=str(e))
+        errors += 1
+
+    logger.info("weekly_report_cron_completed", emails_sent=emails_sent, errors=errors)
+    return {"status": "ok", "emails_sent": emails_sent, "errors": errors}
+
+
 if __name__ == "__main__":
     import uvicorn
     uvicorn.run(app, host="0.0.0.0", port=8080)
