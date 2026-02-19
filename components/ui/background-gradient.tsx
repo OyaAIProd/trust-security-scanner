@@ -49,7 +49,7 @@ export function BackgroundGradient({
         }}
       />
       {/* Content — opaque background to block gradient bleed */}
-      <div className={cn("relative rounded-2xl bg-[oklch(0.12_0.01_260)]", className)}>
+      <div className={cn("relative rounded-2xl bg-[oklch(0.12_0.01_260)] h-full", className)}>
         {children}
       </div>
     </div>

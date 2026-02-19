@@ -79,14 +79,14 @@ export function ScoreCard({ score, grade, summaryCards }: ScoreCardProps) {
       </BackgroundGradient>
 
       {/* Summary Cards */}
-      <div className="lg:col-span-3 grid grid-cols-1 sm:grid-cols-3 gap-4 content-start">
+      <div className="lg:col-span-3 grid grid-cols-1 sm:grid-cols-3 gap-4">
         {summaryCards.map((card, index) => (
-          <BackgroundGradient key={card.title}>
+          <BackgroundGradient key={card.title} containerClassName="h-full">
             <motion.div
               initial={{ opacity: 0, y: 20 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.4, delay: 0.2 + index * 0.1 }}
-              className="rounded-2xl p-6"
+              className="rounded-2xl p-6 h-full flex flex-col justify-center"
             >
               <div
                 className={`w-12 h-12 ${card.bgColor} rounded-xl flex items-center justify-center mb-4`}
