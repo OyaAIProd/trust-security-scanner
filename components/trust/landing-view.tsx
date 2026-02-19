@@ -2,14 +2,11 @@
 
 import React from "react"
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useCallback } from "react";
 import Link from "next/link";
 import { motion } from "framer-motion";
-import { Shield, Github, Globe, Sparkles, Lock, Zap, Bot, BarChart3, GitBranch } from "lucide-react";
+import { Shield, Github, Globe, Sparkles, Lock, Zap, Bot } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { getCommunityStats } from "@/lib/api";
-import type { CommunityStats } from "@/lib/api";
-import { GRADE_CONFIGS } from "@/lib/types";
 import { validateUrl, validateGitHubUrl } from "@/lib/validators";
 import { AuthButton } from "@/components/trust/AuthButton";
 import { UpgradeModal } from "@/components/trust/UpgradeModal";
@@ -48,18 +45,11 @@ export function LandingView({ onStartScan, onStartRepoScan, onNavigateToMcp }: L
   const [urlError, setUrlError] = useState<string | null>(null);
   const [scanTab, setScanTab] = useState<"url" | "github">("url");
   const [branchValue, setBranchValue] = useState("main");
-  const [communityStats, setCommunityStats] = useState<CommunityStats | null>(null);
 
   const handleInputChange = useCallback((value: string) => {
     setInputValue(value);
     if (urlError) setUrlError(null);
   }, [urlError]);
-
-  useEffect(() => {
-    getCommunityStats()
-      .then(setCommunityStats)
-      .catch(() => {});
-  }, []);
 
   const isInputValid = inputValue.trim()
     ? scanTab === "github"
@@ -385,51 +375,6 @@ export function LandingView({ onStartScan, onStartRepoScan, onNavigateToMcp }: L
           ))}
         </motion.div>
 
-        {/* Community Stats Banner */}
-        {communityStats && communityStats.total_scans > 0 && (
-          <motion.div
-            initial={{ opacity: 0, y: 16 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.4, delay: 0.4 }}
-            className="w-full max-w-3xl mx-auto mt-20 px-4"
-          >
-            <div className="glass rounded-2xl p-6">
-              <div className="flex items-center justify-center gap-3 mb-5">
-                <BarChart3 className="w-5 h-5 text-neon-cyan" />
-                <h2 className="text-lg font-semibold text-foreground">Community Stats</h2>
-              </div>
-              <div className="grid grid-cols-3 gap-6 text-center">
-                <div>
-                  <div className="flex items-center justify-center gap-2 mb-1">
-                    <Globe className="w-4 h-4 text-muted-foreground" />
-                    <span className="text-xs text-muted-foreground uppercase tracking-wider">URL Scans</span>
-                  </div>
-                  <p className="text-2xl font-bold text-foreground">
-                    {communityStats.total_url_scans.toLocaleString()}
-                  </p>
-                </div>
-                <div>
-                  <div className="flex items-center justify-center gap-2 mb-1">
-                    <GitBranch className="w-4 h-4 text-muted-foreground" />
-                    <span className="text-xs text-muted-foreground uppercase tracking-wider">Repo Scans</span>
-                  </div>
-                  <p className="text-2xl font-bold text-foreground">
-                    {communityStats.total_repo_scans.toLocaleString()}
-                  </p>
-                </div>
-                <div>
-                  <div className="flex items-center justify-center gap-2 mb-1">
-                    <Shield className="w-4 h-4 text-muted-foreground" />
-                    <span className="text-xs text-muted-foreground uppercase tracking-wider">Avg Grade</span>
-                  </div>
-                  <p className={`text-2xl font-bold ${communityStats.avg_grade ? (GRADE_CONFIGS[communityStats.avg_grade]?.color || "text-foreground") : "text-foreground"}`}>
-                    {communityStats.avg_grade || "—"}
-                  </p>
-                </div>
-              </div>
-            </div>
-          </motion.div>
-        )}
       </div>
 
       {/* Footer */}
