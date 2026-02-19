@@ -5,13 +5,12 @@ import React from "react"
 import { useState, useEffect, useCallback } from "react";
 import Link from "next/link";
 import { motion } from "framer-motion";
-import { Shield, Github, Globe, Sparkles, Lock, Zap, Bot, Clock, ExternalLink } from "lucide-react";
+import { Shield, Github, Globe, Sparkles, Lock, Zap, Bot, BarChart3, GitBranch } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { getRecentScans, getRecentRepoScans } from "@/lib/api";
+import { getCommunityStats } from "@/lib/api";
+import type { CommunityStats } from "@/lib/api";
 import { GRADE_CONFIGS } from "@/lib/types";
-import type { RecentScanItem, RecentRepoScanItem } from "@/lib/types";
 import { validateUrl, validateGitHubUrl } from "@/lib/validators";
-import { formatTimeAgo, getTotalVulns } from "@/lib/formatters";
 import { AuthButton } from "@/components/trust/AuthButton";
 import { UpgradeModal } from "@/components/trust/UpgradeModal";
 import { useSubscription } from "@/lib/subscription";
@@ -33,15 +32,6 @@ export function saveScanToHistory(scanId: string) {
   }
 }
 
-function getMyScanIds(): string[] {
-  try {
-    const stored = localStorage.getItem(SCAN_HISTORY_KEY);
-    return stored ? JSON.parse(stored) : [];
-  } catch {
-    return [];
-  }
-}
-
 interface LandingViewProps {
   onStartScan: (target: string) => void | Promise<void>;
   onStartRepoScan?: (repoUrl: string, branch: string) => void | Promise<void>;
@@ -50,18 +40,15 @@ interface LandingViewProps {
   onViewRepoReport?: (scanId: string) => void;
 }
 
-export function LandingView({ onStartScan, onStartRepoScan, onNavigateToMcp, onViewReport, onViewRepoReport }: LandingViewProps) {
+export function LandingView({ onStartScan, onStartRepoScan, onNavigateToMcp }: LandingViewProps) {
   const [inputValue, setInputValue] = useState("");
   const [isFocused, setIsFocused] = useState(false);
   const [upgradeOpen, setUpgradeOpen] = useState(false);
   const subscription = useSubscription();
   const [urlError, setUrlError] = useState<string | null>(null);
-  const [recentScans, setRecentScans] = useState<RecentScanItem[]>([]);
-  const [historyTab, setHistoryTab] = useState<"all" | "mine">("all");
-  const [myScanIds, setMyScanIds] = useState<string[]>([]);
   const [scanTab, setScanTab] = useState<"url" | "github">("url");
   const [branchValue, setBranchValue] = useState("main");
-  const [recentRepoScans, setRecentRepoScans] = useState<RecentRepoScanItem[]>([]);
+  const [communityStats, setCommunityStats] = useState<CommunityStats | null>(null);
 
   const handleInputChange = useCallback((value: string) => {
     setInputValue(value);
@@ -69,18 +56,10 @@ export function LandingView({ onStartScan, onStartRepoScan, onNavigateToMcp, onV
   }, [urlError]);
 
   useEffect(() => {
-    setMyScanIds(getMyScanIds());
-    getRecentScans(20)
-      .then((res) => setRecentScans(res.items))
-      .catch(() => {});
-    getRecentRepoScans(20)
-      .then((res) => setRecentRepoScans(res.items))
+    getCommunityStats()
+      .then(setCommunityStats)
       .catch(() => {});
   }, []);
-
-  const displayedScans = historyTab === "mine"
-    ? recentScans.filter((s) => myScanIds.includes(s.scan_id))
-    : recentScans;
 
   const isInputValid = inputValue.trim()
     ? scanTab === "github"
@@ -406,192 +385,48 @@ export function LandingView({ onStartScan, onStartRepoScan, onNavigateToMcp, onV
           ))}
         </motion.div>
 
-        {/* Recent Scans Section */}
-        {recentScans.length > 0 && (
+        {/* Community Stats Banner */}
+        {communityStats && communityStats.total_scans > 0 && (
           <motion.div
             initial={{ opacity: 0, y: 16 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.4, delay: 0.4 }}
-            className="w-full max-w-5xl mx-auto mt-20 px-4"
+            className="w-full max-w-3xl mx-auto mt-20 px-4"
           >
-            <div className="flex items-center justify-between mb-6">
-              <div className="flex items-center gap-3">
-                <Clock className="w-5 h-5 text-neon-cyan" />
-                <h2 className="text-xl font-semibold text-foreground">Recent Scans</h2>
+            <div className="glass rounded-2xl p-6">
+              <div className="flex items-center justify-center gap-3 mb-5">
+                <BarChart3 className="w-5 h-5 text-neon-cyan" />
+                <h2 className="text-lg font-semibold text-foreground">Community Stats</h2>
               </div>
-              <div className="flex gap-1 glass rounded-lg p-1" role="tablist" aria-label="Scan history filter">
-                <button
-                  onClick={() => setHistoryTab("all")}
-                  role="tab"
-                  aria-selected={historyTab === "all"}
-                  className={`px-3 py-1.5 rounded-md text-sm transition-colors ${
-                    historyTab === "all"
-                      ? "bg-neon-cyan/20 text-neon-cyan"
-                      : "text-muted-foreground hover:text-foreground"
-                  }`}
-                >
-                  All
-                </button>
-                <button
-                  onClick={() => setHistoryTab("mine")}
-                  role="tab"
-                  aria-selected={historyTab === "mine"}
-                  className={`px-3 py-1.5 rounded-md text-sm transition-colors ${
-                    historyTab === "mine"
-                      ? "bg-neon-cyan/20 text-neon-cyan"
-                      : "text-muted-foreground hover:text-foreground"
-                  }`}
-                >
-                  My Scans
-                </button>
+              <div className="grid grid-cols-3 gap-6 text-center">
+                <div>
+                  <div className="flex items-center justify-center gap-2 mb-1">
+                    <Globe className="w-4 h-4 text-muted-foreground" />
+                    <span className="text-xs text-muted-foreground uppercase tracking-wider">URL Scans</span>
+                  </div>
+                  <p className="text-2xl font-bold text-foreground">
+                    {communityStats.total_url_scans.toLocaleString()}
+                  </p>
+                </div>
+                <div>
+                  <div className="flex items-center justify-center gap-2 mb-1">
+                    <GitBranch className="w-4 h-4 text-muted-foreground" />
+                    <span className="text-xs text-muted-foreground uppercase tracking-wider">Repo Scans</span>
+                  </div>
+                  <p className="text-2xl font-bold text-foreground">
+                    {communityStats.total_repo_scans.toLocaleString()}
+                  </p>
+                </div>
+                <div>
+                  <div className="flex items-center justify-center gap-2 mb-1">
+                    <Shield className="w-4 h-4 text-muted-foreground" />
+                    <span className="text-xs text-muted-foreground uppercase tracking-wider">Avg Grade</span>
+                  </div>
+                  <p className={`text-2xl font-bold ${communityStats.avg_grade ? (GRADE_CONFIGS[communityStats.avg_grade]?.color || "text-foreground") : "text-foreground"}`}>
+                    {communityStats.avg_grade || "—"}
+                  </p>
+                </div>
               </div>
-            </div>
-
-            {displayedScans.length === 0 ? (
-              <div className="glass rounded-2xl p-8 text-center">
-                <p className="text-muted-foreground text-sm">
-                  {historyTab === "mine"
-                    ? "No scans yet. Start your first scan above!"
-                    : "No recent scans available."}
-                </p>
-              </div>
-            ) : (
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4">
-                {displayedScans.slice(0, 5).map((scan, index) => {
-                  const gradeConfig = scan.grade ? GRADE_CONFIGS[scan.grade] : null;
-                  const totalVulns = getTotalVulns(scan.summary);
-                  return (
-                    <button
-                      key={scan.scan_id}
-                      onClick={() => onViewReport?.(scan.scan_id)}
-                      aria-label={`View report for ${scan.target_url.replace(/^https?:\/\//, "")}${scan.grade ? `, grade ${scan.grade}` : ""}`}
-                      className="glass rounded-2xl p-5 text-left hover:bg-white/[0.04] transition-all group cursor-pointer"
-                    >
-                      <div className="flex items-start justify-between mb-3">
-                        <div className="flex-1 min-w-0">
-                          <p className="text-sm font-medium text-foreground truncate" title={scan.target_url}>
-                            {scan.target_url.replace(/^https?:\/\//, "")}
-                          </p>
-                          <p className="text-xs text-muted-foreground mt-1">
-                            {formatTimeAgo(scan.created_at)}
-                          </p>
-                        </div>
-                        <ExternalLink className="w-4 h-4 text-muted-foreground opacity-0 group-hover:opacity-100 transition-opacity flex-shrink-0 ml-2" />
-                      </div>
-
-                      <div className="flex items-end justify-between">
-                        <div>
-                          {scan.grade && (
-                            <span className={`text-2xl font-bold ${gradeConfig?.color || "text-gray-400"}`}>
-                              {scan.grade}
-                            </span>
-                          )}
-                          {scan.score !== undefined && scan.score !== null && (
-                            <span className="text-xs text-muted-foreground ml-1.5">
-                              {scan.score}/100
-                            </span>
-                          )}
-                        </div>
-                        <div className="text-right">
-                          <span className="text-xs text-muted-foreground">
-                            {totalVulns} {totalVulns === 1 ? "issue" : "issues"}
-                          </span>
-                          {scan.summary && (scan.summary.critical > 0 || scan.summary.high > 0) && (
-                            <div className="flex gap-1 mt-1 justify-end">
-                              {scan.summary.critical > 0 && (
-                                <span className="text-[10px] px-1.5 py-0.5 rounded bg-red-500/20 text-red-400">
-                                  {scan.summary.critical}C
-                                </span>
-                              )}
-                              {scan.summary.high > 0 && (
-                                <span className="text-[10px] px-1.5 py-0.5 rounded bg-red-400/20 text-red-300">
-                                  {scan.summary.high}H
-                                </span>
-                              )}
-                            </div>
-                          )}
-                        </div>
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-          </motion.div>
-        )}
-
-        {/* Recent Repo Scans Section */}
-        {recentRepoScans.length > 0 && (
-          <motion.div
-            initial={{ opacity: 0, y: 16 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.4, delay: 0.45 }}
-            className="w-full max-w-5xl mx-auto mt-12 px-4"
-          >
-            <div className="flex items-center gap-3 mb-6">
-              <Github className="w-5 h-5 text-neon-cyan" />
-              <h2 className="text-xl font-semibold text-foreground">Recent Repo Scans</h2>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4">
-              {recentRepoScans.slice(0, 5).map((scan, index) => {
-                const gradeConfig = scan.grade ? GRADE_CONFIGS[scan.grade] : null;
-                const totalVulns = getTotalVulns(scan.summary);
-                return (
-                  <button
-                    key={scan.scan_id}
-                    onClick={() => onViewRepoReport?.(scan.scan_id)}
-                    aria-label={`View repo report for ${scan.repo_name}${scan.grade ? `, grade ${scan.grade}` : ""}`}
-                    className="glass rounded-2xl p-5 text-left hover:bg-white/[0.04] transition-all group cursor-pointer"
-                  >
-                    <div className="flex items-start justify-between mb-3">
-                      <div className="flex-1 min-w-0">
-                        <p className="text-sm font-medium text-foreground truncate" title={scan.repo_name}>
-                          {scan.repo_name}
-                        </p>
-                        <p className="text-xs text-muted-foreground mt-1">
-                          {scan.branch} &middot; {formatTimeAgo(scan.created_at)}
-                        </p>
-                      </div>
-                      <ExternalLink className="w-4 h-4 text-muted-foreground opacity-0 group-hover:opacity-100 transition-opacity flex-shrink-0 ml-2" />
-                    </div>
-
-                    <div className="flex items-end justify-between">
-                      <div>
-                        {scan.grade && (
-                          <span className={`text-2xl font-bold ${gradeConfig?.color || "text-gray-400"}`}>
-                            {scan.grade}
-                          </span>
-                        )}
-                        {scan.score !== undefined && scan.score !== null && (
-                          <span className="text-xs text-muted-foreground ml-1.5">
-                            {scan.score}/100
-                          </span>
-                        )}
-                      </div>
-                      <div className="text-right">
-                        <span className="text-xs text-muted-foreground">
-                          {totalVulns} {totalVulns === 1 ? "issue" : "issues"}
-                        </span>
-                        {scan.summary && (scan.summary.critical > 0 || scan.summary.high > 0) && (
-                          <div className="flex gap-1 mt-1 justify-end">
-                            {scan.summary.critical > 0 && (
-                              <span className="text-[10px] px-1.5 py-0.5 rounded bg-red-500/20 text-red-400">
-                                {scan.summary.critical}C
-                              </span>
-                            )}
-                            {scan.summary.high > 0 && (
-                              <span className="text-[10px] px-1.5 py-0.5 rounded bg-red-400/20 text-red-300">
-                                {scan.summary.high}H
-                              </span>
-                            )}
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                  </button>
-                );
-              })}
             </div>
           </motion.div>
         )}

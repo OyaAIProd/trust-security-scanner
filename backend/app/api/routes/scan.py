@@ -222,6 +222,14 @@ async def get_recent_scans(cursor: Optional[str] = None, limit: int = 20):
     return PaginatedResponse(items=items, next_cursor=next_cursor, has_more=has_more)
 
 
+@router.get("/stats/community")
+async def get_community_stats():
+    """Get aggregate community stats for the landing page."""
+    supabase = get_supabase_service()
+    stats = await supabase.get_community_stats()
+    return stats
+
+
 @router.get("/stats/benchmark", response_model=BenchmarkResponse)
 async def get_benchmark(score: Optional[int] = None):
     """

@@ -464,6 +464,46 @@ class SupabaseService:
         count_below = sum(1 for s in scores if s < target_score)
         return round((count_below / len(scores)) * 100, 1)
 
+    async def get_community_stats(self) -> dict:
+        """Get community-level aggregate stats for landing page."""
+        def _url_count():
+            return self.client.table("scans").select("id", count="exact").eq("status", "completed").execute()
+
+        def _repo_count():
+            return self.client.table("repo_scans").select("id", count="exact").eq("status", "completed").execute()
+
+        def _avg_grade():
+            return (
+                self.client.table("scans")
+                .select("grade")
+                .eq("status", "completed")
+                .not_.is_("grade", "null")
+                .execute()
+            )
+
+        url_res, repo_res, grade_res = await asyncio.gather(
+            asyncio.to_thread(_url_count),
+            asyncio.to_thread(_repo_count),
+            asyncio.to_thread(_avg_grade),
+        )
+
+        total_url = url_res.count or 0
+        total_repo = repo_res.count or 0
+
+        # Calculate most common grade
+        grades = [r["grade"] for r in (grade_res.data or []) if r.get("grade")]
+        avg_grade = None
+        if grades:
+            from collections import Counter
+            avg_grade = Counter(grades).most_common(1)[0][0]
+
+        return {
+            "total_url_scans": total_url,
+            "total_repo_scans": total_repo,
+            "total_scans": total_url + total_repo,
+            "avg_grade": avg_grade,
+        }
+
     # ==================== REPO SCANS ====================
 
     async def create_repo_scan(self, scan_data: RepoScanCreate, user_id: str | None = None) -> dict:

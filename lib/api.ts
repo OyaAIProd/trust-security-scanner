@@ -240,6 +240,20 @@ export async function getRecentScans(
 }
 
 /**
+ * Get community stats for landing page
+ */
+export interface CommunityStats {
+  total_url_scans: number;
+  total_repo_scans: number;
+  total_scans: number;
+  avg_grade: string | null;
+}
+
+export async function getCommunityStats(): Promise<CommunityStats> {
+  return apiFetch<CommunityStats>("/api/stats/community");
+}
+
+/**
  * Get benchmark statistics
  *
  * @param score - Optional score to calculate percentile for
