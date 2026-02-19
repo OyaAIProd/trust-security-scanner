@@ -43,6 +43,8 @@ import {
   BadgeSection,
   ScheduleSection,
 } from "@/components/trust/dashboard";
+import { UpgradeModal } from "@/components/trust/UpgradeModal";
+import { useSubscription } from "@/lib/subscription";
 
 const BenchmarkChart = dynamic(
   () => import("@/components/trust/dashboard/BenchmarkChart").then((mod) => mod.BenchmarkChart),
@@ -91,6 +93,8 @@ export function DashboardView({ scanResult, isRepoScan, repoScanResult, onNaviga
   const [scheduleSlack, setScheduleSlack] = useState("");
   const [isCreatingSchedule, setIsCreatingSchedule] = useState(false);
   const [deletingScheduleId, setDeletingScheduleId] = useState<string | null>(null);
+  const [upgradeOpen, setUpgradeOpen] = useState(false);
+  const subscription = useSubscription();
 
   // Repo scan vulnerability state
   const [repoVulns, setRepoVulns] = useState<UIRepoVulnerability[]>(
@@ -124,6 +128,7 @@ export function DashboardView({ scanResult, isRepoScan, repoScanResult, onNaviga
   } as const;
 
   const handleCreateSchedule = async () => {
+    if (subscription.plan !== "pro") { setUpgradeOpen(true); return; }
     if (!scanResult?.target_url) return;
     setIsCreatingSchedule(true);
     try {
@@ -307,6 +312,7 @@ export function DashboardView({ scanResult, isRepoScan, repoScanResult, onNaviga
   };
 
   const handleExport = async (format: "pdf" | "csv") => {
+    if (subscription.plan !== "pro") { setUpgradeOpen(true); return; }
     const currentScanId = isRepoScan ? repoScanResult?.scan_id : scanResult?.scan_id;
     if (!currentScanId) return;
     setExportingFormat(format);
@@ -321,6 +327,7 @@ export function DashboardView({ scanResult, isRepoScan, repoScanResult, onNaviga
   };
 
   const handleAnalyzeVulnerability = async (vulnId: string) => {
+    if (subscription.plan !== "pro") { setUpgradeOpen(true); return; }
     if (!scanResult?.scan_id) return;
 
     setAnalyzingIds((prev) => new Set([...prev, vulnId]));
@@ -357,6 +364,7 @@ export function DashboardView({ scanResult, isRepoScan, repoScanResult, onNaviga
   };
 
   const handleAnalyzeAll = async () => {
+    if (subscription.plan !== "pro") { setUpgradeOpen(true); return; }
     if (!scanResult?.scan_id) return;
 
     setIsAnalyzingAll(true);
@@ -449,6 +457,15 @@ export function DashboardView({ scanResult, isRepoScan, repoScanResult, onNaviga
             MCP Agent
             <ArrowRight className="w-4 h-4 ml-2" aria-hidden="true" />
           </Button>
+          {subscription.plan !== "pro" && (
+            <Button
+              size="sm"
+              onClick={() => setUpgradeOpen(true)}
+              className="bg-neon-cyan text-black hover:bg-neon-cyan/90 font-semibold hidden sm:flex"
+            >
+              Upgrade →
+            </Button>
+          )}
           <Button
             variant="ghost"
             size="sm"
@@ -590,6 +607,8 @@ export function DashboardView({ scanResult, isRepoScan, repoScanResult, onNaviga
           />
         )}
       </div>
+
+      <UpgradeModal open={upgradeOpen} onClose={() => setUpgradeOpen(false)} />
     </div>
   );
 }

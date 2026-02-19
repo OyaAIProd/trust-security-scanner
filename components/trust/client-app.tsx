@@ -7,9 +7,11 @@ import { LandingView, saveScanToHistory } from "@/components/trust/landing-view"
 import { ScanningView } from "@/components/trust/scanning-view";
 import { DashboardView } from "@/components/trust/dashboard-view";
 import { MCPView } from "@/components/trust/mcp-view";
+import { UpgradeModal } from "@/components/trust/UpgradeModal";
 import type { ScanResult, RepoScanResult } from "@/lib/types";
 import { startScan, getScanStatus, startRepoScan, getRepoScanStatus } from "@/lib/api";
 import { OnboardingTour } from "@/components/trust/OnboardingTour";
+import { useSubscription } from "@/lib/subscription";
 
 export type AppState = "landing" | "scanning" | "dashboard" | "mcp";
 
@@ -51,8 +53,14 @@ export function ClientApp() {
   const [isRepoScan, setIsRepoScan] = useState(false);
   const [repoScanResult, setRepoScanResult] = useState<RepoScanResult | null>(null);
   const [checkoutMessage, setCheckoutMessage] = useState<string | null>(null);
+  const [upgradeOpen, setUpgradeOpen] = useState(false);
+  const subscription = useSubscription();
 
   const handleStartScan = async (target: string) => {
+    if (subscription.plan === "free" && subscription.firstScanUsed) {
+      setUpgradeOpen(true);
+      return;
+    }
     setScanTarget(target);
     setScanError(null);
     setIsRepoScan(false);
@@ -72,6 +80,10 @@ export function ClientApp() {
   };
 
   const handleStartRepoScan = async (repoUrl: string, branch: string) => {
+    if (subscription.plan === "free" && subscription.firstScanUsed) {
+      setUpgradeOpen(true);
+      return;
+    }
     setScanTarget(repoUrl);
     setScanError(null);
     setIsRepoScan(true);
@@ -157,6 +169,7 @@ export function ClientApp() {
         <CheckoutToast message={checkoutMessage} onDismiss={() => setCheckoutMessage(null)} />
       )}
       <OnboardingTour />
+      <UpgradeModal open={upgradeOpen} onClose={() => setUpgradeOpen(false)} trigger="scan_limit" />
       {/* Background grid pattern */}
       <div
         className="fixed inset-0 opacity-[0.02] pointer-events-none"

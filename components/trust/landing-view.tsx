@@ -3,6 +3,7 @@
 import React from "react"
 
 import { useState, useEffect, useCallback } from "react";
+import Link from "next/link";
 import { motion } from "framer-motion";
 import { Shield, Github, Globe, Sparkles, Lock, Zap, Bot, ArrowRight, Clock, ExternalLink } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -12,6 +13,8 @@ import type { RecentScanItem, RecentRepoScanItem } from "@/lib/types";
 import { validateUrl, validateGitHubUrl } from "@/lib/validators";
 import { formatTimeAgo, getTotalVulns } from "@/lib/formatters";
 import { AuthButton } from "@/components/trust/AuthButton";
+import { UpgradeModal } from "@/components/trust/UpgradeModal";
+import { useSubscription } from "@/lib/subscription";
 
 const SCAN_HISTORY_KEY = "trust_scan_ids";
 
@@ -49,6 +52,8 @@ interface LandingViewProps {
 export function LandingView({ onStartScan, onStartRepoScan, onNavigateToMcp, onViewReport, onViewRepoReport }: LandingViewProps) {
   const [inputValue, setInputValue] = useState("");
   const [isFocused, setIsFocused] = useState(false);
+  const [upgradeOpen, setUpgradeOpen] = useState(false);
+  const subscription = useSubscription();
   const [urlError, setUrlError] = useState<string | null>(null);
   const [recentScans, setRecentScans] = useState<RecentScanItem[]>([]);
   const [historyTab, setHistoryTab] = useState<"all" | "mine">("all");
@@ -132,6 +137,21 @@ export function LandingView({ onStartScan, onStartRepoScan, onNavigateToMcp, onV
           transition={{ duration: 0.3, delay: 0.05 }}
           className="flex items-center gap-4"
         >
+          <Link
+            href="/pricing"
+            className="text-sm text-muted-foreground hover:text-foreground transition-colors hidden sm:block"
+          >
+            Pricing
+          </Link>
+          {subscription.plan === "free" && (
+            <Button
+              size="sm"
+              onClick={() => setUpgradeOpen(true)}
+              className="bg-neon-cyan text-black hover:bg-neon-cyan/90 font-semibold hidden sm:flex"
+            >
+              Upgrade →
+            </Button>
+          )}
           <Button
             variant="outline"
             size="sm"
@@ -566,6 +586,20 @@ export function LandingView({ onStartScan, onStartRepoScan, onNavigateToMcp, onV
           </motion.div>
         )}
       </div>
+
+      {/* Footer */}
+      <footer className="border-t border-white/8 mt-16 py-6 px-6">
+        <div className="max-w-5xl mx-auto flex flex-wrap items-center justify-between gap-4 text-xs text-muted-foreground">
+          <span>© 2026 Trust Security</span>
+          <div className="flex gap-5">
+            <Link href="/pricing" className="hover:text-foreground transition-colors">Pricing</Link>
+            <Link href="/terms" className="hover:text-foreground transition-colors">Terms</Link>
+            <Link href="/privacy" className="hover:text-foreground transition-colors">Privacy</Link>
+          </div>
+        </div>
+      </footer>
+
+      <UpgradeModal open={upgradeOpen} onClose={() => setUpgradeOpen(false)} />
     </div>
   );
 }
