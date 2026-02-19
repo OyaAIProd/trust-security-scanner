@@ -429,26 +429,24 @@ export function DashboardView({ scanResult, isRepoScan, repoScanResult, onNaviga
     <div className="min-h-screen">
       {/* Header */}
       <header className="flex items-center justify-between px-6 py-4 md:px-12 border-b border-border/50">
-        <div className="flex items-center gap-3">
-          <button
-            onClick={onNewScan}
-            aria-label="Go to Trust home page"
-            className="flex items-center gap-3 hover:opacity-80 transition-opacity cursor-pointer"
-          >
-            <Shield className="w-7 h-7 text-neon-cyan" aria-hidden="true" />
-            <span className="text-lg font-semibold text-foreground">Trust</span>
-          </button>
+        <button
+          onClick={onNewScan}
+          aria-label="Go to Trust home page"
+          className="flex items-center gap-3 hover:opacity-80 transition-opacity cursor-pointer"
+        >
+          <Shield className="w-7 h-7 text-neon-cyan" aria-hidden="true" />
+          <span className="text-lg font-semibold text-foreground">Trust</span>
+        </button>
+        <div className="flex items-center gap-2">
           {subscription.plan !== "pro" && (
             <Button
               size="sm"
               onClick={() => setUpgradeOpen(true)}
-              className="bg-neon-cyan text-black hover:bg-neon-cyan/90 font-semibold hidden sm:flex ml-2"
+              className="bg-neon-cyan text-black hover:bg-neon-cyan/90 font-semibold"
             >
               Go Pro
             </Button>
           )}
-        </div>
-        <div className="flex items-center gap-2">
           <ExportPanel
             exportOpen={exportOpen}
             setExportOpen={setExportOpen}
