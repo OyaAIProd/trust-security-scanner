@@ -4,7 +4,7 @@ import React from "react"
 
 import { useState, useCallback } from "react";
 import Link from "next/link";
-import { motion } from "framer-motion";
+import { motion, AnimatePresence } from "framer-motion";
 import { Shield, Github, Globe, Sparkles, Lock, Zap, Bot } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { validateUrl, validateGitHubUrl } from "@/lib/validators";
@@ -245,25 +245,30 @@ export function LandingView({ onStartScan, onStartRepoScan, onNavigateToMcp }: L
             </motion.div>
 
             {/* Branch input for GitHub tab */}
-            {scanTab === "github" && (
-              <motion.div
-                initial={{ opacity: 0, height: 0 }}
-                animate={{ opacity: 1, height: "auto" }}
-                exit={{ opacity: 0, height: 0 }}
-                transition={{ duration: 0.3 }}
-                className="mt-2 flex items-center gap-2 max-w-xs"
-              >
-                <span className="text-xs text-muted-foreground whitespace-nowrap">Branch:</span>
-                <input
-                  type="text"
-                  value={branchValue}
-                  onChange={(e) => setBranchValue(e.target.value)}
-                  placeholder="main"
-                  aria-label="Git branch name"
-                  className="glass rounded-lg px-3 py-1.5 text-sm bg-transparent border border-white/10 outline-none text-foreground placeholder:text-muted-foreground focus:border-neon-cyan/30 transition-colors w-full"
-                />
-              </motion.div>
-            )}
+            <AnimatePresence>
+              {scanTab === "github" && (
+                <motion.div
+                  key="branch-input"
+                  initial={{ opacity: 0, height: 0 }}
+                  animate={{ opacity: 1, height: "auto" }}
+                  exit={{ opacity: 0, height: 0 }}
+                  transition={{ duration: 0.25 }}
+                  className="overflow-hidden"
+                >
+                  <div className="mt-2 flex items-center gap-2 max-w-xs">
+                    <span className="text-xs text-muted-foreground whitespace-nowrap">Branch:</span>
+                    <input
+                      type="text"
+                      value={branchValue}
+                      onChange={(e) => setBranchValue(e.target.value)}
+                      placeholder="main"
+                      aria-label="Git branch name"
+                      className="glass rounded-lg px-3 py-1.5 text-sm bg-transparent border border-white/10 outline-none text-foreground placeholder:text-muted-foreground focus:border-neon-cyan/30 transition-colors w-full"
+                    />
+                  </div>
+                </motion.div>
+              )}
+            </AnimatePresence>
 
             {urlError && (
               <p className="text-red-400 text-sm mt-2" role="alert">{urlError}</p>
