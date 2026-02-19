@@ -5,7 +5,7 @@ import React from "react"
 import { useState, useCallback } from "react";
 import Link from "next/link";
 import { motion, AnimatePresence } from "framer-motion";
-import { Shield, Github, Globe, Sparkles, Lock, Zap, Bot } from "lucide-react";
+import { Shield, ShieldCheck, Github, Globe, Sparkles, Lock, Zap, Bot } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { validateUrl, validateGitHubUrl } from "@/lib/validators";
 import { AuthButton } from "@/components/trust/AuthButton";
@@ -130,6 +130,12 @@ export function LandingView({ onStartScan, onStartRepoScan, onNavigateToMcp }: L
           className="flex items-center gap-4"
         >
           <Link
+            href="/why-trust"
+            className="text-sm text-muted-foreground hover:text-foreground transition-colors hidden sm:block"
+          >
+            Why Trust?
+          </Link>
+          <Link
             href="/pricing"
             className="text-sm text-muted-foreground hover:text-foreground transition-colors hidden sm:block"
           >
@@ -156,6 +162,16 @@ export function LandingView({ onStartScan, onStartRepoScan, onNavigateToMcp }: L
           transition={{ duration: 0.4, delay: 0.1 }}
           className="text-center max-w-4xl mx-auto"
         >
+          {/* Why Trust chip */}
+          <Link
+            href="/why-trust"
+            className="inline-flex items-center gap-2 px-3 py-1 rounded-full border border-neon-cyan/30 bg-neon-cyan/5 text-neon-cyan text-xs font-medium mb-6 hover:bg-neon-cyan/10 transition-colors group"
+          >
+            <ShieldCheck className="w-3 h-3" />
+            Why Trust?
+            <span className="text-white/40 group-hover:text-neon-cyan/70 transition-colors">→</span>
+          </Link>
+
           {/* Headline */}
           <h1 className="text-4xl md:text-6xl lg:text-7xl font-bold tracking-tight text-foreground mb-8 text-balance">
             <ShinyText

@@ -2,6 +2,7 @@
 
 import { motion } from "framer-motion";
 import { GRADE_CONFIGS } from "@/lib/types";
+import { BackgroundGradient } from "@/components/ui/background-gradient";
 
 interface SummaryCard {
   icon: React.ComponentType<{ className?: string }>;
@@ -78,25 +79,26 @@ export function ScoreCard({ score, grade, summaryCards }: ScoreCardProps) {
       {/* Summary Cards */}
       <div className="lg:col-span-3 grid grid-cols-1 sm:grid-cols-3 gap-4">
         {summaryCards.map((card, index) => (
-          <motion.div
-            key={card.title}
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.4, delay: 0.2 + index * 0.1 }}
-            className={`glass rounded-2xl p-6 border ${card.borderColor}`}
-          >
-            <div
-              className={`w-12 h-12 ${card.bgColor} rounded-xl flex items-center justify-center mb-4`}
+          <BackgroundGradient key={card.title} containerClassName="h-full">
+            <motion.div
+              initial={{ opacity: 0, y: 20 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.4, delay: 0.2 + index * 0.1 }}
+              className={`glass rounded-2xl p-6 border ${card.borderColor} h-full`}
             >
-              <card.icon className={`w-6 h-6 ${card.color}`} />
-            </div>
-            <p className="text-sm text-muted-foreground mb-1">
-              {card.title}
-            </p>
-            <p className={`text-3xl font-bold ${card.color}`}>
-              {card.count}
-            </p>
-          </motion.div>
+              <div
+                className={`w-12 h-12 ${card.bgColor} rounded-xl flex items-center justify-center mb-4`}
+              >
+                <card.icon className={`w-6 h-6 ${card.color}`} />
+              </div>
+              <p className="text-sm text-muted-foreground mb-1">
+                {card.title}
+              </p>
+              <p className={`text-3xl font-bold ${card.color}`}>
+                {card.count}
+              </p>
+            </motion.div>
+          </BackgroundGradient>
         ))}
       </div>
     </div>

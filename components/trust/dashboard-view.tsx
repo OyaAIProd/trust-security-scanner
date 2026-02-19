@@ -45,6 +45,7 @@ import {
   ScheduleSection,
 } from "@/components/trust/dashboard";
 import { UpgradeModal } from "@/components/trust/UpgradeModal";
+import { NoiseBackground } from "@/components/ui/noise-background";
 import { useSubscription } from "@/lib/subscription";
 
 const BenchmarkChart = dynamic(
@@ -525,19 +526,24 @@ export function DashboardView({ scanResult, isRepoScan, repoScanResult, onNaviga
                 : `Detected Vulnerabilities (${vulns.length})`}
             </h2>
             {!isRepoScan && hasUnanalyzed && (
-              <Button
-                onClick={handleAnalyzeAll}
-                disabled={isAnalyzingAll}
-                aria-label={isAnalyzingAll ? "AI analysis in progress" : "Analyze all vulnerabilities with AI"}
-                className="bg-neon-cyan text-background hover:bg-neon-cyan/90"
+              <NoiseBackground
+                containerClassName="rounded-full"
+                gradientColors={["#00f3ff", "#0891b2", "#00d4e0"]}
               >
-                {isAnalyzingAll ? (
-                  <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                ) : (
-                  <Sparkles className="w-4 h-4 mr-2" />
-                )}
-                {isAnalyzingAll ? "Analyzing..." : "Get AI Insights"}
-              </Button>
+                <Button
+                  onClick={handleAnalyzeAll}
+                  disabled={isAnalyzingAll}
+                  aria-label={isAnalyzingAll ? "AI analysis in progress" : "Analyze all vulnerabilities with AI"}
+                  className="bg-neon-cyan text-background hover:bg-neon-cyan/90 rounded-full"
+                >
+                  {isAnalyzingAll ? (
+                    <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                  ) : (
+                    <Sparkles className="w-4 h-4 mr-2" />
+                  )}
+                  {isAnalyzingAll ? "Analyzing..." : "Get AI Insights"}
+                </Button>
+              </NoiseBackground>
             )}
           </div>
 

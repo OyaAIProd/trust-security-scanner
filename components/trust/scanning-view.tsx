@@ -4,6 +4,7 @@ import { useEffect, useState, useCallback, useRef } from "react";
 import { motion } from "framer-motion";
 import { Shield, AlertCircle, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Boxes } from "@/components/ui/background-boxes";
 import type { ScanResult, RepoScanResult, NucleiVulnerability } from "@/lib/types";
 import { getScanStatus, getRepoScanStatus } from "@/lib/api";
 
@@ -339,8 +340,14 @@ export function ScanningView({
   const strokeDashoffset = circumference - (progress / 100) * circumference;
 
   return (
-    <div className="min-h-screen flex flex-col items-center justify-center px-6 py-12" role="main" aria-label="Security scan in progress">
-      <div className="w-full max-w-4xl mx-auto">
+    <div className="min-h-screen flex flex-col items-center justify-center px-6 py-12 relative overflow-hidden" role="main" aria-label="Security scan in progress">
+      {/* Background boxes */}
+      <div className="absolute inset-0 z-0">
+        <div className="absolute inset-0 bg-background z-20 [mask-image:radial-gradient(ellipse_60%_60%_at_50%_50%,transparent_30%,black_80%)] pointer-events-none" />
+        <Boxes />
+      </div>
+      {/* Existing content */}
+      <div className="w-full max-w-4xl mx-auto relative z-10">
         {/* Header */}
         <motion.div
           initial={{ opacity: 0, y: -20 }}

@@ -101,6 +101,7 @@
   --color-severity-medium: var(--severity-medium);
   --color-severity-low: var(--severity-low);
   --color-severity-info: var(--severity-info);
+  --animate-trail: trail var(--duration, 10s) linear infinite;
 }
 
 @layer base {
@@ -162,6 +163,18 @@
   border-color: rgba(0, 243, 255, 0.4);
   box-shadow: 0 0 15px rgba(0, 243, 255, 0.15), inset 0 0 8px rgba(0, 243, 255, 0.03);
   animation: none;
+}
+
+/* AnimatedBorderTrail support */
+@property --angle {
+  syntax: "<angle>";
+  initial-value: 0deg;
+  inherits: false;
+}
+
+@keyframes trail {
+  from { --angle: 0deg; }
+  to { --angle: 360deg; }
 }
 
 /* Custom scrollbar */
