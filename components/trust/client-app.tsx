@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect, Suspense } from "react";
+import { useSearchParams } from "next/navigation";
 import { LazyMotion, domAnimation, m, AnimatePresence } from "framer-motion";
 import { LandingView, saveScanToHistory } from "@/components/trust/landing-view";
 import { ScanningView } from "@/components/trust/scanning-view";
@@ -12,6 +13,35 @@ import { OnboardingTour } from "@/components/trust/OnboardingTour";
 
 export type AppState = "landing" | "scanning" | "dashboard" | "mcp";
 
+function CheckoutToast({ message, onDismiss }: { message: string; onDismiss: () => void }) {
+  return (
+    <div className="fixed top-4 right-4 z-50 p-4 glass rounded-xl border border-neon-cyan/30 text-neon-cyan text-sm max-w-sm shadow-lg">
+      {message}
+      <button onClick={onDismiss} className="ml-2 text-muted-foreground hover:text-foreground">
+        ×
+      </button>
+    </div>
+  );
+}
+
+function CheckoutHandler({ onMessage }: { onMessage: (msg: string | null) => void }) {
+  const searchParams = useSearchParams();
+
+  useEffect(() => {
+    const checkout = searchParams.get("checkout");
+    if (checkout === "success") {
+      onMessage("Pro 업그레이드 완료! AI 분석과 예약 스캔을 무제한 사용하세요.");
+    }
+    if (checkout === "success" || checkout === "canceled") {
+      const url = new URL(window.location.href);
+      url.searchParams.delete("checkout");
+      window.history.replaceState({}, "", url.toString());
+    }
+  }, [searchParams, onMessage]);
+
+  return null;
+}
+
 export function ClientApp() {
   const [appState, setAppState] = useState<AppState>("landing");
   const [scanTarget, setScanTarget] = useState("");
@@ -20,6 +50,7 @@ export function ClientApp() {
   const [scanError, setScanError] = useState<string | null>(null);
   const [isRepoScan, setIsRepoScan] = useState(false);
   const [repoScanResult, setRepoScanResult] = useState<RepoScanResult | null>(null);
+  const [checkoutMessage, setCheckoutMessage] = useState<string | null>(null);
 
   const handleStartScan = async (target: string) => {
     setScanTarget(target);
@@ -119,6 +150,12 @@ export function ClientApp() {
 
   return (
     <main className="min-h-screen bg-background overflow-hidden relative" aria-live="polite">
+      <Suspense>
+        <CheckoutHandler onMessage={setCheckoutMessage} />
+      </Suspense>
+      {checkoutMessage && (
+        <CheckoutToast message={checkoutMessage} onDismiss={() => setCheckoutMessage(null)} />
+      )}
       <OnboardingTour />
       {/* Background grid pattern */}
       <div

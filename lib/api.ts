@@ -380,3 +380,33 @@ export async function markRepoVulnAsFixed(
 ): Promise<{ status: string; vulnerability_id: string; is_fixed: boolean }> {
   return apiFetch(`/api/repo-vulnerability/${vulnId}/fix`, { method: "PATCH" });
 }
+
+// ==================== BILLING API ====================
+
+/**
+ * Create Paddle Checkout session
+ */
+export async function createCheckoutSession(
+  plan: "monthly" | "yearly",
+  authToken: string
+): Promise<{ checkout_url: string }> {
+  return apiFetch<{ checkout_url: string }>("/api/billing/create-checkout", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${authToken}` },
+    body: JSON.stringify({ plan }),
+    retries: 0,
+  });
+}
+
+/**
+ * Create Paddle Customer Portal session
+ */
+export async function createCustomerPortal(
+  authToken: string
+): Promise<{ portal_url: string }> {
+  return apiFetch<{ portal_url: string }>("/api/billing/customer-portal", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${authToken}` },
+    retries: 0,
+  });
+}

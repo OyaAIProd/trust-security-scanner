@@ -7,6 +7,6 @@ export default function robots(): MetadataRoute.Robots {
       allow: "/",
       disallow: "/api/",
     },
-    sitemap: "https://trust-security.vercel.app/sitemap.xml",
+    sitemap: "https://trust-scan.me/sitemap.xml",
   };
 }

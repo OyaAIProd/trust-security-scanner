@@ -29,6 +29,47 @@ class SupabaseService:
             settings.supabase_service_role_key
         )
 
+    # ==================== USERS ====================
+
+    async def get_user(self, user_id: str) -> Optional[dict]:
+        """Get user profile from public.users"""
+        result = await asyncio.to_thread(
+            lambda: self.client.table("users").select("*").eq("id", user_id).execute()
+        )
+        if result.data:
+            return result.data[0]
+        return None
+
+    async def update_user(self, user_id: str, data: dict) -> dict:
+        """Update user profile"""
+        result = await asyncio.to_thread(
+            lambda: self.client.table("users").update(data).eq("id", user_id).execute()
+        )
+        if result.data:
+            return result.data[0]
+        raise Exception(f"Failed to update user {user_id}")
+
+    # ==================== SUBSCRIPTIONS ====================
+
+    async def get_subscription_by_user(self, user_id: str) -> Optional[dict]:
+        """Get subscription by user_id"""
+        result = await asyncio.to_thread(
+            lambda: self.client.table("subscriptions").select("*").eq("user_id", user_id).execute()
+        )
+        if result.data:
+            return result.data[0]
+        return None
+
+    async def upsert_subscription(self, data: dict) -> dict:
+        """Create or update subscription"""
+        data["updated_at"] = datetime.utcnow().isoformat()
+        result = await asyncio.to_thread(
+            lambda: self.client.table("subscriptions").upsert(data).execute()
+        )
+        if result.data:
+            return result.data[0]
+        raise Exception("Failed to upsert subscription")
+
     # ==================== SCANS ====================
 
     async def create_scan(self, scan_data: ScanCreate, user_id: str | None = None) -> dict:

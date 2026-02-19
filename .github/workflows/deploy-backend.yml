@@ -67,8 +67,12 @@ jobs:
             --set-env-vars "SUPABASE_SERVICE_ROLE_KEY=${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}" \
             --set-env-vars "CLAUDE_API_KEY=${{ secrets.CLAUDE_API_KEY }}" \
             --set-env-vars "ENVIRONMENT=production" \
-            --set-env-vars "ALLOWED_ORIGINS=https://trust-security.vercel.app" \
-            --set-env-vars "RESEND_API_KEY=${{ secrets.RESEND_API_KEY }}"
+            --set-env-vars "ALLOWED_ORIGINS=https://trust-scan.me,https://trust-security.vercel.app" \
+            --set-env-vars "RESEND_API_KEY=${{ secrets.RESEND_API_KEY }}" \
+            --set-env-vars "PADDLE_API_KEY=${{ secrets.PADDLE_API_KEY }}" \
+            --set-env-vars "PADDLE_WEBHOOK_SECRET=${{ secrets.PADDLE_WEBHOOK_SECRET }}" \
+            --set-env-vars "PADDLE_PRICE_MONTHLY=${{ secrets.PADDLE_PRICE_MONTHLY }}" \
+            --set-env-vars "PADDLE_PRICE_YEARLY=${{ secrets.PADDLE_PRICE_YEARLY }}"
 
       - name: Show Cloud Run URL
         run: |

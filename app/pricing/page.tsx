@@ -1,0 +1,301 @@
+"use client";
+
+import { useState } from "react";
+import Link from "next/link";
+import {
+  Shield,
+  Zap,
+  Clock,
+  FileDown,
+  CheckCircle2,
+  X,
+  ArrowLeft,
+} from "lucide-react";
+import { createClient } from "@/lib/supabase";
+import { createCheckoutSession } from "@/lib/api";
+
+const FREE_FEATURES = [
+  "1 URL security scan",
+  "1 GitHub repository secret scan",
+  "Vulnerability list with severity ratings",
+  "Basic security report",
+];
+
+const PRO_FEATURES = [
+  { icon: Shield, text: "Unlimited URL + GitHub repo scans" },
+  { icon: Zap, text: "Unlimited AI root-cause analysis + fix code" },
+  { icon: Clock, text: "Scheduled scans — daily / weekly auto-check" },
+  { icon: FileDown, text: "PDF / CSV report export" },
+];
+
+const FAQ = [
+  {
+    q: "Can I upgrade from Free to Pro at any time?",
+    a: "Yes. Your Pro features activate instantly the moment you upgrade.",
+  },
+  {
+    q: "What is your refund policy?",
+    a: "We offer a full refund within 30 days of payment, no questions asked. Email contact@trust-scan.me and we'll process it within 3–5 business days.",
+  },
+  {
+    q: "Which payment methods are accepted?",
+    a: "Visa, Mastercard, American Express, and most major debit cards. Payments are processed securely by Paddle.",
+  },
+  {
+    q: "How long is the launch event price valid?",
+    a: "It's limited to the first 100 subscribers. After that, the regular price ($12/month) applies.",
+  },
+  {
+    q: "Is my data safe?",
+    a: "Scan results are stored encrypted in Supabase. We never sell your data or share it with third parties beyond what's necessary to run the service.",
+  },
+];
+
+export default function PricingPage() {
+  const [plan, setPlan] = useState<"monthly" | "yearly">("monthly");
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const handleUpgrade = async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const supabase = createClient();
+      const {
+        data: { session },
+      } = await supabase.auth.getSession();
+
+      if (!session) {
+        await supabase.auth.signInWithOAuth({
+          provider: "github",
+          options: { redirectTo: `${window.location.origin}/auth/callback` },
+        });
+        return;
+      }
+
+      const { checkout_url } = await createCheckoutSession(
+        plan,
+        session.access_token
+      );
+      window.location.href = checkout_url;
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Could not open the checkout page."
+      );
+      setLoading(false);
+    }
+  };
+
+  return (
+    <div className="min-h-screen bg-background">
+      {/* Nav */}
+      <nav className="border-b border-white/8 px-6 py-4">
+        <div className="max-w-5xl mx-auto flex items-center gap-3">
+          <Link
+            href="/"
+            className="flex items-center gap-2 text-muted-foreground hover:text-foreground transition-colors text-sm"
+          >
+            <ArrowLeft className="w-4 h-4" />
+            Trust
+          </Link>
+        </div>
+      </nav>
+
+      <main className="max-w-5xl mx-auto px-6 py-20">
+        {/* Header */}
+        <div className="text-center mb-12">
+          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full border border-neon-cyan/30 bg-neon-cyan/5 text-neon-cyan text-xs font-medium mb-4">
+            <Shield className="w-3 h-3" />
+            Launch offer — first 100 subscribers
+          </div>
+          <h1 className="text-4xl font-bold mb-4">
+            Security made{" "}
+            <span className="text-neon-cyan neon-text">simple</span>
+          </h1>
+          <p className="text-muted-foreground text-lg max-w-xl mx-auto">
+            Start for free. Upgrade when you need more coverage.
+          </p>
+        </div>
+
+        {/* Billing Toggle */}
+        <div className="flex justify-center mb-10">
+          <div className="flex rounded-xl border border-white/10 p-1 bg-white/3">
+            <button
+              onClick={() => setPlan("monthly")}
+              className={`px-6 py-2 rounded-lg text-sm font-medium transition-colors ${
+                plan === "monthly"
+                  ? "bg-neon-cyan text-black"
+                  : "text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              Monthly
+            </button>
+            <button
+              onClick={() => setPlan("yearly")}
+              className={`px-6 py-2 rounded-lg text-sm font-medium transition-colors ${
+                plan === "yearly"
+                  ? "bg-neon-cyan text-black"
+                  : "text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              Yearly
+              <span className="ml-2 text-xs text-green-400 font-semibold">
+                Save 17%
+              </span>
+            </button>
+          </div>
+        </div>
+
+        {/* Pricing Cards */}
+        <div className="grid md:grid-cols-2 gap-6 max-w-3xl mx-auto">
+          {/* Free */}
+          <div className="glass rounded-2xl p-8 border border-white/8">
+            <div className="mb-6">
+              <h2 className="text-lg font-semibold text-foreground mb-1">
+                Free
+              </h2>
+              <p className="text-muted-foreground text-sm">
+                Your first scan is on us
+              </p>
+            </div>
+            <div className="mb-8">
+              <span className="text-4xl font-bold">$0</span>
+              <span className="text-muted-foreground ml-1">/month</span>
+            </div>
+            <ul className="space-y-3 mb-8">
+              {FREE_FEATURES.map((f) => (
+                <li
+                  key={f}
+                  className="flex items-start gap-3 text-sm text-muted-foreground"
+                >
+                  <CheckCircle2 className="w-4 h-4 text-white/30 shrink-0 mt-0.5" />
+                  {f}
+                </li>
+              ))}
+            </ul>
+            <Link
+              href="/"
+              className="block w-full py-3 rounded-xl border border-white/15 text-center text-sm font-medium text-foreground hover:bg-white/5 transition-colors"
+            >
+              Get started free
+            </Link>
+          </div>
+
+          {/* Pro */}
+          <div className="glass-strong rounded-2xl p-8 border border-neon-cyan/30 relative overflow-hidden neon-glow">
+            <div className="absolute top-0 right-0 w-32 h-32 bg-neon-cyan/5 rounded-full blur-2xl pointer-events-none" />
+
+            <div className="mb-6 relative">
+              <div className="flex items-center gap-2 mb-1">
+                <h2 className="text-lg font-semibold text-neon-cyan">Pro</h2>
+                <span className="px-2 py-0.5 rounded-full bg-green-500/20 text-green-400 text-xs font-medium">
+                  Launch offer
+                </span>
+              </div>
+              <p className="text-muted-foreground text-sm">
+                Unlimited scans + AI analysis
+              </p>
+            </div>
+
+            <div className="mb-8 relative">
+              {plan === "monthly" ? (
+                <>
+                  <div className="flex items-baseline gap-2">
+                    <span className="text-muted-foreground line-through">
+                      $12
+                    </span>
+                    <span className="text-4xl font-bold text-neon-cyan">
+                      $9.9
+                    </span>
+                    <span className="text-muted-foreground">/month</span>
+                  </div>
+                  <p className="text-xs text-muted-foreground mt-1">
+                    First 100 subscribers only
+                  </p>
+                </>
+              ) : (
+                <>
+                  <div className="flex items-baseline gap-2">
+                    <span className="text-4xl font-bold text-neon-cyan">
+                      $99
+                    </span>
+                    <span className="text-muted-foreground">/year</span>
+                  </div>
+                  <p className="text-xs text-muted-foreground mt-1">
+                    $8.25/month · 2 months free
+                  </p>
+                </>
+              )}
+            </div>
+
+            <ul className="space-y-3 mb-8 relative">
+              {PRO_FEATURES.map(({ icon: Icon, text }) => (
+                <li key={text} className="flex items-center gap-3 text-sm">
+                  <CheckCircle2 className="w-4 h-4 text-neon-cyan shrink-0" />
+                  {text}
+                </li>
+              ))}
+            </ul>
+
+            {error && (
+              <div className="mb-4 p-3 rounded-xl bg-red-500/10 border border-red-500/20 text-red-400 text-sm flex items-start gap-2">
+                <X className="w-4 h-4 shrink-0 mt-0.5" />
+                {error}
+              </div>
+            )}
+
+            <button
+              onClick={handleUpgrade}
+              disabled={loading}
+              className="relative w-full py-3 rounded-xl bg-neon-cyan text-black font-bold text-sm hover:bg-neon-cyan/90 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              {loading ? "Loading..." : "Start Pro →"}
+            </button>
+            <p className="text-center text-xs text-muted-foreground mt-3">
+              Cancel anytime · 30-day money-back guarantee
+            </p>
+          </div>
+        </div>
+
+        {/* FAQ */}
+        <div className="max-w-2xl mx-auto mt-20">
+          <h2 className="text-xl font-semibold text-center mb-8">
+            Frequently asked questions
+          </h2>
+          <div className="space-y-4">
+            {FAQ.map(({ q, a }) => (
+              <div
+                key={q}
+                className="glass rounded-xl p-5 border border-white/8"
+              >
+                <p className="font-medium text-sm mb-2">{q}</p>
+                <p className="text-muted-foreground text-sm">{a}</p>
+              </div>
+            ))}
+          </div>
+        </div>
+      </main>
+
+      {/* Footer */}
+      <footer className="border-t border-white/8 mt-20 py-8 text-center text-xs text-muted-foreground">
+        <div className="flex justify-center gap-6">
+          <Link
+            href="/terms"
+            className="hover:text-foreground transition-colors"
+          >
+            Terms of Service
+          </Link>
+          <Link
+            href="/privacy"
+            className="hover:text-foreground transition-colors"
+          >
+            Privacy Policy
+          </Link>
+          <Link href="/" className="hover:text-foreground transition-colors">
+            Trust Security
+          </Link>
+        </div>
+      </footer>
+    </div>
+  );
+}

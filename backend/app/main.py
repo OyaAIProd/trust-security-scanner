@@ -11,7 +11,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.config import get_settings
 from app.logging_config import setup_logging, get_logger
 from app.limiter import RateLimitMiddleware
-from app.api.routes import scan, analyze, badge, repo_scan
+from app.api.routes import scan, analyze, badge, repo_scan, billing, billing_webhook
 from app.api.error_handlers import register_error_handlers
 
 logger = get_logger(__name__)
@@ -124,6 +124,7 @@ _settings = get_settings()
 _default_origins = [
     "http://localhost:3000",
     "http://localhost:3001",
+    "https://trust-scan.me",
     "https://trust-security.vercel.app",
 ]
 
@@ -158,6 +159,7 @@ _legacy_router.include_router(scan.router)
 _legacy_router.include_router(analyze.router)
 _legacy_router.include_router(badge.router)
 _legacy_router.include_router(repo_scan.router)
+_legacy_router.include_router(billing.router)
 app.include_router(_legacy_router)
 
 # Canonical /api/v1/* routes
@@ -166,7 +168,13 @@ _v1_router.include_router(scan.router)
 _v1_router.include_router(analyze.router)
 _v1_router.include_router(badge.router)
 _v1_router.include_router(repo_scan.router)
+_v1_router.include_router(billing.router)
 app.include_router(_v1_router)
+
+# Webhook routes (no /api prefix — Stripe sends to /webhooks/stripe)
+_webhook_router = APIRouter()
+_webhook_router.include_router(billing_webhook.router)
+app.include_router(_webhook_router)
 
 # RFC 7807 error handlers (replaces old global_exception_handler)
 register_error_handlers(app)

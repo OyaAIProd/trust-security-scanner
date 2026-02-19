@@ -237,7 +237,7 @@ export default async function OGImage({
               color: "rgba(0, 243, 255, 0.6)",
             }}
           >
-            trust-security.vercel.app
+            trust-scan.me
           </span>
         </div>
       </div>

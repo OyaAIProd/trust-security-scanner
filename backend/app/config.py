@@ -51,6 +51,13 @@ class Settings(BaseSettings):
     # Repo scan
     repo_scan_timeout: int = 600
 
+    # Paddle
+    paddle_api_key: str = ""
+    paddle_webhook_secret: str = ""
+    paddle_price_monthly: str = ""   # pri_xxx
+    paddle_price_yearly: str = ""    # pri_xxx
+    paddle_discount_id: str = ""     # dsc_xxx (LAUNCH2026 오픈 이벤트 할인 ID)
+
     # Admin
     admin_secret: str = ""
 
