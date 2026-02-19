@@ -31,11 +31,11 @@ export function NoiseBackground({
   const noiseSrc = generateNoiseSVG();
 
   const gradientStyle = {
-    background: `radial-gradient(ellipse at top left, ${gradientColors[0]}40 0%, ${gradientColors[1]}30 40%, ${gradientColors[2] || gradientColors[0]}20 70%, transparent 100%)`,
+    background: `radial-gradient(ellipse at top left, ${gradientColors[0]}55 0%, ${gradientColors[1]}40 40%, ${gradientColors[2] || gradientColors[0]}30 70%, transparent 100%)`,
   };
 
   return (
-    <div className={cn("relative p-[1.5px] rounded-full overflow-hidden", containerClassName)}>
+    <div className={cn("relative p-[2px] rounded-full overflow-hidden", containerClassName)}>
       {/* Gradient background */}
       <div
         className="absolute inset-0 rounded-full"
@@ -43,7 +43,7 @@ export function NoiseBackground({
       />
       {/* Noise texture overlay */}
       <div
-        className="absolute inset-0 rounded-full opacity-[0.15] mix-blend-overlay"
+        className="absolute inset-0 rounded-full opacity-[0.18] mix-blend-overlay"
         style={{
           backgroundImage: `url("${noiseSrc}")`,
           backgroundRepeat: "repeat",

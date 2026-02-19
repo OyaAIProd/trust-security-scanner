@@ -534,7 +534,7 @@ export function DashboardView({ scanResult, isRepoScan, repoScanResult, onNaviga
                   onClick={handleAnalyzeAll}
                   disabled={isAnalyzingAll}
                   aria-label={isAnalyzingAll ? "AI analysis in progress" : "Analyze all vulnerabilities with AI"}
-                  className="bg-neon-cyan text-background hover:bg-neon-cyan/90 rounded-full"
+                  className="rounded-full bg-background text-neon-cyan hover:bg-neon-cyan/10 border-0 shadow-[0px_1px_0px_0px_rgba(255,255,255,0.03)_inset]"
                 >
                   {isAnalyzingAll ? (
                     <Loader2 className="w-4 h-4 mr-2 animate-spin" />
