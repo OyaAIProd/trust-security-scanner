@@ -1,7 +1,7 @@
 # Trust Security Scanner — 고도화 로드맵
 
 > **최종 업데이트**: 2026-02-18
-> **현재 버전**: Phase 1 Auth 완료 (커밋 `c33cbcf`)
+> **현재 버전**: Phase 2 Stripe 결제 연동 완료
 > **롤백 포인트**: `v1.0.0-stable` 태그 (P0 이전), `164e7a4` (P2 적용 직전), `27ed6b1` (P2-9/P2-10 완료 직전)
 
 ---
@@ -286,6 +286,31 @@ URL을 입력하면 Nuclei로 취약점을 탐지하고, Claude AI가 한국어�
 #### P2-10 완료 내역 (2026-02-18)
 - `OnboardingTour` 컴포넌트: 3단계 모달 (Globe→Bot→Shield), `localStorage["trust_onboarding_done"]` 최초 방문 감지 (`components/trust/OnboardingTour.tsx`)
 - `VulnerabilityList`에 보안 용어 툴팁 10개 추가 (XSS, SSRF, SQLi, RCE, IDOR, LFI, Open Redirect, CSRF, XXE, SQL Injection)
+
+#### Phase 2 Stripe 결제 연동 완료 내역 (2026-02-18)
+
+**BE (7개 파일)**
+- `backend/requirements.txt`: `stripe>=7.0.0` 추가
+- `backend/app/config.py`: `stripe_secret_key`, `stripe_webhook_secret`, `stripe_price_monthly`, `stripe_price_yearly`, `launch_coupon_code` 추가
+- `backend/app/services/supabase_client.py`: `get_user`, `update_user`, `get_subscription_by_user`, `upsert_subscription` 4개 메서드 추가
+- `backend/app/api/routes/billing.py` (신규): `POST /billing/create-checkout` (Stripe Checkout 세션), `POST /billing/customer-portal` (구독 관리 포털)
+- `backend/app/api/routes/billing_webhook.py` (신규): `POST /webhooks/stripe` — 시그니처 검증 + 이벤트 처리 (checkout.session.completed, subscription.updated/deleted, invoice.payment_failed)
+- `backend/app/main.py`: billing/billing_webhook 라우터 등록 (/api + /api/v1 + /webhooks)
+- `.github/workflows/deploy-backend.yml`: STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET, STRIPE_PRICE_MONTHLY, STRIPE_PRICE_YEARLY 환경변수 추가
+
+**FE (4개 파일)**
+- `lib/subscription.ts` (신규): `useSubscription()` hook — Supabase에서 plan/first_scan_used 조회, onAuthStateChange 실시간 반영
+- `lib/api.ts`: `createCheckoutSession()`, `createCustomerPortal()` 추가 (retries: 0)
+- `components/trust/UpgradeModal.tsx` (신규): 월간($9.9 오픈이벤트)/연간($99) 탭, Pro 기능 비교, glass 다크 테마, GitHub OAuth 연동
+- `components/trust/client-app.tsx`: checkout success/cancel 처리 (`CheckoutHandler` Suspense 컴포넌트), toast 알림, URL 파라미터 자동 제거
+
+**수동 설정 필요 (Stripe 대시보드)**
+1. stripe.com 가입 → Products 생성: "Trust Pro Monthly" $12/월, "Trust Pro Yearly" $99/년
+2. LAUNCH2026 쿠폰 생성: 17.5% off, max_redemptions=100, once
+3. Customer Portal 활성화 (Settings → Billing → Customer portal)
+4. Webhook 엔드포인트 등록: `https://trust-backend-knnd76vaqq-du.a.run.app/webhooks/stripe`
+   - 이벤트: checkout.session.completed, customer.subscription.updated, customer.subscription.deleted, invoice.payment_failed
+5. GitHub Secrets 추가: STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET, STRIPE_PRICE_MONTHLY, STRIPE_PRICE_YEARLY
 
 ### P3 — 장기
 

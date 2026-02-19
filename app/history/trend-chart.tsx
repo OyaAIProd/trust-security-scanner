@@ -46,7 +46,7 @@ export function TrendChart({ data }: TrendChartProps) {
               color: "#fff",
               fontSize: "13px",
             }}
-            formatter={(value: number) => [`${value}점`, "Score"]}
+            formatter={(value: number) => [`${value}`, "Score"]}
             labelFormatter={(label: string) => label}
           />
           <Line

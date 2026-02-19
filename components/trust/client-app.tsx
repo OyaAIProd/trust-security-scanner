@@ -32,7 +32,7 @@ function CheckoutHandler({ onMessage }: { onMessage: (msg: string | null) => voi
   useEffect(() => {
     const checkout = searchParams.get("checkout");
     if (checkout === "success") {
-      onMessage("Pro 업그레이드 완료! AI 분석과 예약 스캔을 무제한 사용하세요.");
+      onMessage("Upgraded to Pro! Enjoy unlimited AI analysis and scheduled scans.");
     }
     if (checkout === "success" || checkout === "canceled") {
       const url = new URL(window.location.href);

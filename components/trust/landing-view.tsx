@@ -5,7 +5,7 @@ import React from "react"
 import { useState, useEffect, useCallback } from "react";
 import Link from "next/link";
 import { motion } from "framer-motion";
-import { Shield, Github, Globe, Sparkles, Lock, Zap, Bot, ArrowRight, Clock, ExternalLink } from "lucide-react";
+import { Shield, Github, Globe, Sparkles, Lock, Zap, Bot, Clock, ExternalLink } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { getRecentScans, getRecentRepoScans } from "@/lib/api";
 import { GRADE_CONFIGS } from "@/lib/types";
@@ -15,6 +15,7 @@ import { formatTimeAgo, getTotalVulns } from "@/lib/formatters";
 import { AuthButton } from "@/components/trust/AuthButton";
 import { UpgradeModal } from "@/components/trust/UpgradeModal";
 import { useSubscription } from "@/lib/subscription";
+import { GridScan } from "@/components/trust/GridScan";
 
 const SCAN_HISTORY_KEY = "trust_scan_ids";
 
@@ -114,6 +115,27 @@ export function LandingView({ onStartScan, onStartRepoScan, onNavigateToMcp, onV
 
   return (
     <div className="min-h-screen flex flex-col">
+      {/* GridScan background */}
+      <div className="fixed inset-0 z-0 pointer-events-none">
+        <GridScan
+          linesColor="#00f3ff"
+          scanColor="#00f3ff"
+          scanOpacity={0.55}
+          gridScale={0.13}
+          lineThickness={1.2}
+          bloomIntensity={0.4}
+          bloomThreshold={0.1}
+          bloomSmoothing={0.3}
+          chromaticAberration={0.0008}
+          noiseIntensity={0.008}
+          scanGlow={0.7}
+          scanSoftness={2.5}
+          scanDuration={3.0}
+          scanDelay={1.5}
+          enablePost={true}
+          className="opacity-25"
+        />
+      </div>
       {/* Header */}
       <header className="relative z-10 flex items-center justify-between px-6 py-4 md:px-12">
         <motion.div
@@ -143,6 +165,7 @@ export function LandingView({ onStartScan, onStartRepoScan, onNavigateToMcp, onV
           >
             Pricing
           </Link>
+          <AuthButton />
           {subscription.plan === "free" && (
             <Button
               size="sm"
@@ -152,18 +175,6 @@ export function LandingView({ onStartScan, onStartRepoScan, onNavigateToMcp, onV
               Upgrade →
             </Button>
           )}
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={onNavigateToMcp}
-            aria-label="Navigate to MCP Agent"
-            className="border-neon-cyan/30 text-neon-cyan hover:bg-neon-cyan/10 hover:border-neon-cyan/50 bg-transparent"
-          >
-            <Bot className="w-4 h-4 mr-2" />
-            MCP Agent
-            <ArrowRight className="w-4 h-4 ml-2" />
-          </Button>
-          <AuthButton />
         </motion.nav>
       </header>
 
@@ -175,33 +186,14 @@ export function LandingView({ onStartScan, onStartRepoScan, onNavigateToMcp, onV
           transition={{ duration: 0.4, delay: 0.1 }}
           className="text-center max-w-4xl mx-auto"
         >
-          {/* Badge */}
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            transition={{ duration: 0.3, delay: 0.15 }}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-full glass mb-8"
-          >
-            <Sparkles className="w-4 h-4 text-neon-cyan" />
-            <span className="text-sm text-muted-foreground">
-              AI-Powered Security Analysis
-            </span>
-          </motion.div>
-
           {/* Headline */}
-          <h1 className="text-4xl md:text-6xl lg:text-7xl font-bold tracking-tight text-foreground mb-4 text-balance">
-            Secure Your Vibe:{" "}
+          <h1 className="text-4xl md:text-6xl lg:text-7xl font-bold tracking-tight text-foreground mb-6 text-balance">
             <span className="text-neon-cyan neon-text">AI-Native</span> Security
             for Indie Devs
           </h1>
 
-          <p className="text-base md:text-lg text-neon-cyan/80 font-medium max-w-2xl mx-auto mb-3">
-            바이브 코더를 위한 무료 AI 보안 스캐너 — 30초 만에 취약점 발견
-          </p>
-
           <p className="text-lg md:text-xl text-muted-foreground max-w-2xl mx-auto mb-12 text-pretty">
-            Scan your repositories and URLs for vulnerabilities, API leaks, and
-            privacy risks. Get AI-powered fixes in seconds.
+            Scan your site or repo for vulnerabilities, API leaks, and privacy risks — free, in 30 seconds.
           </p>
 
           {/* Scan Tab Switcher */}
@@ -357,7 +349,7 @@ export function LandingView({ onStartScan, onStartRepoScan, onNavigateToMcp, onV
           initial={{ opacity: 0, y: 16 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.4, delay: 0.35 }}
-          className="grid grid-cols-1 md:grid-cols-3 gap-6 max-w-5xl mx-auto mt-20 px-4"
+          className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 max-w-5xl mx-auto mt-20 px-4"
         >
           {[
             {
@@ -365,23 +357,33 @@ export function LandingView({ onStartScan, onStartRepoScan, onNavigateToMcp, onV
               title: "Vulnerability Scanning",
               description:
                 "Deep analysis of your codebase for security vulnerabilities using AI-powered detection.",
+              cta: null,
             },
             {
               icon: Lock,
               title: "API Key Detection",
               description:
                 "Find exposed secrets, API keys, and credentials before they become a breach.",
+              cta: null,
             },
             {
               icon: Sparkles,
               title: "AI Fix Assistant",
               description:
                 "Get instant, AI-generated fixes with explanations tailored for developers.",
+              cta: null,
+            },
+            {
+              icon: Bot,
+              title: "MCP Agent",
+              description:
+                "Integrate Trust into Claude Code or Cursor. Run scans without leaving your IDE.",
+              cta: { label: "Set Up →", action: onNavigateToMcp },
             },
           ].map((feature) => (
             <div
               key={feature.title}
-              className="glass rounded-2xl p-6 hover:bg-white/[0.04] transition-colors group"
+              className="glass rounded-2xl p-6 hover:bg-white/[0.04] transition-colors group flex flex-col"
             >
               <div className="w-12 h-12 rounded-xl bg-neon-cyan/10 flex items-center justify-center mb-4 group-hover:bg-neon-cyan/20 transition-colors">
                 <feature.icon className="w-6 h-6 text-neon-cyan" />
@@ -389,9 +391,17 @@ export function LandingView({ onStartScan, onStartRepoScan, onNavigateToMcp, onV
               <h3 className="text-lg font-semibold text-foreground mb-2">
                 {feature.title}
               </h3>
-              <p className="text-sm text-muted-foreground leading-relaxed">
+              <p className="text-sm text-muted-foreground leading-relaxed flex-1">
                 {feature.description}
               </p>
+              {feature.cta && (
+                <button
+                  onClick={feature.cta.action}
+                  className="mt-3 text-xs text-neon-cyan hover:underline underline-offset-2 text-left transition-colors"
+                >
+                  {feature.cta.label}
+                </button>
+              )}
             </div>
           ))}
         </motion.div>

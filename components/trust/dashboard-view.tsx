@@ -13,6 +13,7 @@ import {
   Sparkles,
   Loader2,
   ExternalLink,
+  RotateCcw,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { AppState } from "@/components/trust/client-app";
@@ -446,17 +447,6 @@ export function DashboardView({ scanResult, isRepoScan, repoScanResult, onNaviga
             onShareTwitter={handleShareTwitter}
             onShareLinkedIn={handleShareLinkedIn}
           />
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => onNavigate("mcp")}
-            aria-label="Navigate to MCP Agent"
-            className="border-neon-cyan/30 text-neon-cyan hover:bg-neon-cyan/10"
-          >
-            <Bot className="w-4 h-4 mr-2" aria-hidden="true" />
-            MCP Agent
-            <ArrowRight className="w-4 h-4 ml-2" aria-hidden="true" />
-          </Button>
           {subscription.plan !== "pro" && (
             <Button
               size="sm"
@@ -467,13 +457,14 @@ export function DashboardView({ scanResult, isRepoScan, repoScanResult, onNaviga
             </Button>
           )}
           <Button
-            variant="ghost"
+            variant="outline"
             size="sm"
             onClick={onNewScan}
-            aria-label="Start a new security scan"
-            className="text-muted-foreground hover:text-foreground"
+            aria-label="Scan another target"
+            className="border-white/20 text-foreground hover:bg-white/5"
           >
-            New Scan
+            <RotateCcw className="w-3.5 h-3.5 mr-1.5" aria-hidden="true" />
+            Scan Again
           </Button>
         </div>
       </header>
@@ -576,6 +567,34 @@ export function DashboardView({ scanResult, isRepoScan, repoScanResult, onNaviga
             setExpandedId={setExpandedId}
             onApplyFix={handleApplyFix}
           />
+        </motion.div>
+
+        {/* MCP Agent CTA — contextual, below vuln list */}
+        <motion.div
+          initial={{ opacity: 0, y: 16 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.4, delay: 0.5 }}
+          className="glass rounded-2xl p-5 mt-6 flex items-center justify-between gap-4"
+        >
+          <div className="flex items-center gap-4">
+            <div className="w-10 h-10 bg-neon-cyan/10 rounded-lg flex items-center justify-center shrink-0">
+              <Bot className="w-5 h-5 text-neon-cyan" aria-hidden="true" />
+            </div>
+            <div>
+              <p className="text-sm font-semibold text-foreground">Scan from Claude Code or Cursor</p>
+              <p className="text-xs text-muted-foreground">Use the MCP Agent to run security scans without leaving your IDE</p>
+            </div>
+          </div>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => onNavigate("mcp")}
+            aria-label="Set up MCP Agent"
+            className="border-neon-cyan/30 text-neon-cyan hover:bg-neon-cyan/10 shrink-0"
+          >
+            Set Up MCP
+            <ArrowRight className="w-3.5 h-3.5 ml-1.5" aria-hidden="true" />
+          </Button>
         </motion.div>
 
         {/* Trust Badge Section */}

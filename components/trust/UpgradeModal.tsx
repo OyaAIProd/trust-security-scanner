@@ -38,16 +38,16 @@ export function UpgradeModal({ open, onClose, trigger: _trigger }: UpgradeModalP
       const { checkout_url } = await createCheckoutSession(plan, session.access_token);
       window.location.href = checkout_url;
     } catch (err) {
-      setError(err instanceof Error ? err.message : "결제 페이지를 열 수 없습니다.");
+      setError(err instanceof Error ? err.message : "Could not open the payment page.");
       setLoading(false);
     }
   };
 
   const proFeatures = [
-    { icon: Zap, text: "AI 분석 무제한 — 원인 분석 + 수정 코드" },
-    { icon: Clock, text: "예약 스캔 — 매일/매주 자동 보안 점검" },
-    { icon: FileDown, text: "PDF/CSV 내보내기" },
-    { icon: Shield, text: "URL + GitHub 스캔 무제한" },
+    { icon: Shield, text: "Unlimited URL + GitHub repo scans" },
+    { icon: Zap, text: "Unlimited AI analysis — root cause + fix code" },
+    { icon: Clock, text: "Scheduled scans — daily / weekly auto-check" },
+    { icon: FileDown, text: "PDF / CSV report export" },
   ];
 
   return (
@@ -60,7 +60,7 @@ export function UpgradeModal({ open, onClose, trigger: _trigger }: UpgradeModalP
         <div className="flex items-center justify-between mb-6">
           <h2 className="text-xl font-bold text-neon-cyan flex items-center gap-2">
             <Shield className="w-5 h-5" />
-            Trust Pro로 업그레이드
+            Upgrade to Trust Pro
           </h2>
           <button
             onClick={onClose}
@@ -80,7 +80,7 @@ export function UpgradeModal({ open, onClose, trigger: _trigger }: UpgradeModalP
                 : "text-muted-foreground hover:text-foreground"
             }`}
           >
-            월간
+            Monthly
           </button>
           <button
             onClick={() => setPlan("yearly")}
@@ -90,8 +90,8 @@ export function UpgradeModal({ open, onClose, trigger: _trigger }: UpgradeModalP
                 : "text-muted-foreground hover:text-foreground"
             }`}
           >
-            연간
-            <span className="ml-1 text-xs text-green-400">17% 절약</span>
+            Yearly
+            <span className="ml-1 text-xs text-green-400">Save 17%</span>
           </button>
         </div>
 
@@ -102,19 +102,19 @@ export function UpgradeModal({ open, onClose, trigger: _trigger }: UpgradeModalP
               <div className="flex items-baseline justify-center gap-2">
                 <span className="text-muted-foreground line-through text-lg">$12</span>
                 <span className="text-4xl font-bold text-neon-cyan">$9.9</span>
-                <span className="text-muted-foreground">/월</span>
+                <span className="text-muted-foreground">/mo</span>
               </div>
               <div className="mt-1 inline-block px-2 py-0.5 rounded-full bg-green-500/20 text-green-400 text-xs font-medium">
-                오픈 이벤트 — 선착순 100명
+                Launch offer — first 100 subscribers
               </div>
             </div>
           ) : (
             <div>
               <div className="flex items-baseline justify-center gap-2">
                 <span className="text-4xl font-bold text-neon-cyan">$99</span>
-                <span className="text-muted-foreground">/년</span>
+                <span className="text-muted-foreground">/yr</span>
               </div>
-              <div className="mt-1 text-sm text-muted-foreground">월 $8.25 — 2개월 무료</div>
+              <div className="mt-1 text-sm text-muted-foreground">$8.25/mo — 2 months free</div>
             </div>
           )}
         </div>
@@ -142,11 +142,11 @@ export function UpgradeModal({ open, onClose, trigger: _trigger }: UpgradeModalP
           disabled={loading}
           className="w-full py-3 rounded-xl bg-neon-cyan text-black font-bold text-sm hover:bg-neon-cyan/90 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
         >
-          {loading ? "처리 중..." : "Pro 시작하기 →"}
+          {loading ? "Processing..." : "Start Pro →"}
         </button>
 
         <p className="text-center text-xs text-muted-foreground mt-3">
-          신용카드로 결제 · 언제든 취소 가능 · 30일 환불 보장
+          Credit card · Cancel anytime · 30-day money-back guarantee
         </p>
       </div>
     </div>

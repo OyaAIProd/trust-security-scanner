@@ -9,7 +9,7 @@ const inter = Inter({ subsets: ["latin"] });
 export const metadata: Metadata = {
   title: "Trust - AI-Native Security for Indie Devs",
   description:
-    "바이브 코더를 위한 무료 AI 보안 스캐너. 웹사이트와 GitHub 레포의 취약점, API 키 노출, 프라이버시 리스크를 30초 만에 발견하고 AI가 수정 방법을 알려드립니다.",
+    "Free AI security scanner for indie developers. Detect vulnerabilities, exposed API keys, and privacy risks in your websites and GitHub repos in 30 seconds — with AI-powered fix suggestions.",
   generator: "Trust Security",
   icons: {
     icon: [
@@ -40,7 +40,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="ko">
+    <html lang="en">
       <body className={`${inter.className} antialiased`}>
         {children}
         <Analytics />

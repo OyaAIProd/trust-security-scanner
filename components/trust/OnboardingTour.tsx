@@ -9,18 +9,18 @@ const ONBOARDING_KEY = "trust_onboarding_done";
 const STEPS = [
   {
     icon: Globe,
-    title: "URL 또는 GitHub 입력",
-    desc: "웹사이트 URL이나 GitHub 레포 주소를 입력하세요. 인디 개발자의 서비스를 즉시 스캔합니다.",
+    title: "Enter a URL or GitHub repo",
+    desc: "Paste any website URL or GitHub repository address. Trust instantly scans your project for security issues.",
   },
   {
     icon: Bot,
-    title: "AI가 취약점 분석",
-    desc: "Nuclei로 취약점을 탐지하고, Claude AI가 한국어로 원인 분석과 수정 코드를 제공합니다.",
+    title: "AI analyzes vulnerabilities",
+    desc: "Nuclei detects vulnerabilities, then Claude AI explains the root cause and provides ready-to-use fix code.",
   },
   {
     icon: Shield,
-    title: "보안 배지 발급",
-    desc: "스캔 결과를 공유하고 Trust 배지를 발급받아 README.md에 삽입하세요.",
+    title: "Get your security badge",
+    desc: "Share your scan report and embed a Trust security badge in your README to show users you take security seriously.",
   },
 ];
 
@@ -114,13 +114,13 @@ export function OnboardingTour() {
               onClick={handleClose}
               className="text-sm text-muted-foreground hover:text-foreground transition-colors"
             >
-              건너뛰기
+              Skip
             </button>
             <button
               onClick={handleNext}
               className="px-6 py-2.5 rounded-xl bg-neon-cyan text-background font-semibold text-sm hover:bg-neon-cyan/90 transition-colors"
             >
-              {currentStep < STEPS.length - 1 ? "다음" : "시작하기"}
+              {currentStep < STEPS.length - 1 ? "Next" : "Get Started"}
             </button>
           </div>
         </m.div>

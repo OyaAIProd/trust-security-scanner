@@ -67,7 +67,7 @@ export function AuthButton() {
         className="flex items-center gap-2 px-4 py-2 rounded-xl border border-neon-cyan/30 text-neon-cyan hover:bg-neon-cyan/10 hover:border-neon-cyan/50 transition-colors text-sm font-medium"
       >
         <Github className="w-4 h-4" />
-        GitHub 로그인
+        Sign in
       </button>
     );
   }
@@ -108,7 +108,7 @@ export function AuthButton() {
             className="w-full flex items-center gap-2 px-3 py-2 text-sm text-muted-foreground hover:text-foreground hover:bg-white/5 transition-colors"
           >
             <LogOut className="w-3.5 h-3.5" />
-            로그아웃
+            Sign out
           </button>
         </div>
       )}

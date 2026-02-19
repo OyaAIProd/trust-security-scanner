@@ -32,7 +32,7 @@ function formatShortDate(dateStr?: string): string {
 
 function formatFullDate(dateStr?: string): string {
   if (!dateStr) return "-";
-  return new Date(dateStr).toLocaleDateString("ko-KR", {
+  return new Date(dateStr).toLocaleDateString("en-US", {
     year: "numeric",
     month: "short",
     day: "numeric",
@@ -128,7 +128,7 @@ export function HistoryClient() {
               <Shield className="w-7 h-7 text-neon-cyan" />
               <div className="absolute inset-0 w-7 h-7 bg-neon-cyan/30 blur-lg" />
             </div>
-            <h1 className="text-2xl font-bold text-foreground">스캔 이력</h1>
+            <h1 className="text-2xl font-bold text-foreground">Scan History</h1>
           </m.div>
 
           {loading ? (
@@ -142,16 +142,16 @@ export function HistoryClient() {
             >
               <Shield className="w-16 h-16 text-muted-foreground/30 mx-auto mb-4" />
               <p className="text-lg text-muted-foreground mb-2">
-                아직 스캔 이력이 없습니다.
+                No scan history yet.
               </p>
               <p className="text-sm text-muted-foreground mb-6">
-                홈으로 돌아가서 첫 스캔을 시작해보세요!
+                Go back to the home page and run your first scan!
               </p>
               <button
                 onClick={() => router.push("/")}
                 className="px-6 py-2.5 rounded-xl bg-neon-cyan text-background font-semibold hover:bg-neon-cyan/90 transition-colors"
               >
-                홈으로 이동
+                Go to Home
               </button>
             </m.div>
           ) : (
@@ -167,7 +167,7 @@ export function HistoryClient() {
                     <div className="flex items-center gap-3 mb-4">
                       <TrendingUp className="w-5 h-5 text-neon-cyan" />
                       <h2 className="text-lg font-semibold text-foreground">
-                        점수 트렌드
+                        Score Trend
                       </h2>
                     </div>
                     <TrendChart data={trendData} />
@@ -187,10 +187,10 @@ export function HistoryClient() {
                     <thead>
                       <tr className="border-b border-white/10">
                         <th className="text-left px-6 py-4 text-muted-foreground font-medium">URL</th>
-                        <th className="text-center px-4 py-4 text-muted-foreground font-medium">점수</th>
-                        <th className="text-center px-4 py-4 text-muted-foreground font-medium">등급</th>
-                        <th className="text-center px-4 py-4 text-muted-foreground font-medium">날짜</th>
-                        <th className="text-center px-4 py-4 text-muted-foreground font-medium">액션</th>
+                        <th className="text-center px-4 py-4 text-muted-foreground font-medium">Score</th>
+                        <th className="text-center px-4 py-4 text-muted-foreground font-medium">Grade</th>
+                        <th className="text-center px-4 py-4 text-muted-foreground font-medium">Date</th>
+                        <th className="text-center px-4 py-4 text-muted-foreground font-medium">Action</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -232,7 +232,7 @@ export function HistoryClient() {
                                 className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium text-neon-cyan hover:bg-neon-cyan/10 transition-colors"
                               >
                                 <ExternalLink className="w-3.5 h-3.5" />
-                                보고서
+                                Report
                               </button>
                             </td>
                           </m.tr>
