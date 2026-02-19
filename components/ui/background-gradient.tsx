@@ -14,7 +14,6 @@ export function BackgroundGradient({
 }) {
   const [angle, setAngle] = useState(0);
 
-  // Slow continuous rotation of the conic gradient
   useEffect(() => {
     let frame: number;
     let start: number | null = null;
@@ -34,16 +33,25 @@ export function BackgroundGradient({
     <div
       className={cn("relative group/card", containerClassName)}
     >
-      {/* Animated rotating gradient border */}
+      {/* Outer glow — blurred, behind everything */}
       <div
-        className="absolute -inset-[1px] rounded-2xl opacity-30 group-hover/card:opacity-70 transition-opacity duration-500 pointer-events-none"
+        className="absolute -inset-[2px] rounded-2xl opacity-20 group-hover/card:opacity-50 transition-opacity duration-500 pointer-events-none"
         style={{
           background: `conic-gradient(from ${angle}deg at 50% 50%, #00f3ff 0deg, #0891b2 90deg, transparent 180deg, #00d4e0 270deg, #00f3ff 360deg)`,
-          filter: "blur(1.5px)",
+          filter: "blur(6px)",
         }}
       />
-      {/* Content */}
-      <div className={cn("relative", className)}>{children}</div>
+      {/* Sharp border line */}
+      <div
+        className="absolute -inset-[1px] rounded-2xl opacity-25 group-hover/card:opacity-60 transition-opacity duration-500 pointer-events-none"
+        style={{
+          background: `conic-gradient(from ${angle}deg at 50% 50%, #00f3ff 0deg, #0891b2 90deg, transparent 180deg, #00d4e0 270deg, #00f3ff 360deg)`,
+        }}
+      />
+      {/* Content — opaque background to block gradient bleed */}
+      <div className={cn("relative rounded-2xl bg-[oklch(0.12_0.01_260)]", className)}>
+        {children}
+      </div>
     </div>
   );
 }

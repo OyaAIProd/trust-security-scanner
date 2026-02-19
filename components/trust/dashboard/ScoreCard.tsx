@@ -32,7 +32,7 @@ export function ScoreCard({ score, grade, summaryCards }: ScoreCardProps) {
           initial={{ opacity: 0, scale: 0.9 }}
           animate={{ opacity: 1, scale: 1 }}
           transition={{ duration: 0.5 }}
-          className="glass rounded-2xl p-6 flex flex-col items-center justify-center h-full"
+          className="rounded-2xl p-6 flex flex-col items-center justify-center h-full"
         >
           <div className="relative w-44 h-44">
             <svg className="w-full h-full transform -rotate-90" viewBox="0 0 180 180" role="progressbar" aria-valuenow={score} aria-valuemin={0} aria-valuemax={100} aria-label={`Security score: ${score} out of 100`}>
@@ -86,7 +86,7 @@ export function ScoreCard({ score, grade, summaryCards }: ScoreCardProps) {
               initial={{ opacity: 0, y: 20 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.4, delay: 0.2 + index * 0.1 }}
-              className="glass rounded-2xl p-6 h-full"
+              className="rounded-2xl p-6 h-full"
             >
               <div
                 className={`w-12 h-12 ${card.bgColor} rounded-xl flex items-center justify-center mb-4`}
