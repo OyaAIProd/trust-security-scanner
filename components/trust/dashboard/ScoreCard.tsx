@@ -86,7 +86,7 @@ export function ScoreCard({ score, grade, summaryCards }: ScoreCardProps) {
               initial={{ opacity: 0, y: 20 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.4, delay: 0.2 + index * 0.1 }}
-              className="rounded-2xl p-6 h-full flex flex-col justify-center"
+              className="rounded-2xl p-6 h-full"
             >
               <div
                 className={`w-12 h-12 ${card.bgColor} rounded-xl flex items-center justify-center mb-4`}
