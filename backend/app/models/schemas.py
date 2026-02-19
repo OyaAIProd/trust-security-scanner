@@ -299,7 +299,7 @@ class RepoScanStartResponse(BaseModel):
     status: ScanStatus
     repo_url: str
     repo_name: str
-    branch: str
+    branch: Optional[str] = None
     created_at: datetime
 
 
@@ -309,7 +309,7 @@ class RepoScanStatusResponse(BaseModel):
     status: ScanStatus
     repo_url: str
     repo_name: str
-    branch: str
+    branch: Optional[str] = None
     commit_hash: Optional[str] = None
     progress: Optional[int] = None
     current_stage: Optional[str] = None
