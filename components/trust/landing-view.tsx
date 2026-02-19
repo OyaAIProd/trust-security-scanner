@@ -156,14 +156,10 @@ export function LandingView({ onStartScan, onStartRepoScan, onNavigateToMcp }: L
           className="text-center max-w-4xl mx-auto"
         >
           {/* Headline */}
-          <h1 className="text-4xl md:text-6xl lg:text-7xl font-bold tracking-tight text-foreground mb-6 text-balance">
+          <h1 className="text-4xl md:text-6xl lg:text-7xl font-bold tracking-tight text-foreground mb-8 text-balance">
             <span className="text-neon-cyan neon-text">AI-Native</span> Security
             for Indie Devs
           </h1>
-
-          <p className="text-lg md:text-xl text-muted-foreground max-w-2xl mx-auto mb-12 text-pretty">
-            Scan your site or repo for vulnerabilities, API leaks, and privacy risks — free, in 30 seconds.
-          </p>
 
           {/* Scan Tab Switcher */}
           <motion.div
