@@ -125,6 +125,7 @@ _default_origins = [
     "http://localhost:3000",
     "http://localhost:3001",
     "https://trust-scan.me",
+    "https://www.trust-scan.me",
     "https://trust-security.vercel.app",
 ]
 
