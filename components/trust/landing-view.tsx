@@ -168,9 +168,26 @@ export function LandingView({ onStartScan, onStartRepoScan, onNavigateToMcp }: L
               direction="left"
               className="neon-text"
             />{" "}
-            Security
+            <ShinyText
+              text="Security"
+              speed={4}
+              delay={1.5}
+              color="#b8c5d3"
+              shineColor="#e0f4ff"
+              spread={120}
+              direction="right"
+            />
             <br className="hidden md:block" />
-            {" "}for Indie Devs
+            {" "}
+            <ShinyText
+              text="for Indie Devs"
+              speed={4}
+              delay={2.5}
+              color="#b8c5d3"
+              shineColor="#e0f4ff"
+              spread={120}
+              direction="left"
+            />
           </h1>
 
           {/* Scan Tab Switcher */}
@@ -219,7 +236,7 @@ export function LandingView({ onStartScan, onStartRepoScan, onNavigateToMcp }: L
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.3, delay: 0.25 }}
               className={`relative glass-strong rounded-2xl p-2 transition-all duration-300 ${
-                isFocused ? "neon-border neon-glow" : ""
+                isFocused ? "neon-border neon-glow" : "scan-input-idle"
               }`}
             >
               <div className="flex items-center gap-3">
