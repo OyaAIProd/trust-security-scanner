@@ -342,8 +342,13 @@ export function ScanningView({
   return (
     <div className="min-h-screen flex flex-col items-center justify-center px-6 py-12 relative overflow-hidden" role="main" aria-label="Security scan in progress">
       {/* Background boxes */}
-      <div className="absolute inset-0 z-0">
-        <div className="absolute inset-0 bg-background z-20 [mask-image:radial-gradient(ellipse_60%_60%_at_50%_50%,transparent_30%,black_80%)] pointer-events-none" />
+      <div
+        className="absolute inset-0 z-0 pointer-events-none"
+        style={{
+          maskImage: "radial-gradient(ellipse 90% 80% at 50% 50%, white 20%, transparent 70%)",
+          WebkitMaskImage: "radial-gradient(ellipse 90% 80% at 50% 50%, white 20%, transparent 70%)",
+        }}
+      >
         <Boxes />
       </div>
       {/* Existing content */}

@@ -3,99 +3,75 @@
 import React, { useEffect, useState, useCallback, useRef } from "react";
 import { cn } from "@/lib/utils";
 
+const ROWS = 25;
 const COLS = 20;
-const ROWS = 12;
 
 const COLORS = [
-  "#00f3ff",
-  "#00d4e0",
-  "#0891b2",
-  "#06b6d4",
-  "#00b8cc",
-  "#22d3ee",
+  "rgba(0,243,255,0.22)",
+  "rgba(0,212,224,0.20)",
+  "rgba(8,145,178,0.18)",
+  "rgba(6,182,212,0.18)",
+  "rgba(34,211,238,0.25)",
 ];
 
 function getColor() {
   return COLORS[Math.floor(Math.random() * COLORS.length)];
 }
 
-// Random intensity for variety
-function getIntensity(): "low" | "mid" | "high" {
-  const r = Math.random();
-  if (r < 0.3) return "high";
-  if (r < 0.65) return "mid";
-  return "low";
-}
-
-const INTENSITY_MAP = {
-  low: { bg: "30", border: "50", shadow: "25", blur: "8px" },
-  mid: { bg: "45", border: "70", shadow: "40", blur: "12px" },
-  high: { bg: "60", border: "90", shadow: "55", blur: "18px" },
-};
-
 export function Boxes({ className }: { className?: string }) {
-  const [glowing, setGlowing] = useState<
-    Record<string, { color: string; intensity: "low" | "mid" | "high" }>
-  >({});
-  const animFrameRef = useRef<number | null>(null);
+  const [glowing, setGlowing] = useState<Record<string, string>>({});
+  const animRef = useRef<number | null>(null);
 
-  const triggerGlow = useCallback(
-    (row: number, col: number, intensity?: "low" | "mid" | "high") => {
-      const key = `${row}-${col}`;
-      const color = getColor();
-      const level = intensity || getIntensity();
-      setGlowing((prev) => ({ ...prev, [key]: { color, intensity: level } }));
+  const triggerGlow = useCallback((row: number, col: number) => {
+    const key = `${row}-${col}`;
+    const color = getColor();
+    setGlowing((prev) => ({ ...prev, [key]: color }));
+    const duration = 600 + Math.random() * 800;
+    setTimeout(() => {
+      setGlowing((prev) => {
+        const next = { ...prev };
+        delete next[key];
+        return next;
+      });
+    }, duration);
+  }, []);
 
-      const duration = level === "high" ? 1200 : level === "mid" ? 900 : 600;
-      setTimeout(() => {
-        setGlowing((prev) => {
-          const next = { ...prev };
-          delete next[key];
-          return next;
-        });
-      }, duration);
-    },
-    []
-  );
-
-  // Random auto-glow — multiple cells at varying intervals
   useEffect(() => {
     let active = true;
-
     const scheduleNext = () => {
       if (!active) return;
-      // Random delay between 150ms and 500ms for organic feel
-      const delay = 150 + Math.random() * 350;
-      animFrameRef.current = window.setTimeout(() => {
-        // Sometimes light up 1-3 cells at once
-        const count = Math.random() < 0.3 ? (Math.random() < 0.5 ? 3 : 2) : 1;
+      const delay = 120 + Math.random() * 350;
+      animRef.current = window.setTimeout(() => {
+        const count = Math.random() < 0.3 ? 2 : 1;
         for (let i = 0; i < count; i++) {
-          const row = Math.floor(Math.random() * ROWS);
-          const col = Math.floor(Math.random() * COLS);
-          triggerGlow(row, col);
+          triggerGlow(
+            Math.floor(Math.random() * ROWS),
+            Math.floor(Math.random() * COLS)
+          );
         }
         scheduleNext();
       }, delay);
     };
-
     scheduleNext();
-
     return () => {
       active = false;
-      if (animFrameRef.current) clearTimeout(animFrameRef.current);
+      if (animRef.current) clearTimeout(animRef.current);
     };
   }, [triggerGlow]);
 
   return (
-    <div
-      className={cn(
-        "absolute inset-0 pointer-events-none overflow-hidden",
-        className
-      )}
-    >
+    <div className={cn("absolute inset-0 overflow-hidden", className)}>
+      {/* Skewed grid container */}
       <div
-        className="pointer-events-auto grid w-full h-full"
+        className="absolute"
         style={{
+          width: "200%",
+          height: "200%",
+          left: "-30%",
+          top: "-50%",
+          transform: "skewX(-48deg) skewY(14deg) scale(0.675)",
+          transformOrigin: "center center",
+          display: "grid",
           gridTemplateColumns: `repeat(${COLS}, 1fr)`,
           gridTemplateRows: `repeat(${ROWS}, 1fr)`,
         }}
@@ -104,22 +80,18 @@ export function Boxes({ className }: { className?: string }) {
           const row = Math.floor(i / COLS);
           const col = i % COLS;
           const key = `${row}-${col}`;
-          const glow = glowing[key];
+          const color = glowing[key];
 
           return (
             <div
               key={key}
-              className="border border-white/[0.04] transition-all duration-700 ease-out"
-              style={
-                glow
-                  ? {
-                      background: `${glow.color}${INTENSITY_MAP[glow.intensity].bg}`,
-                      borderColor: `${glow.color}${INTENSITY_MAP[glow.intensity].border}`,
-                      boxShadow: `0 0 ${INTENSITY_MAP[glow.intensity].blur} ${glow.color}${INTENSITY_MAP[glow.intensity].shadow}, inset 0 0 8px ${glow.color}20`,
-                    }
-                  : {}
-              }
-              onMouseEnter={() => triggerGlow(row, col, "high")}
+              className="transition-colors duration-700 ease-out"
+              style={{
+                borderLeft: "1px solid rgba(0,243,255,0.08)",
+                borderTop: "1px solid rgba(0,243,255,0.08)",
+                backgroundColor: color || "transparent",
+              }}
+              onMouseEnter={() => triggerGlow(row, col)}
             />
           );
         })}

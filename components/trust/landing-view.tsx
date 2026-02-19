@@ -129,26 +129,14 @@ export function LandingView({ onStartScan, onStartRepoScan, onNavigateToMcp }: L
           transition={{ duration: 0.3, delay: 0.05 }}
           className="flex items-center gap-4"
         >
-          <Link
-            href="/why-trust"
-            className="text-sm text-muted-foreground hover:text-foreground transition-colors hidden sm:block"
-          >
-            Why Trust?
-          </Link>
-          <Link
-            href="/pricing"
-            className="text-sm text-muted-foreground hover:text-foreground transition-colors hidden sm:block"
-          >
-            Pricing
-          </Link>
           <AuthButton />
-          {subscription.plan === "free" && (
+          {subscription.plan !== "pro" && (
             <Button
               size="sm"
               onClick={() => setUpgradeOpen(true)}
-              className="bg-neon-cyan text-black hover:bg-neon-cyan/90 font-semibold hidden sm:flex"
+              className="bg-neon-cyan text-black hover:bg-neon-cyan/90 font-semibold"
             >
-              Upgrade →
+              Go Pro
             </Button>
           )}
         </motion.nav>
