@@ -248,7 +248,7 @@ class RepoVulnType(str, Enum):
 class RepoScanRequest(BaseModel):
     """Request to start a new repo scan"""
     repo_url: str = Field(..., description="GitHub repository URL")
-    branch: str = Field(default="main", description="Branch to scan")
+    branch: Optional[str] = Field(default=None, description="Branch to scan (None = repo default branch)")
     scan_type: RepoScanType = Field(default=RepoScanType.FULL, description="Scan type")
 
 
@@ -256,7 +256,7 @@ class RepoScanCreate(BaseModel):
     """Schema for creating a repo scan in database"""
     repo_url: str
     repo_name: str
-    branch: str = "main"
+    branch: Optional[str] = None
     scan_type: str = "full"
     status: str = "pending"
 

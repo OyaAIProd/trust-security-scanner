@@ -617,7 +617,7 @@ def _is_safe_dangerously_set_inner_html(lines: list[str], line_idx: int) -> bool
 class RepoScanner:
     """GitHub repository security scanner."""
 
-    def __init__(self, repo_url: str, branch: str = "main", scan_type: str = "full"):
+    def __init__(self, repo_url: str, branch: Optional[str] = None, scan_type: str = "full"):
         self.repo_url = repo_url
         self.branch = branch
         self.scan_type = scan_type
@@ -666,6 +666,7 @@ class RepoScanner:
                 "summary": summary,
                 "files_scanned": self.files_scanned,
                 "commit_hash": self.commit_hash,
+                "branch": self.branch,
             }
 
         finally:
@@ -674,19 +675,28 @@ class RepoScanner:
                 shutil.rmtree(self.temp_dir, ignore_errors=True)
 
     async def _clone_repo(self) -> None:
-        """Clone the repository with depth 1."""
+        """Clone the repository with depth 1.
+
+        If branch is None, clones the repo's default branch (HEAD).
+        After cloning, detects the actual branch name for record-keeping.
+        """
         clone_url = self.repo_url
         if not clone_url.startswith("https://"):
             clone_url = f"https://github.com/{clone_url}"
         if not clone_url.endswith(".git"):
             clone_url = f"{clone_url}.git"
 
-        cmd = ["git", "clone", "--depth", "1", "--branch", self.branch, clone_url, self.temp_dir]
+        # Build clone command — omit --branch when None to use repo default
+        cmd = ["git", "clone", "--depth", "1"]
+        if self.branch:
+            cmd += ["--branch", self.branch]
 
         # Add token for private repos if available
         if self.settings.github_token:
             token_url = clone_url.replace("https://", f"https://x-access-token:{self.settings.github_token}@")
-            cmd = ["git", "clone", "--depth", "1", "--branch", self.branch, token_url, self.temp_dir]
+            cmd += [token_url, self.temp_dir]
+        else:
+            cmd += [clone_url, self.temp_dir]
 
         proc = await asyncio.create_subprocess_exec(
             *cmd,
@@ -701,6 +711,18 @@ class RepoScanner:
         if proc.returncode != 0:
             error_msg = stderr.decode("utf-8", errors="ignore").strip()
             raise Exception(f"Failed to clone repository: {error_msg}")
+
+        # If no branch was specified, detect the actual default branch
+        if not self.branch:
+            branch_proc = await asyncio.create_subprocess_exec(
+                "git", "rev-parse", "--abbrev-ref", "HEAD",
+                stdout=asyncio.subprocess.PIPE,
+                stderr=asyncio.subprocess.PIPE,
+                cwd=self.temp_dir,
+            )
+            branch_stdout, _ = await branch_proc.communicate()
+            if branch_proc.returncode == 0:
+                self.branch = branch_stdout.decode("utf-8").strip()
 
     async def _get_commit_hash(self) -> None:
         """Get the HEAD commit hash."""

@@ -79,7 +79,7 @@ export function ClientApp() {
     }
   };
 
-  const handleStartRepoScan = async (repoUrl: string, branch: string) => {
+  const handleStartRepoScan = async (repoUrl: string, branch?: string) => {
     if (subscription.plan === "free" && subscription.firstScanUsed) {
       setUpgradeOpen(true);
       return;
@@ -92,7 +92,7 @@ export function ClientApp() {
     setAppState("scanning");
 
     try {
-      const response = await startRepoScan(repoUrl, branch);
+      const response = await startRepoScan(repoUrl, branch || undefined);
       setScanId(response.scan_id);
       saveScanToHistory(response.scan_id);
     } catch (error) {

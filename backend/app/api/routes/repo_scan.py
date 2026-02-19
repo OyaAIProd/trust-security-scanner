@@ -291,7 +291,7 @@ async def mark_repo_vulnerability_fixed(vuln_id: str):
 async def run_repo_scan_background(
     scan_id: str,
     repo_url: str,
-    branch: str,
+    branch: Optional[str],
     scan_type: str,
 ):
     """Background task to run repo security scan"""
@@ -315,7 +315,7 @@ async def run_repo_scan_background(
         if results["vulnerabilities"]:
             await supabase.create_repo_vulnerabilities_batch(scan_id, results["vulnerabilities"])
 
-        # Update scan as completed
+        # Update scan as completed (include detected branch if it was auto-resolved)
         await supabase.update_repo_scan_status(
             scan_id,
             ScanStatus.COMPLETED,
@@ -324,6 +324,7 @@ async def run_repo_scan_background(
             summary=results["summary"],
             files_scanned=results["files_scanned"],
             commit_hash=results.get("commit_hash"),
+            branch=results.get("branch"),
             completed_at=datetime.utcnow().isoformat(),
         )
 

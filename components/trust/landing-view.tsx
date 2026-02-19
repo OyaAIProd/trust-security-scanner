@@ -12,6 +12,7 @@ import { AuthButton } from "@/components/trust/AuthButton";
 import { UpgradeModal } from "@/components/trust/UpgradeModal";
 import { useSubscription } from "@/lib/subscription";
 import { GridScan } from "@/components/trust/GridScan";
+import ShinyText from "@/components/ui/ShinyText";
 
 const SCAN_HISTORY_KEY = "trust_scan_ids";
 
@@ -31,7 +32,7 @@ export function saveScanToHistory(scanId: string) {
 
 interface LandingViewProps {
   onStartScan: (target: string) => void | Promise<void>;
-  onStartRepoScan?: (repoUrl: string, branch: string) => void | Promise<void>;
+  onStartRepoScan?: (repoUrl: string, branch?: string) => void | Promise<void>;
   onNavigateToMcp?: () => void;
   onViewReport?: (scanId: string) => void;
   onViewRepoReport?: (scanId: string) => void;
@@ -44,7 +45,7 @@ export function LandingView({ onStartScan, onStartRepoScan, onNavigateToMcp }: L
   const subscription = useSubscription();
   const [urlError, setUrlError] = useState<string | null>(null);
   const [scanTab, setScanTab] = useState<"url" | "github">("url");
-  const [branchValue, setBranchValue] = useState("main");
+  const [branchValue, setBranchValue] = useState("");
 
   const handleInputChange = useCallback((value: string) => {
     setInputValue(value);
@@ -65,7 +66,7 @@ export function LandingView({ onStartScan, onStartRepoScan, onNavigateToMcp }: L
         setUrlError(result.error || "Enter a valid GitHub repo (e.g., owner/repo)");
         return;
       }
-      onStartRepoScan?.(inputValue.trim(), branchValue.trim() || "main");
+      onStartRepoScan?.(inputValue.trim(), branchValue.trim() || "");
     } else {
       const result = validateUrl(inputValue);
       if (!result.valid) {
@@ -157,8 +158,19 @@ export function LandingView({ onStartScan, onStartRepoScan, onNavigateToMcp }: L
         >
           {/* Headline */}
           <h1 className="text-4xl md:text-6xl lg:text-7xl font-bold tracking-tight text-foreground mb-8 text-balance">
-            <span className="text-neon-cyan neon-text">AI-Native</span> Security
-            for Indie Devs
+            <ShinyText
+              text="AI-Native"
+              speed={3}
+              delay={0.5}
+              color="#00f3ff"
+              shineColor="#ffffff"
+              spread={120}
+              direction="left"
+              className="neon-text"
+            />{" "}
+            Security
+            <br className="hidden md:block" />
+            {" "}for Indie Devs
           </h1>
 
           {/* Scan Tab Switcher */}
@@ -261,7 +273,7 @@ export function LandingView({ onStartScan, onStartRepoScan, onNavigateToMcp }: L
                       type="text"
                       value={branchValue}
                       onChange={(e) => setBranchValue(e.target.value)}
-                      placeholder="main"
+                      placeholder="default branch"
                       aria-label="Git branch name"
                       className="glass rounded-lg px-3 py-1.5 text-sm bg-transparent border border-white/10 outline-none text-foreground placeholder:text-muted-foreground focus:border-neon-cyan/30 transition-colors w-full"
                     />

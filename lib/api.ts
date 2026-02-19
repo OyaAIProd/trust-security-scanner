@@ -344,12 +344,14 @@ export async function deleteScheduledScan(id: string): Promise<void> {
  */
 export async function startRepoScan(
   repoUrl: string,
-  branch: string = "main",
+  branch?: string,
   scanType: string = "full"
 ): Promise<RepoScanStartResponse> {
+  const body: Record<string, string> = { repo_url: repoUrl, scan_type: scanType };
+  if (branch) body.branch = branch;
   return apiFetch<RepoScanStartResponse>("/api/repo-scan", {
     method: "POST",
-    body: JSON.stringify({ repo_url: repoUrl, branch, scan_type: scanType }),
+    body: JSON.stringify(body),
   });
 }
 

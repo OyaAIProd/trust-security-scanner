@@ -544,7 +544,7 @@ class SupabaseService:
         update_data = {"status": status.value}
 
         for field in ("score", "grade", "summary", "started_at", "completed_at",
-                       "error_message", "files_scanned", "commit_hash"):
+                       "error_message", "files_scanned", "commit_hash", "branch"):
             if field in kwargs:
                 update_data[field] = kwargs[field]
 
