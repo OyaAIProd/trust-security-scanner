@@ -107,7 +107,7 @@ export function LandingView({ onStartScan, onStartRepoScan, onNavigateToMcp }: L
         />
       </div>
       {/* Header */}
-      <header className="relative z-10 flex items-center justify-between px-6 py-4 md:px-12">
+      <header className="relative z-10 flex items-center justify-between px-4 sm:px-6 py-4 md:px-12">
         <motion.div
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
@@ -143,17 +143,17 @@ export function LandingView({ onStartScan, onStartRepoScan, onNavigateToMcp }: L
       </header>
 
       {/* Hero Section */}
-      <div className="flex-1 flex flex-col items-center justify-center px-6 py-12 md:py-20 relative z-10">
+      <div className="flex-1 flex flex-col items-center justify-center px-4 sm:px-6 py-12 md:py-20 relative z-10 overflow-hidden">
         <motion.div
           initial={{ opacity: 0, y: 16 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.4, delay: 0.1 }}
-          className="text-center max-w-4xl mx-auto"
+          className="text-center max-w-4xl mx-auto w-full"
         >
           {/* Why Trust chip */}
           <Link
             href="/why-trust"
-            className="inline-flex items-center gap-2 px-3 py-1 rounded-full border border-neon-cyan/30 bg-neon-cyan/5 text-neon-cyan text-xs font-medium mb-6 hover:bg-neon-cyan/10 transition-colors group"
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-full border border-neon-cyan/30 bg-neon-cyan/5 text-neon-cyan text-xs font-medium mb-6 hover:bg-neon-cyan/10 transition-colors group min-h-[44px]"
           >
             <ShieldCheck className="w-3 h-3" />
             Why Trust?
@@ -161,7 +161,7 @@ export function LandingView({ onStartScan, onStartRepoScan, onNavigateToMcp }: L
           </Link>
 
           {/* Headline */}
-          <h1 className="text-4xl md:text-6xl lg:text-7xl font-bold tracking-tight text-foreground mb-8 text-balance">
+          <h1 className="text-3xl sm:text-4xl md:text-6xl lg:text-7xl font-bold tracking-tight text-foreground mb-8 text-balance">
             <ShinyText
               text="AI-Native"
               speed={3}
@@ -199,7 +199,7 @@ export function LandingView({ onStartScan, onStartRepoScan, onNavigateToMcp }: L
             initial={{ opacity: 0, y: 10 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.3, delay: 0.2 }}
-            className="flex gap-1 glass rounded-lg p-1 w-fit mx-auto mb-4"
+            className="flex gap-1 glass rounded-md sm:rounded-lg p-0.5 sm:p-1 w-fit mx-auto mb-4"
             role="tablist"
             aria-label="Scan type"
           >
@@ -208,13 +208,13 @@ export function LandingView({ onStartScan, onStartRepoScan, onNavigateToMcp }: L
               role="tab"
               aria-selected={scanTab === "url"}
               aria-controls="scan-input-panel"
-              className={`flex items-center gap-2 px-4 py-2 rounded-md text-sm font-medium transition-colors ${
+              className={`flex items-center gap-1.5 px-3 sm:px-4 py-1.5 sm:py-2.5 rounded-md text-xs sm:text-sm font-medium transition-colors min-h-[36px] sm:min-h-[44px] ${
                 scanTab === "url"
                   ? "bg-neon-cyan/20 text-neon-cyan"
                   : "text-muted-foreground hover:text-foreground"
               }`}
             >
-              <Globe className="w-4 h-4" aria-hidden="true" />
+              <Globe className="w-3.5 h-3.5 sm:w-4 sm:h-4" aria-hidden="true" />
               URL Scan
             </button>
             <button
@@ -222,13 +222,13 @@ export function LandingView({ onStartScan, onStartRepoScan, onNavigateToMcp }: L
               role="tab"
               aria-selected={scanTab === "github"}
               aria-controls="scan-input-panel"
-              className={`flex items-center gap-2 px-4 py-2 rounded-md text-sm font-medium transition-colors ${
+              className={`flex items-center gap-1.5 px-3 sm:px-4 py-1.5 sm:py-2.5 rounded-md text-xs sm:text-sm font-medium transition-colors min-h-[36px] sm:min-h-[44px] ${
                 scanTab === "github"
                   ? "bg-neon-cyan/20 text-neon-cyan"
                   : "text-muted-foreground hover:text-foreground"
               }`}
             >
-              <Github className="w-4 h-4" aria-hidden="true" />
+              <Github className="w-3.5 h-3.5 sm:w-4 sm:h-4" aria-hidden="true" />
               GitHub Repo
             </button>
           </motion.div>
@@ -239,37 +239,39 @@ export function LandingView({ onStartScan, onStartRepoScan, onNavigateToMcp }: L
               initial={{ opacity: 0, y: 10 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.3, delay: 0.25 }}
-              className={`relative glass-strong rounded-2xl p-2 transition-all duration-300 ${
+              className={`relative glass-strong rounded-xl sm:rounded-2xl p-1.5 sm:p-2 transition-all duration-300 ${
                 isFocused ? "neon-border neon-glow" : "scan-input-idle"
               }`}
             >
-              <div className="flex items-center gap-3">
-                <div className="flex items-center gap-2 px-4 py-3 text-muted-foreground">
-                  {scanTab === "github" ? (
-                    <Github className="w-5 h-5" />
-                  ) : (
-                    <Globe className="w-5 h-5" />
-                  )}
+              <div className="flex flex-col sm:flex-row sm:items-center gap-1.5 sm:gap-3">
+                <div className="flex items-center gap-2 flex-1 min-w-0">
+                  <div className="flex items-center gap-2 px-2.5 sm:px-4 py-2 sm:py-3 text-muted-foreground shrink-0">
+                    {scanTab === "github" ? (
+                      <Github className="w-4 h-4 sm:w-5 sm:h-5" />
+                    ) : (
+                      <Globe className="w-4 h-4 sm:w-5 sm:h-5" />
+                    )}
+                  </div>
+                  <input
+                    type="text"
+                    value={inputValue}
+                    onChange={(e) => handleInputChange(e.target.value)}
+                    onFocus={() => setIsFocused(true)}
+                    onBlur={() => setIsFocused(false)}
+                    placeholder={
+                      scanTab === "github"
+                        ? "owner/repo or github.com/..."
+                        : "Enter URL to scan..."
+                    }
+                    aria-label={scanTab === "github" ? "GitHub repository URL or owner/repo" : "URL to scan"}
+                    className="flex-1 min-w-0 bg-transparent border-none outline-none text-foreground placeholder:text-muted-foreground text-sm sm:text-lg py-2 sm:py-3"
+                  />
                 </div>
-                <input
-                  type="text"
-                  value={inputValue}
-                  onChange={(e) => handleInputChange(e.target.value)}
-                  onFocus={() => setIsFocused(true)}
-                  onBlur={() => setIsFocused(false)}
-                  placeholder={
-                    scanTab === "github"
-                      ? "owner/repo or https://github.com/owner/repo"
-                      : "Enter URL to scan (e.g. https://example.com)"
-                  }
-                  aria-label={scanTab === "github" ? "GitHub repository URL or owner/repo" : "URL to scan"}
-                  className="flex-1 bg-transparent border-none outline-none text-foreground placeholder:text-muted-foreground text-lg py-3"
-                />
                 <Button
                   type="submit"
                   disabled={!inputValue.trim() || !isInputValid}
                   aria-label="Start security scan"
-                  className="bg-neon-cyan text-background hover:bg-neon-cyan/90 font-semibold px-6 py-6 rounded-xl disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="bg-neon-cyan text-background hover:bg-neon-cyan/90 font-semibold px-5 sm:px-6 py-2.5 sm:py-6 rounded-lg sm:rounded-xl text-sm sm:text-base disabled:opacity-50 disabled:cursor-not-allowed w-full sm:w-auto shrink-0 min-h-[40px] sm:min-h-[44px]"
                 >
                   <Zap className="w-5 h-5 mr-2" />
                   Scan Now
@@ -313,37 +315,30 @@ export function LandingView({ onStartScan, onStartRepoScan, onNavigateToMcp }: L
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             transition={{ duration: 0.3, delay: 0.3 }}
-            className="flex flex-wrap items-center justify-center gap-3 mt-6"
+            className="flex flex-wrap items-center justify-center gap-2 sm:gap-3 mt-2 sm:mt-6"
           >
-            <span className="text-sm text-muted-foreground">Try:</span>
-            {scanTab === "github"
+            <span className="text-xs sm:text-sm text-muted-foreground">Try:</span>
+            {(scanTab === "github"
               ? [
-                  "facebook/react",
-                  "vercel/next.js",
-                ].map((example) => (
-                  <button
-                    key={example}
-                    type="button"
-                    onClick={() => handleInputChange(example)}
-                    className="text-sm text-neon-cyan/70 hover:text-neon-cyan underline underline-offset-2 cursor-pointer transition-colors"
-                  >
-                    {example}
-                  </button>
-                ))
+                  "expressjs/express",
+                  "sindresorhus/got",
+                ]
               : [
                   "http://testphp.vulnweb.com",
                   "https://juice-shop.herokuapp.com",
-                ].map((example) => (
-                  <button
-                    key={example}
-                    type="button"
-                    onClick={() => handleInputChange(example)}
-                    className="text-sm text-neon-cyan/70 hover:text-neon-cyan underline underline-offset-2 cursor-pointer transition-colors"
-                  >
-                    {example}
-                  </button>
-                ))
-            }
+                ]
+            ).map((example, idx) => (
+              <button
+                key={example}
+                type="button"
+                onClick={() => handleInputChange(example)}
+                className={`text-xs sm:text-sm text-neon-cyan/70 hover:text-neon-cyan underline underline-offset-2 cursor-pointer transition-colors py-2 min-h-[44px] items-center ${
+                  idx > 0 ? "hidden sm:inline-flex" : "inline-flex"
+                }`}
+              >
+                {example}
+              </button>
+            ))}
           </motion.div>
         </motion.div>
 
@@ -352,7 +347,7 @@ export function LandingView({ onStartScan, onStartRepoScan, onNavigateToMcp }: L
           initial={{ opacity: 0, y: 16 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.4, delay: 0.35 }}
-          className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 max-w-5xl mx-auto mt-20 px-4"
+          className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6 max-w-5xl mx-auto mt-6 sm:mt-20 w-full"
         >
           {[
             {
@@ -400,7 +395,7 @@ export function LandingView({ onStartScan, onStartRepoScan, onNavigateToMcp }: L
               {feature.cta && (
                 <button
                   onClick={feature.cta.action}
-                  className="mt-3 text-xs text-neon-cyan hover:underline underline-offset-2 text-left transition-colors"
+                  className="mt-3 text-xs text-neon-cyan hover:underline underline-offset-2 text-left transition-colors py-2 min-h-[44px] inline-flex items-center"
                 >
                   {feature.cta.label}
                 </button>
@@ -412,13 +407,13 @@ export function LandingView({ onStartScan, onStartRepoScan, onNavigateToMcp }: L
       </div>
 
       {/* Footer */}
-      <footer className="border-t border-white/8 mt-16 py-6 px-6">
+      <footer className="border-t border-white/8 mt-16 py-4 sm:py-6 px-4 sm:px-6">
         <div className="max-w-5xl mx-auto flex flex-wrap items-center justify-between gap-4 text-xs text-muted-foreground">
           <span>© 2026 Trust Security</span>
-          <div className="flex gap-5">
-            <Link href="/pricing" className="hover:text-foreground transition-colors">Pricing</Link>
-            <Link href="/terms" className="hover:text-foreground transition-colors">Terms</Link>
-            <Link href="/privacy" className="hover:text-foreground transition-colors">Privacy</Link>
+          <div className="flex gap-1 sm:gap-5">
+            <Link href="/pricing" className="hover:text-foreground transition-colors py-2 px-2 min-h-[44px] inline-flex items-center">Pricing</Link>
+            <Link href="/terms" className="hover:text-foreground transition-colors py-2 px-2 min-h-[44px] inline-flex items-center">Terms</Link>
+            <Link href="/privacy" className="hover:text-foreground transition-colors py-2 px-2 min-h-[44px] inline-flex items-center">Privacy</Link>
           </div>
         </div>
       </footer>
