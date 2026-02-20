@@ -38,6 +38,7 @@ import {
 } from "@/lib/api";
 import {
   ScoreCard,
+  ScoreBreakdown,
   FilterBar,
   VulnerabilityList,
   ExportPanel,
@@ -108,6 +109,7 @@ export function DashboardView({ scanResult, isRepoScan, repoScanResult, onNaviga
   const score = isRepoScan ? (repoScanResult?.score ?? 68) : (scanResult?.score ?? 68);
   const grade = isRepoScan ? (repoScanResult?.grade ?? "B-") : (scanResult?.grade ?? "B-");
   const summary = isRepoScan ? repoScanResult?.summary : scanResult?.summary;
+  const scoreBreakdown = scanResult?.score_breakdown;
 
   // Fetch benchmark data
   useEffect(() => {
@@ -509,6 +511,11 @@ export function DashboardView({ scanResult, isRepoScan, repoScanResult, onNaviga
 
         {/* Score Section */}
         <ScoreCard score={score} grade={grade} summaryCards={summaryCards} />
+
+        {/* Score Breakdown */}
+        {scoreBreakdown && scoreBreakdown.length > 0 && (
+          <ScoreBreakdown items={scoreBreakdown} score={score} />
+        )}
 
         {/* Benchmark Section */}
         {benchmark && <BenchmarkChart benchmark={benchmark} score={score} />}

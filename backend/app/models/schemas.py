@@ -128,6 +128,7 @@ class ScanStatusResponse(BaseModel):
     grade: Optional[str] = None
     summary: Optional[VulnerabilitySummary] = None
     vulnerabilities: list[VulnerabilityBase] = []
+    score_breakdown: Optional[list[dict]] = None
     error_message: Optional[str] = None
     started_at: Optional[datetime] = None
     completed_at: Optional[datetime] = None

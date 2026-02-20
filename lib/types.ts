@@ -57,6 +57,17 @@ export interface VulnerabilityWithAnalysis extends NucleiVulnerability {
   reference_urls?: string[];
 }
 
+// Score breakdown item from calculate_score()
+export interface ScoreBreakdownItem {
+  template_id: string;
+  name: string;
+  severity: string;
+  locations: number;
+  base_deduction: number;
+  weight: number;
+  actual_deduction: number;
+}
+
 // Scan result from API
 export interface ScanResult {
   scan_id: string;
@@ -68,6 +79,7 @@ export interface ScanResult {
   grade?: string;
   summary?: VulnerabilitySummary;
   vulnerabilities: NucleiVulnerability[];
+  score_breakdown?: ScoreBreakdownItem[];
   error_message?: string;
   started_at?: string;
   completed_at?: string;

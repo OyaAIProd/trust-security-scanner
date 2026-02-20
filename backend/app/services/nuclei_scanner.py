@@ -410,57 +410,99 @@ INFO_SEVERITY_OVERRIDE = {
 }
 
 
-def calculate_score(vulnerabilities: list[dict]) -> tuple[int, str]:
+def _location_weight(num_locations: int) -> float:
+    """1 loc = 1.0x, +0.2x per additional location, max 2.0x"""
+    return min(1.0 + 0.2 * (num_locations - 1), 2.0)
+
+
+def calculate_score(vulnerabilities: list[dict]) -> tuple[int, str, list[dict]]:
     """
-    Calculate security score based on vulnerabilities
+    Calculate security score based on vulnerabilities with diminishing penalty.
 
-    Scoring:
-    - Start: 100 points
-    - Critical: -25 each (max -50)
-    - High: -15 each (max -30)
-    - Medium: -5 each (max -15)
-    - Low: -2 each (max -6)
-    - Info: per-template override via INFO_SEVERITY_OVERRIDE (no cap)
-    - Regular Info: -0
+    Each vulnerability's base deduction is multiplied by a location weight
+    (more locations = higher weight, capped at 2.0x).
 
-    Grades:
-    - A: 90-100
-    - B+: 80-89
-    - B: 70-79
-    - B-: 60-69
-    - C: 50-59
-    - D: 40-49
-    - F: 0-39
+    Returns (score, grade, score_breakdown).
     """
     score = 100
+    score_breakdown: list[dict] = []
 
-    # Count by severity
-    severity_counts = {
-        "critical": 0,
-        "high": 0,
-        "medium": 0,
-        "low": 0,
-        "info": 0,
+    # Base deductions and caps per severity
+    SEVERITY_CONFIG = {
+        "critical": {"base": 25, "cap": 50},
+        "high": {"base": 15, "cap": 30},
+        "medium": {"base": 5, "cap": 15},
+        "low": {"base": 2, "cap": 6},
     }
+
+    # Accumulate weighted deductions per severity for cap enforcement
+    severity_totals: dict[str, float] = {s: 0.0 for s in SEVERITY_CONFIG}
 
     for vuln in vulnerabilities:
         severity = vuln.get("severity", "info").lower()
-        if severity in severity_counts:
-            severity_counts[severity] += 1
+        template_id = vuln.get("template_id", "")
+        name = vuln.get("name", "unknown")
+        num_locations = len(vuln.get("matched_locations", [])) or 1
+        weight = _location_weight(num_locations)
 
-        # Info templates: look up per-template deduction
-        if severity == "info":
-            template_id = vuln.get("template_id", "").lower()
+        if severity in SEVERITY_CONFIG:
+            base = SEVERITY_CONFIG[severity]["base"]
+            weighted = round(base * weight)
+            severity_totals[severity] += weighted
+            score_breakdown.append({
+                "template_id": template_id,
+                "name": name,
+                "severity": severity,
+                "locations": num_locations,
+                "base_deduction": base,
+                "weight": weight,
+                "actual_deduction": weighted,  # may be adjusted by cap later
+            })
+        elif severity == "info":
+            # Info templates: look up per-template deduction
+            base = 0
             for pattern, deduction in INFO_SEVERITY_OVERRIDE.items():
-                if pattern in template_id:
-                    score -= deduction
+                if pattern in template_id.lower():
+                    base = deduction
                     break
+            if base > 0:
+                weighted = round(base * weight)
+                score_breakdown.append({
+                    "template_id": template_id,
+                    "name": name,
+                    "severity": "info",
+                    "locations": num_locations,
+                    "base_deduction": base,
+                    "weight": weight,
+                    "actual_deduction": weighted,
+                })
+                score -= weighted
 
-    # Apply deductions with caps for critical/high/medium/low
-    score -= min(severity_counts["critical"] * 25, 50)
-    score -= min(severity_counts["high"] * 15, 30)
-    score -= min(severity_counts["medium"] * 5, 15)
-    score -= min(severity_counts["low"] * 2, 6)
+    # Apply severity caps and deduct from score
+    for sev, config in SEVERITY_CONFIG.items():
+        raw_total = severity_totals[sev]
+        cap = config["cap"]
+        if raw_total <= 0:
+            continue
+        capped_total = min(raw_total, cap)
+        score -= int(capped_total)
+
+        # If cap was hit, scale down individual breakdown items proportionally
+        if raw_total > cap:
+            ratio = cap / raw_total
+            for item in score_breakdown:
+                if item["severity"] == sev:
+                    item["actual_deduction"] = round(item["actual_deduction"] * ratio)
+            # Add cap info item
+            score_breakdown.append({
+                "template_id": f"_cap_{sev}",
+                "name": f"{sev.title()} severity cap applied",
+                "severity": sev,
+                "locations": 0,
+                "base_deduction": 0,
+                "weight": 0.0,
+                "actual_deduction": -round(raw_total - cap),  # negative = reduction
+            })
 
     # Ensure score doesn't go below 0
     score = max(score, 0)
@@ -481,4 +523,4 @@ def calculate_score(vulnerabilities: list[dict]) -> tuple[int, str]:
     else:
         grade = "F"
 
-    return score, grade
+    return score, grade, score_breakdown

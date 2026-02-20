@@ -64,10 +64,12 @@ async def run_scheduled_scan(schedule: dict) -> dict | None:
             await supabase.create_vulnerabilities_batch(scan_id, findings)
 
         # Calculate score
-        score, grade = calculate_score(findings)
+        score, grade, score_breakdown = calculate_score(findings)
         summary = supabase.calculate_summary(
             [{"severity": f.get("severity", "info")} for f in findings]
         )
+        summary_data = summary.model_dump()
+        summary_data["score_breakdown"] = score_breakdown
 
         # Mark completed
         await supabase.update_scan_status(
@@ -75,7 +77,7 @@ async def run_scheduled_scan(schedule: dict) -> dict | None:
             ScanStatus.COMPLETED,
             score=score,
             grade=grade,
-            summary=summary.model_dump(),
+            summary=summary_data,
             completed_at=datetime.utcnow().isoformat(),
         )
 

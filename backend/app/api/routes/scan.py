@@ -566,6 +566,9 @@ async def get_scan_status(scan_id: str):
         progress = 100
         current_stage = "complete"
 
+    # Extract score_breakdown from stored summary JSONB
+    score_breakdown = (scan.get("summary") or {}).get("score_breakdown")
+
     return ScanStatusResponse(
         scan_id=scan_id,
         status=ScanStatus(scan["status"]),
@@ -576,6 +579,7 @@ async def get_scan_status(scan_id: str):
         grade=scan.get("grade"),
         summary=summary,
         vulnerabilities=vulnerabilities,
+        score_breakdown=score_breakdown,
         error_message=scan.get("error_message"),
         started_at=datetime.fromisoformat(scan["started_at"].replace("Z", "+00:00")) if scan.get("started_at") else None,
         completed_at=datetime.fromisoformat(scan["completed_at"].replace("Z", "+00:00")) if scan.get("completed_at") else None
@@ -607,10 +611,12 @@ async def run_scan_background(
             await supabase.create_vulnerabilities_batch(scan_id, findings)
 
         # Calculate score and summary
-        score, grade = calculate_score(findings)
+        score, grade, score_breakdown = calculate_score(findings)
         summary = supabase.calculate_summary(
             [{"severity": f.get("severity", "info")} for f in findings]
         )
+        summary_data = summary.model_dump()
+        summary_data["score_breakdown"] = score_breakdown
 
         # Update scan as completed
         await supabase.update_scan_status(
@@ -618,7 +624,7 @@ async def run_scan_background(
             ScanStatus.COMPLETED,
             score=score,
             grade=grade,
-            summary=summary.model_dump(),
+            summary=summary_data,
             completed_at=datetime.utcnow().isoformat()
         )
 
