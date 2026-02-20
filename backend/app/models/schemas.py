@@ -100,6 +100,7 @@ class VulnerabilityBase(BaseModel):
     severity: Severity
     matched_at: str
     extracted_results: list[str] = []
+    matched_locations: list[str] = []
     ai_analyzed: bool = False
     is_fixed: bool = False
 

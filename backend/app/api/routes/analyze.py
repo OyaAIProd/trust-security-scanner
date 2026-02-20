@@ -79,6 +79,13 @@ async def analyze_vulnerabilities(request: AnalyzeRequest):
         try:
             await supabase.update_vulnerability_analysis(vuln["id"], analysis)
 
+            raw_er = vuln.get("extracted_results", [])
+            if isinstance(raw_er, dict):
+                er_data = raw_er.get("data", [])
+                matched_locs = raw_er.get("matched_locations", [])
+            else:
+                er_data = raw_er if isinstance(raw_er, list) else []
+                matched_locs = []
             updated_vulns.append(
                 VulnerabilityWithAnalysis(
                     id=vuln["id"],
@@ -86,7 +93,8 @@ async def analyze_vulnerabilities(request: AnalyzeRequest):
                     name=vuln["name"],
                     severity=Severity(vuln["severity"]),
                     matched_at=vuln["matched_at"],
-                    extracted_results=vuln.get("extracted_results", []),
+                    extracted_results=er_data,
+                    matched_locations=matched_locs,
                     ai_analyzed=True,
                     category=_safe_category(analysis.get("category")),
                     description=analysis.get("description"),
@@ -108,15 +116,24 @@ async def analyze_vulnerabilities(request: AnalyzeRequest):
     )
 
 
+def _parse_extracted_results(raw_er) -> tuple[list, list]:
+    """Parse extracted_results from DB (handles old list and new dict formats)."""
+    if isinstance(raw_er, dict):
+        return raw_er.get("data", []), raw_er.get("matched_locations", [])
+    return (raw_er if isinstance(raw_er, list) else []), []
+
+
 def _build_vulnerability_with_analysis(vuln: dict) -> VulnerabilityWithAnalysis:
     """Build VulnerabilityWithAnalysis from database record"""
+    er_data, matched_locs = _parse_extracted_results(vuln.get("extracted_results", []))
     return VulnerabilityWithAnalysis(
         id=vuln["id"],
         template_id=vuln["template_id"],
         name=vuln["name"],
         severity=Severity(vuln["severity"]),
         matched_at=vuln["matched_at"],
-        extracted_results=vuln.get("extracted_results", []),
+        extracted_results=er_data,
+        matched_locations=matched_locs,
         ai_analyzed=vuln.get("ai_analyzed", False),
         category=_safe_category(vuln.get("category")),
         description=vuln.get("description"),

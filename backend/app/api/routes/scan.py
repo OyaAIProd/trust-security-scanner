@@ -518,19 +518,29 @@ async def get_scan_status(scan_id: str):
         severity_order = {"critical": 0, "high": 1, "medium": 2, "low": 3, "info": 4}
         vuln_records.sort(key=lambda v: severity_order.get(v.get("severity", "info"), 5))
 
-        vulnerabilities = [
-            VulnerabilityBase(
-                id=v["id"],
-                template_id=v["template_id"],
-                name=v["name"],
-                severity=v["severity"],
-                matched_at=v["matched_at"],
-                extracted_results=v.get("extracted_results", []),
-                ai_analyzed=v.get("ai_analyzed", False),
-                is_fixed=v.get("is_fixed", False),
+        vulnerabilities = []
+        for v in vuln_records:
+            raw_er = v.get("extracted_results", [])
+            # Handle both old format (list) and new format (dict with data + matched_locations)
+            if isinstance(raw_er, dict):
+                er_data = raw_er.get("data", [])
+                matched_locs = raw_er.get("matched_locations", [])
+            else:
+                er_data = raw_er if isinstance(raw_er, list) else []
+                matched_locs = []
+            vulnerabilities.append(
+                VulnerabilityBase(
+                    id=v["id"],
+                    template_id=v["template_id"],
+                    name=v["name"],
+                    severity=v["severity"],
+                    matched_at=v["matched_at"],
+                    extracted_results=er_data,
+                    matched_locations=matched_locs,
+                    ai_analyzed=v.get("ai_analyzed", False),
+                    is_fixed=v.get("is_fixed", False),
+                )
             )
-            for v in vuln_records
-        ]
 
         # Recalculate summary from reclassified severities
         summary = supabase.calculate_summary(vuln_records)
