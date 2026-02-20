@@ -35,8 +35,8 @@ class Settings(BaseSettings):
 
     # Nuclei
     nuclei_timeout: int = 300  # 5 minutes default
-    nuclei_rate_limit: int = 150
-    nuclei_concurrency: int = 25
+    nuclei_rate_limit: int = 200
+    nuclei_concurrency: int = 35
     nuclei_templates_dir: str = "/root/nuclei-templates"
 
     # Scan output directory

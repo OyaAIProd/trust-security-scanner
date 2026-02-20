@@ -90,10 +90,10 @@ class NucleiScanner:
     ALL_SEVERITIES = ["info", "low", "medium", "high", "critical"]
 
     # =================================================================
-    # VIBE CODER 최적화 템플릿 태그 (2GB 메모리 제한 고려)
+    # VIBE CODER 최적화 템플릿 태그 (4GB 메모리 제한 고려)
     # - 바이브코더가 자주 실수하는 보안 이슈에 집중
     # - CVE 태그 제외 (수천 개 → 메모리 폭발 주범)
-    # - 실제 취약점 탐지 + 메모리 효율 균형
+    # - HTTP + DAST 템플릿으로 실제 취약점 탐지
     # =================================================================
 
     # 정보 노출/설정 오류 태그 (~200-300 템플릿)
@@ -105,32 +105,35 @@ class NucleiScanner:
     # 부가 정보 태그 (~100-200 템플릿)
     INFO_TAGS = ["panel", "tech", "eol"]
 
-    # Scan mode configurations - 안정적인 버전 기반 + 넉넉한 타임아웃
-    # HTTP 템플릿 디렉토리만 사용하므로 메모리 안정
+    # Scan mode configurations - HTTP + DAST 템플릿 사용 (4GB 메모리 여유)
     SCAN_CONFIGS = {
         ScanMode.TECH: {
             # 기술 스택 탐지만
             "severity": ["info", "low", "medium", "high", "critical"],
             "tags": ["tech"],
             "timeout": 120,
+            "use_dast": False,
         },
         ScanMode.QUICK: {
-            # HTTP 템플릿 전체 사용 (안정적인 버전과 동일)
+            # HTTP + DAST 템플릿 사용 → SQLi/XSS/LFI 실제 탐지
             "severity": ["info", "low", "medium", "high", "critical"],
-            "tags": None,  # HTTP 템플릿 전체
-            "timeout": 300,  # 5분 (넉넉하게)
+            "tags": None,
+            "timeout": 300,  # 5분
+            "use_dast": True,
         },
         ScanMode.FULL: {
-            # HTTP 템플릿 전체 사용
+            # HTTP + DAST 템플릿 전체 사용
             "severity": ["info", "low", "medium", "high", "critical"],
             "tags": None,
             "timeout": 600,  # 10분
+            "use_dast": True,
         },
         ScanMode.CRITICAL: {
-            # 심각한 취약점만
+            # 심각한 취약점만 (DAST 포함)
             "severity": ["high", "critical"],
             "tags": None,
             "timeout": 300,
+            "use_dast": True,
         },
     }
 
@@ -179,7 +182,8 @@ class NucleiScanner:
         cmd = self._build_command(
             severity=config["severity"],
             tags=config["tags"],
-            output_file=str(output_file)
+            output_file=str(output_file),
+            use_dast=config.get("use_dast", False),
         )
 
         self._current_stage = "scanning"
@@ -281,27 +285,35 @@ class NucleiScanner:
         self,
         severity: list[str],
         tags: Optional[list[str]],
-        output_file: str
+        output_file: str,
+        use_dast: bool = False,
     ) -> list[str]:
-        """Build Nuclei command line arguments - 안정적인 버전 기반"""
-        # HTTP 템플릿 디렉토리만 사용 (전체 12,000개가 아닌 HTTP만 → 메모리 안정)
+        """Build Nuclei command line arguments - HTTP + DAST 템플릿 (4GB 메모리)"""
         templates_dir = self.settings.nuclei_templates_dir or "/root/nuclei-templates"
         http_templates = f"{templates_dir}/http"
+        dast_templates = f"{templates_dir}/dast"
 
         cmd = [
             "nuclei",
             "-u", self.target_url,
-            "-t", http_templates,  # HTTP 템플릿만 사용 (핵심!)
+            "-t", http_templates,
+        ]
+
+        # DAST 템플릿 추가 (SQLi, XSS, LFI 등 실제 취약점 탐지)
+        if use_dast:
+            cmd.extend(["-t", dast_templates])
+
+        cmd.extend([
             "-severity", ",".join(severity),
             "-jsonl",
             "-o", output_file,
-            "-timeout", "10",
+            "-timeout", "15",  # 10 → 15초 (blind injection 대응)
             "-rl", str(self.settings.nuclei_rate_limit),
             "-bs", "25",
             "-c", str(self.settings.nuclei_concurrency),
             "-nc",
             "-stats",
-        ]
+        ])
 
         # 태그 필터링 (선택사항 - 더 빠른 스캔 원하면 사용)
         if tags:

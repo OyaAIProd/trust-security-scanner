@@ -36,7 +36,7 @@ cmd = ["nuclei", "-u", self.target_url, "-t", http_templates, ...]
 
 - `/root/nuclei-templates/http` 디렉토리만 사용
 - `dast/`, `headless/` 등 실제 취약점 탐지 템플릿이 제외됨
-- 이유: Cloud Run 2GB 메모리 제한으로 전체 12,000개 템플릿 로드 불가
+- 이유: Cloud Run 4GB 메모리 제한으로 전체 12,000개 템플릿 로드 불가 (DAST는 소규모라 추가 가능)
 
 ### 2. 낮은 개별 요청 타임아웃
 
