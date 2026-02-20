@@ -86,19 +86,21 @@ export function ScoreCard({ score, grade, summaryCards }: ScoreCardProps) {
               initial={{ opacity: 0, y: 20 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.4, delay: 0.2 + index * 0.1 }}
-              className="rounded-2xl p-6 h-full"
+              className="rounded-2xl p-6 h-full flex flex-col justify-between"
             >
               <div
-                className={`w-12 h-12 ${card.bgColor} rounded-xl flex items-center justify-center mb-4`}
+                className={`w-12 h-12 ${card.bgColor} rounded-xl flex items-center justify-center`}
               >
                 <card.icon className={`w-6 h-6 ${card.color}`} />
               </div>
-              <p className="text-sm text-muted-foreground mb-1">
-                {card.title}
-              </p>
-              <p className={`text-3xl font-bold ${card.color}`}>
-                {card.count}
-              </p>
+              <div className="mt-auto">
+                <p className="text-sm text-muted-foreground mb-2">
+                  {card.title}
+                </p>
+                <p className={`text-3xl font-bold ${card.color}`}>
+                  {card.count}
+                </p>
+              </div>
             </motion.div>
           </BackgroundGradient>
         ))}
