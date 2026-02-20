@@ -196,7 +196,10 @@ class SupabaseService:
                 "name": v.get("name", "unknown"),
                 "severity": v.get("severity", "info"),
                 "matched_at": v.get("matched_at", ""),
-                "extracted_results": v.get("extracted_results", []),
+                "extracted_results": {
+                    "data": v.get("extracted_results", []),
+                    "matched_locations": v.get("matched_locations", []),
+                },
                 "ai_analyzed": False,
                 "created_at": datetime.utcnow().isoformat(),
             }

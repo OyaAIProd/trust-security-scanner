@@ -39,7 +39,8 @@ export interface NucleiVulnerability {
   name: string;
   severity: Severity;
   matched_at: string;
-  extracted_results: string[];
+  extracted_results: string[] | { data: string[]; matched_locations: string[] };
+  matched_locations?: string[];
   ai_analyzed: boolean;
   is_fixed: boolean;
 }

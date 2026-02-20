@@ -13,6 +13,7 @@ def sample_vulnerability():
         "name": "Reflected XSS",
         "severity": "high",
         "matched_at": "https://example.com/search?q=<script>",
+        "matched_locations": ["https://example.com/search?q=<script>"],
         "extracted_results": ["<script>alert(1)</script>"],
         "host": "https://example.com",
         "type": "http",

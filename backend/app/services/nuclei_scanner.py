@@ -310,8 +310,9 @@ class NucleiScanner:
         return cmd
 
     def _parse_results(self, output_file: Path) -> list[dict]:
-        """Parse JSONL results from Nuclei"""
+        """Parse JSONL results from Nuclei with deduplication by template_id"""
         findings = []
+        seen: dict[str, int] = {}  # template_id -> index in findings list
 
         try:
             with open(output_file, "r") as f:
@@ -322,21 +323,32 @@ class NucleiScanner:
 
                     try:
                         data = json.loads(line)
-                        finding = {
-                            "template_id": data.get("template-id", "unknown"),
-                            "name": data.get("info", {}).get("name", "unknown"),
-                            "severity": data.get("info", {}).get("severity", "unknown"),
-                            "matched_at": data.get("matched-at", ""),
-                            "extracted_results": data.get("extracted-results", []),
-                            # Additional fields from Nuclei output
-                            "host": data.get("host", ""),
-                            "type": data.get("type", ""),
-                            "matcher_name": data.get("matcher-name", ""),
-                            "description": data.get("info", {}).get("description", ""),
-                            "reference": data.get("info", {}).get("reference", []),
-                            "tags": data.get("info", {}).get("tags", []),
-                        }
-                        findings.append(finding)
+                        template_id = data.get("template-id", "unknown")
+                        matched_at = data.get("matched-at", "")
+
+                        if template_id in seen:
+                            # Deduplicate: append matched_at to existing finding
+                            idx = seen[template_id]
+                            if matched_at and matched_at not in findings[idx]["matched_locations"]:
+                                findings[idx]["matched_locations"].append(matched_at)
+                        else:
+                            finding = {
+                                "template_id": template_id,
+                                "name": data.get("info", {}).get("name", "unknown"),
+                                "severity": data.get("info", {}).get("severity", "unknown"),
+                                "matched_at": matched_at,
+                                "matched_locations": [matched_at] if matched_at else [],
+                                "extracted_results": data.get("extracted-results", []),
+                                # Additional fields from Nuclei output
+                                "host": data.get("host", ""),
+                                "type": data.get("type", ""),
+                                "matcher_name": data.get("matcher-name", ""),
+                                "description": data.get("info", {}).get("description", ""),
+                                "reference": data.get("info", {}).get("reference", []),
+                                "tags": data.get("info", {}).get("tags", []),
+                            }
+                            seen[template_id] = len(findings)
+                            findings.append(finding)
                     except json.JSONDecodeError:
                         continue
 

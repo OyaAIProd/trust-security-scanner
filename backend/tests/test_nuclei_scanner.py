@@ -52,6 +52,7 @@ class TestParseResults:
         assert findings[0]["matched_at"] == "https://example.com/q"
         assert findings[0]["extracted_results"] == ["<script>"]
         assert findings[0]["host"] == "https://example.com"
+        assert findings[0]["matched_locations"] == ["https://example.com/q"]
 
         # Check third finding (SQL injection)
         assert findings[2]["template_id"] == "sqli-error"
@@ -94,7 +95,37 @@ class TestParseResults:
         assert findings[0]["name"] == "unknown"
         assert findings[0]["severity"] == "unknown"
         assert findings[0]["matched_at"] == ""
+        assert findings[0]["matched_locations"] == []
         assert findings[0]["extracted_results"] == []
+
+    def test_parse_deduplicates_by_template_id(self, scanner):
+        """Duplicate template_ids should be merged, matched_locations accumulated."""
+        lines = [
+            json.dumps({"template-id": "cookie-session", "info": {"name": "Cookie Session", "severity": "info"}, "matched-at": "https://example.com/", "host": "https://example.com", "type": "http"}),
+            json.dumps({"template-id": "cookie-session", "info": {"name": "Cookie Session", "severity": "info"}, "matched-at": "https://example.com/api", "host": "https://example.com", "type": "http"}),
+            json.dumps({"template-id": "cookie-session", "info": {"name": "Cookie Session", "severity": "info"}, "matched-at": "https://example.com/login", "host": "https://example.com", "type": "http"}),
+            json.dumps({"template-id": "other-vuln", "info": {"name": "Other", "severity": "low"}, "matched-at": "https://example.com/x", "host": "https://example.com", "type": "http"}),
+        ]
+        with tempfile.NamedTemporaryFile(mode="w", suffix=".jsonl", delete=False) as f:
+            f.write("\n".join(lines))
+            f.flush()
+            path = Path(f.name)
+
+        findings = scanner._parse_results(path)
+        path.unlink()
+
+        assert len(findings) == 2
+        # First finding should have all 3 locations merged
+        assert findings[0]["template_id"] == "cookie-session"
+        assert findings[0]["matched_at"] == "https://example.com/"  # first URL preserved
+        assert findings[0]["matched_locations"] == [
+            "https://example.com/",
+            "https://example.com/api",
+            "https://example.com/login",
+        ]
+        # Second finding has 1 location
+        assert findings[1]["template_id"] == "other-vuln"
+        assert findings[1]["matched_locations"] == ["https://example.com/x"]
 
     def test_parse_nonexistent_file(self, scanner):
         """Non-existent file should return empty list (caught by exception handler)."""
