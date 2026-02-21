@@ -367,9 +367,9 @@ class NucleiScanner:
         logger.info("katana_complete", scan_id=self.scan_id, urls_found=url_count)
         return url_count
 
-    # Core vulnerability tags to focus DAST on (reduces 247 → ~30-50 templates)
-    # Without this, DAST runs all templates alphabetically and times out before reaching XSS/LFI
-    DAST_FOCUS_TAGS = ["sqli", "xss", "lfi", "rfi", "rce", "ssrf", "ssti", "injection", "redirect"]
+    # DAST vulnerability subdirectories to scan (under dast/vulnerabilities/)
+    # Using specific dirs instead of -tags because DAST tags use "fuzzing-req-*" format
+    DAST_VULN_DIRS = ["sqli", "xss", "lfi", "cmdi", "ssrf", "ssti", "redirect"]
 
     def _build_dast_command(
         self,
@@ -377,26 +377,30 @@ class NucleiScanner:
         crawl_file: str,
         output_file: str,
     ) -> list[str]:
-        """Build Nuclei DAST command using crawled URL list with focused tags."""
+        """Build Nuclei DAST command using crawled URL list with specific vuln dirs."""
         templates_dir = self.settings.nuclei_templates_dir or "/root/nuclei-templates"
-        dast_templates = f"{templates_dir}/dast"
 
-        return [
-            "nuclei",
-            "-l", crawl_file,       # URL list from Katana crawl
-            "-t", dast_templates,
-            "-dast",
-            "-tags", ",".join(self.DAST_FOCUS_TAGS),  # Focus on key vuln types
+        # Build -t flags for each vulnerability subdirectory
+        cmd = ["nuclei", "-l", crawl_file, "-dast"]
+        for vuln_dir in self.DAST_VULN_DIRS:
+            cmd.extend(["-t", f"{templates_dir}/dast/vulnerabilities/{vuln_dir}"])
+
+        cmd.extend([
             "-severity", ",".join(severity),
             "-jsonl",
             "-o", output_file,
             "-timeout", "15",
-            "-rl", str(self.settings.nuclei_rate_limit),
-            "-bs", "25",
-            "-c", str(self.settings.nuclei_concurrency),
+            # Lower rate/concurrency to prevent host from becoming unresponsive
+            # (testphp.vulnweb.com was skipped after 36 errors at higher rates)
+            "-rl", "100",
+            "-bs", "15",
+            "-c", "15",
+            "-mhe", "100",  # max-host-error: allow more errors before skipping host
             "-nc",
             "-stats",
-        ]
+        ])
+
+        return cmd
 
     def _build_command(
         self,
