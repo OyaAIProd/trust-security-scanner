@@ -27,9 +27,9 @@ RUN nuclei -update-templates \
 
 # Install Katana (web crawler for DAST URL discovery)
 RUN wget https://github.com/projectdiscovery/katana/releases/download/v1.1.0/katana_1.1.0_linux_amd64.zip \
-    && unzip katana_1.1.0_linux_amd64.zip \
+    && unzip -o katana_1.1.0_linux_amd64.zip \
     && mv katana /usr/local/bin/ \
-    && rm -f katana_1.1.0_linux_amd64.zip \
+    && rm -f katana_1.1.0_linux_amd64.zip LICENSE.md README.md \
     && katana -version
 
 # Install Gitleaks for secret detection
