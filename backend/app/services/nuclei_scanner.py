@@ -261,7 +261,7 @@ class NucleiScanner:
                 # Step 2a: Crawl target with Katana to discover URLs with parameters
                 self._current_stage = "crawling"
                 crawl_file = self.output_dir / f"crawl_{self.scan_id}_{self.timestamp}.txt"
-                crawled_urls = await self._crawl_target(crawl_file, timeout=60)
+                crawled_urls = await self._crawl_target(crawl_file, timeout=90)
 
                 self._progress = 65
                 if on_progress:
@@ -323,14 +323,15 @@ class NucleiScanner:
         except Exception as e:
             raise Exception(f"Scan failed: {str(e)}")
 
-    async def _crawl_target(self, output_file: Path, timeout: int = 60) -> int:
+    async def _crawl_target(self, output_file: Path, timeout: int = 90) -> int:
         """Crawl target URL with Katana to discover endpoints for DAST fuzzing."""
         cmd = [
             "katana",
             "-u", self.target_url,
-            "-d", "3",              # max depth 3
+            "-d", "5",              # depth 5 for deeper page discovery
             "-jc",                  # crawl JavaScript
-            "-f", "qurl",           # filter: only URLs with query params
+            "-kf", "all",           # known-files: robots.txt, sitemap.xml, etc.
+            "-ef", "css,js,png,jpg,jpeg,gif,svg,ico,woff,woff2,ttf,eot,mp4,mp3,pdf",
             "-silent",
             "-o", str(output_file),
         ]
