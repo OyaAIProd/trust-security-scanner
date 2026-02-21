@@ -300,8 +300,9 @@ class NucleiScanner:
         ]
 
         # DAST 템플릿 추가 (SQLi, XSS, LFI 등 실제 취약점 탐지)
+        # -t dast 디렉토리 지정 + -dast 플래그 필수 (Nuclei v3에서 fuzz 모드 활성화)
         if use_dast:
-            cmd.extend(["-t", dast_templates])
+            cmd.extend(["-t", dast_templates, "-dast"])
 
         cmd.extend([
             "-severity", ",".join(severity),
