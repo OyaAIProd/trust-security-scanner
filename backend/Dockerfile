@@ -25,6 +25,13 @@ RUN nuclei -update-templates \
     && nuclei -version \
     && echo "Nuclei build-time verification complete"
 
+# Install Katana (web crawler for DAST URL discovery)
+RUN wget https://github.com/projectdiscovery/katana/releases/download/v1.1.0/katana_1.1.0_linux_amd64.zip \
+    && unzip katana_1.1.0_linux_amd64.zip \
+    && mv katana /usr/local/bin/ \
+    && rm -f katana_1.1.0_linux_amd64.zip \
+    && katana -version
+
 # Install Gitleaks for secret detection
 RUN wget https://github.com/gitleaks/gitleaks/releases/download/v8.30.0/gitleaks_8.30.0_linux_x64.tar.gz \
     && tar -xzf gitleaks_8.30.0_linux_x64.tar.gz \

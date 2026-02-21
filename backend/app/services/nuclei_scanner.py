@@ -255,22 +255,37 @@ class NucleiScanner:
             if on_progress:
                 on_progress(self._progress, self._current_stage)
 
-            # === Pass 2: DAST templates (if enabled) ===
+            # === Pass 2: Crawl + DAST templates (if enabled) ===
             dast_findings = []
             if use_dast:
-                self._current_stage = "dast_scanning"
-                output_file_dast = self.output_dir / f"scan_{self.scan_id}_{self.timestamp}_dast.jsonl"
-                cmd_dast = self._build_command(
-                    severity=config["severity"],
-                    tags=config["tags"],
-                    output_file=str(output_file_dast),
-                    use_dast=True,
-                )
+                # Step 2a: Crawl target with Katana to discover URLs with parameters
+                self._current_stage = "crawling"
+                crawl_file = self.output_dir / f"crawl_{self.scan_id}_{self.timestamp}.txt"
+                crawled_urls = await self._crawl_target(crawl_file, timeout=60)
 
-                timeout_dast = config["timeout"] // 2
-                dast_findings = await self._run_nuclei_pass(
-                    cmd_dast, output_file_dast, timeout_dast, "dast"
-                )
+                self._progress = 65
+                if on_progress:
+                    on_progress(self._progress, self._current_stage)
+
+                # Step 2b: Run DAST with crawled URLs
+                if crawled_urls > 0:
+                    self._current_stage = "dast_scanning"
+                    output_file_dast = self.output_dir / f"scan_{self.scan_id}_{self.timestamp}_dast.jsonl"
+                    cmd_dast = self._build_dast_command(
+                        severity=config["severity"],
+                        crawl_file=str(crawl_file),
+                        output_file=str(output_file_dast),
+                    )
+
+                    timeout_dast = config["timeout"] // 2
+                    dast_findings = await self._run_nuclei_pass(
+                        cmd_dast, output_file_dast, timeout_dast, "dast"
+                    )
+                else:
+                    logger.warning("katana_no_urls", scan_id=self.scan_id)
+
+                # Cleanup crawl file
+                crawl_file.unlink(missing_ok=True)
 
                 self._progress = 92
                 if on_progress:
@@ -307,6 +322,72 @@ class NucleiScanner:
             raise Exception("Nuclei is not installed. Please install nuclei first.")
         except Exception as e:
             raise Exception(f"Scan failed: {str(e)}")
+
+    async def _crawl_target(self, output_file: Path, timeout: int = 60) -> int:
+        """Crawl target URL with Katana to discover endpoints for DAST fuzzing."""
+        cmd = [
+            "katana",
+            "-u", self.target_url,
+            "-d", "3",              # max depth 3
+            "-jc",                  # crawl JavaScript
+            "-f", "qurl",           # filter: only URLs with query params
+            "-silent",
+            "-o", str(output_file),
+        ]
+
+        logger.info("katana_crawling", scan_id=self.scan_id, command=" ".join(cmd))
+
+        env = os.environ.copy()
+        env.update({"HOME": "/root", "NO_COLOR": "1"})
+
+        process = await asyncio.create_subprocess_exec(
+            *cmd,
+            stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.PIPE,
+            env=env,
+        )
+
+        try:
+            stdout_data, stderr_data = await asyncio.wait_for(
+                process.communicate(), timeout=timeout
+            )
+        except asyncio.TimeoutError:
+            logger.warning("katana_timeout", scan_id=self.scan_id)
+            process.kill()
+            await process.communicate()
+
+        url_count = 0
+        if output_file.exists():
+            with open(output_file) as f:
+                url_count = sum(1 for line in f if line.strip())
+        logger.info("katana_complete", scan_id=self.scan_id, urls_found=url_count)
+        return url_count
+
+    def _build_dast_command(
+        self,
+        severity: list[str],
+        crawl_file: str,
+        output_file: str,
+    ) -> list[str]:
+        """Build Nuclei DAST command using crawled URL list."""
+        templates_dir = self.settings.nuclei_templates_dir or "/root/nuclei-templates"
+        dast_templates = f"{templates_dir}/dast"
+
+        return [
+            "nuclei",
+            "-l", crawl_file,       # URL list from Katana crawl
+            "-t", dast_templates,
+            "-dast",
+            "-severity", ",".join(severity),
+            "-jsonl",
+            "-o", output_file,
+            "-timeout", "15",
+            "-rl", str(self.settings.nuclei_rate_limit),
+            "-bs", "25",
+            "-c", str(self.settings.nuclei_concurrency),
+            "-nc",
+            "-stats",
+        ]
 
     def _build_command(
         self,
