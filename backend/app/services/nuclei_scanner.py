@@ -160,113 +160,144 @@ class NucleiScanner:
     def findings(self) -> list[dict]:
         return self._findings
 
+    async def _run_nuclei_pass(
+        self,
+        cmd: list[str],
+        output_file: Path,
+        timeout: int,
+        pass_name: str,
+    ) -> list[dict]:
+        """Run a single Nuclei pass and return parsed findings."""
+        logger.info("nuclei_executing", scan_id=self.scan_id, pass_name=pass_name, command=" ".join(cmd))
+
+        env = os.environ.copy()
+        env.update({
+            "NUCLEI_NO_COLOR": "1",
+            "NO_COLOR": "1",
+            "HOME": "/root",
+            "TERM": "dumb",
+        })
+
+        process = await asyncio.create_subprocess_exec(
+            *cmd,
+            stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.PIPE,
+            env=env,
+        )
+
+        timed_out = False
+        try:
+            stdout_data, stderr_data = await asyncio.wait_for(
+                process.communicate(),
+                timeout=timeout
+            )
+        except asyncio.TimeoutError:
+            logger.warning("nuclei_timeout", scan_id=self.scan_id, pass_name=pass_name, timeout_seconds=timeout)
+            process.kill()
+            stdout_data, stderr_data = await process.communicate()
+            timed_out = True
+
+        if stdout_data:
+            logger.info("nuclei_stdout", scan_id=self.scan_id, pass_name=pass_name, output=stdout_data.decode('utf-8', errors='ignore')[:2000])
+        if stderr_data:
+            logger.warning("nuclei_stderr", scan_id=self.scan_id, pass_name=pass_name, output=stderr_data.decode('utf-8', errors='ignore')[:2000])
+
+        logger.info("nuclei_process_exit", scan_id=self.scan_id, pass_name=pass_name, return_code=process.returncode)
+
+        findings = []
+        if output_file.exists():
+            file_size = output_file.stat().st_size
+            logger.info("nuclei_output_file", scan_id=self.scan_id, pass_name=pass_name, size_bytes=file_size)
+            if file_size > 0:
+                findings = self._parse_results(output_file)
+                logger.info("nuclei_findings_parsed", scan_id=self.scan_id, pass_name=pass_name, count=len(findings))
+            output_file.unlink(missing_ok=True)
+        else:
+            logger.warning("nuclei_output_missing", scan_id=self.scan_id, pass_name=pass_name)
+
+        return findings
+
     async def run_scan(
         self,
         mode: ScanMode = ScanMode.QUICK,
         on_progress: Optional[Callable[[int, str], None]] = None
     ) -> list[dict]:
         """
-        Run Nuclei scan asynchronously
-
-        Args:
-            mode: Scan mode (tech, quick, full, critical)
-            on_progress: Optional callback for progress updates
-
-        Returns:
-            List of vulnerability findings
+        Run Nuclei scan asynchronously.
+        Uses 2-pass approach when DAST is enabled:
+          Pass 1: HTTP templates (info gathering + passive detection)
+          Pass 2: DAST templates with -dast flag (active fuzzing: SQLi, XSS, LFI, etc.)
         """
         config = self.SCAN_CONFIGS[mode]
-        output_file = self.output_dir / f"scan_{self.scan_id}_{self.timestamp}.jsonl"
-
-        # Build command
-        cmd = self._build_command(
-            severity=config["severity"],
-            tags=config["tags"],
-            output_file=str(output_file),
-            use_dast=config.get("use_dast", False),
-        )
+        use_dast = config.get("use_dast", False)
 
         self._current_stage = "scanning"
         self._progress = 5
-
         if on_progress:
             on_progress(self._progress, self._current_stage)
 
         try:
-            logger.info("nuclei_executing", scan_id=self.scan_id, command=" ".join(cmd))
-
-            # Set environment variables for Nuclei to work in non-interactive mode
-            env = os.environ.copy()
-            env.update({
-                "NUCLEI_NO_COLOR": "1",
-                "NO_COLOR": "1",
-                "HOME": "/root",
-                "TERM": "dumb",  # Force non-interactive terminal
-            })
-
-            # Run Nuclei asynchronously with communicate() to avoid buffer deadlock
-            process = await asyncio.create_subprocess_exec(
-                *cmd,
-                stdout=asyncio.subprocess.PIPE,
-                stderr=asyncio.subprocess.PIPE,
-                env=env,
+            # === Pass 1: HTTP templates (always) ===
+            output_file_http = self.output_dir / f"scan_{self.scan_id}_{self.timestamp}_http.jsonl"
+            cmd_http = self._build_command(
+                severity=config["severity"],
+                tags=config["tags"],
+                output_file=str(output_file_http),
+                use_dast=False,
             )
 
-            # Use communicate() with timeout to avoid deadlock
-            timeout = config["timeout"]
-            timed_out = False
-            try:
-                stdout_data, stderr_data = await asyncio.wait_for(
-                    process.communicate(),
-                    timeout=timeout
-                )
-            except asyncio.TimeoutError:
-                logger.warning("nuclei_timeout", scan_id=self.scan_id, timeout_seconds=timeout)
-                process.kill()
-                stdout_data, stderr_data = await process.communicate()
-                timed_out = True
+            timeout_http = config["timeout"] // 2 if use_dast else config["timeout"]
+            http_findings = await self._run_nuclei_pass(
+                cmd_http, output_file_http, timeout_http, "http"
+            )
 
-            # Log output for debugging
-            if stdout_data:
-                output_text = stdout_data.decode('utf-8', errors='ignore')
-                logger.info("nuclei_stdout", scan_id=self.scan_id, output=output_text[:2000])
-
-            if stderr_data:
-                stderr_text = stderr_data.decode('utf-8', errors='ignore')
-                logger.warning("nuclei_stderr", scan_id=self.scan_id, output=stderr_text[:2000])
-
-            logger.info("nuclei_process_exit", scan_id=self.scan_id, return_code=process.returncode)
-
-            self._current_stage = "parsing"
-            self._progress = 92
-
+            self._progress = 50 if use_dast else 92
             if on_progress:
                 on_progress(self._progress, self._current_stage)
 
-            # Parse results
-            logger.info("nuclei_parsing", scan_id=self.scan_id, output_file=str(output_file))
+            # === Pass 2: DAST templates (if enabled) ===
+            dast_findings = []
+            if use_dast:
+                self._current_stage = "dast_scanning"
+                output_file_dast = self.output_dir / f"scan_{self.scan_id}_{self.timestamp}_dast.jsonl"
+                cmd_dast = self._build_command(
+                    severity=config["severity"],
+                    tags=config["tags"],
+                    output_file=str(output_file_dast),
+                    use_dast=True,
+                )
 
-            # List all files in output directory for debugging
-            if self.output_dir.exists():
-                files_in_dir = [str(f) for f in self.output_dir.iterdir()]
-                logger.debug("nuclei_output_dir_contents", files=files_in_dir)
+                timeout_dast = config["timeout"] // 2
+                dast_findings = await self._run_nuclei_pass(
+                    cmd_dast, output_file_dast, timeout_dast, "dast"
+                )
 
-            if output_file.exists():
-                file_size = output_file.stat().st_size
-                logger.info("nuclei_output_file", scan_id=self.scan_id, size_bytes=file_size)
-                if file_size > 0:
-                    self._findings = self._parse_results(output_file)
-                    logger.info("nuclei_findings_parsed", scan_id=self.scan_id, count=len(self._findings))
-            else:
-                logger.warning("nuclei_output_missing", scan_id=self.scan_id, path=str(output_file))
+                self._progress = 92
+                if on_progress:
+                    on_progress(self._progress, self._current_stage)
 
-            # 타임아웃 발생 + 결과 0개 = 스캔 실패로 처리
-            if timed_out and len(self._findings) == 0:
-                raise Exception(f"Scan timed out after {timeout}s. Try scanning a smaller target or use QUICK mode.")
+            # === Merge results (deduplicate by template_id) ===
+            self._current_stage = "parsing"
+            seen = {}
+            for f in http_findings:
+                seen[f["template_id"]] = f
+            for f in dast_findings:
+                tid = f["template_id"]
+                if tid in seen:
+                    # Merge matched_locations
+                    for loc in f.get("matched_locations", []):
+                        if loc not in seen[tid]["matched_locations"]:
+                            seen[tid]["matched_locations"].append(loc)
+                else:
+                    seen[tid] = f
+
+            self._findings = list(seen.values())
+            logger.info("nuclei_total_findings", scan_id=self.scan_id,
+                        http_count=len(http_findings), dast_count=len(dast_findings),
+                        merged_count=len(self._findings))
 
             self._current_stage = "complete"
             self._progress = 100
-
             if on_progress:
                 on_progress(self._progress, self._current_stage)
 
@@ -276,10 +307,6 @@ class NucleiScanner:
             raise Exception("Nuclei is not installed. Please install nuclei first.")
         except Exception as e:
             raise Exception(f"Scan failed: {str(e)}")
-        finally:
-            # Clean up scan output file
-            if output_file.exists():
-                output_file.unlink(missing_ok=True)
 
     def _build_command(
         self,
@@ -288,21 +315,26 @@ class NucleiScanner:
         output_file: str,
         use_dast: bool = False,
     ) -> list[str]:
-        """Build Nuclei command line arguments - HTTP + DAST 템플릿 (4GB 메모리)"""
+        """Build Nuclei command line arguments - 2-pass: HTTP or DAST (4GB 메모리)"""
         templates_dir = self.settings.nuclei_templates_dir or "/root/nuclei-templates"
         http_templates = f"{templates_dir}/http"
         dast_templates = f"{templates_dir}/dast"
 
-        cmd = [
-            "nuclei",
-            "-u", self.target_url,
-            "-t", http_templates,
-        ]
-
-        # DAST 템플릿 추가 (SQLi, XSS, LFI 등 실제 취약점 탐지)
-        # -t dast 디렉토리 지정 + -dast 플래그 필수 (Nuclei v3에서 fuzz 모드 활성화)
         if use_dast:
-            cmd.extend(["-t", dast_templates, "-dast"])
+            # Pass 2: DAST 전용 — -dast 플래그로 fuzz 모드 활성화
+            cmd = [
+                "nuclei",
+                "-u", self.target_url,
+                "-t", dast_templates,
+                "-dast",
+            ]
+        else:
+            # Pass 1: HTTP 템플릿 (일반 패시브/액티브 탐지)
+            cmd = [
+                "nuclei",
+                "-u", self.target_url,
+                "-t", http_templates,
+            ]
 
         cmd.extend([
             "-severity", ",".join(severity),
