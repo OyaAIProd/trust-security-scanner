@@ -34,7 +34,7 @@ class Settings(BaseSettings):
     debug: bool = False
 
     # Nuclei
-    nuclei_timeout: int = 300  # 5 minutes default
+    nuclei_timeout: int = 600  # 10 minutes default
     nuclei_rate_limit: int = 200
     nuclei_concurrency: int = 35
     nuclei_templates_dir: str = "/root/nuclei-templates"

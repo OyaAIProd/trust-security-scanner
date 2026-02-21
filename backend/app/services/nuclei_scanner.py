@@ -106,6 +106,7 @@ class NucleiScanner:
     INFO_TAGS = ["panel", "tech", "eol"]
 
     # Scan mode configurations - HTTP + DAST 템플릿 사용 (4GB 메모리 여유)
+    # 타임아웃을 넉넉히 설정하여 XSS/LFI/SQLi 모두 충분히 탐지
     SCAN_CONFIGS = {
         ScanMode.TECH: {
             # 기술 스택 탐지만
@@ -115,24 +116,24 @@ class NucleiScanner:
             "use_dast": False,
         },
         ScanMode.QUICK: {
-            # HTTP + DAST 템플릿 사용 → SQLi/XSS/LFI 실제 탐지
+            # HTTP + DAST 모두 사용 → 충분한 시간으로 SQLi/XSS/LFI 탐지
             "severity": ["info", "low", "medium", "high", "critical"],
             "tags": None,
-            "timeout": 300,  # 5분
+            "timeout": 600,  # 10분 (HTTP 180s + Crawl 90s + DAST 330s)
             "use_dast": True,
         },
         ScanMode.FULL: {
             # HTTP + DAST 템플릿 전체 사용
             "severity": ["info", "low", "medium", "high", "critical"],
             "tags": None,
-            "timeout": 600,  # 10분
+            "timeout": 900,  # 15분
             "use_dast": True,
         },
         ScanMode.CRITICAL: {
             # 심각한 취약점만 (DAST 포함)
             "severity": ["high", "critical"],
             "tags": None,
-            "timeout": 300,
+            "timeout": 600,  # 10분
             "use_dast": True,
         },
     }

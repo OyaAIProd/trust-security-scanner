@@ -62,7 +62,7 @@ jobs:
             --no-cpu-throttling \
             --memory 4Gi \
             --cpu 2 \
-            --timeout 600 \
+            --timeout 900 \
             --set-env-vars "SUPABASE_URL=${{ secrets.SUPABASE_URL }}" \
             --set-env-vars "SUPABASE_SERVICE_ROLE_KEY=${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}" \
             --set-env-vars "CLAUDE_API_KEY=${{ secrets.CLAUDE_API_KEY }}" \
