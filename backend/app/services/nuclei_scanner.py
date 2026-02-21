@@ -246,7 +246,8 @@ class NucleiScanner:
                 use_dast=False,
             )
 
-            timeout_http = config["timeout"] // 2 if use_dast else config["timeout"]
+            # HTTP pass is fast (passive checks), give it 1/3; DAST gets 2/3 minus crawl time
+            timeout_http = config["timeout"] // 3 if use_dast else config["timeout"]
             http_findings = await self._run_nuclei_pass(
                 cmd_http, output_file_http, timeout_http, "http"
             )
@@ -277,7 +278,9 @@ class NucleiScanner:
                         output_file=str(output_file_dast),
                     )
 
-                    timeout_dast = config["timeout"] // 2
+                    # DAST gets remaining time (total - http_alloc - crawl_alloc)
+                    timeout_dast = config["timeout"] - timeout_http - 90  # 90s crawl budget
+                    timeout_dast = max(timeout_dast, 60)  # minimum 60s for DAST
                     dast_findings = await self._run_nuclei_pass(
                         cmd_dast, output_file_dast, timeout_dast, "dast"
                     )
@@ -364,13 +367,17 @@ class NucleiScanner:
         logger.info("katana_complete", scan_id=self.scan_id, urls_found=url_count)
         return url_count
 
+    # Core vulnerability tags to focus DAST on (reduces 247 → ~30-50 templates)
+    # Without this, DAST runs all templates alphabetically and times out before reaching XSS/LFI
+    DAST_FOCUS_TAGS = ["sqli", "xss", "lfi", "rfi", "rce", "ssrf", "ssti", "injection", "redirect"]
+
     def _build_dast_command(
         self,
         severity: list[str],
         crawl_file: str,
         output_file: str,
     ) -> list[str]:
-        """Build Nuclei DAST command using crawled URL list."""
+        """Build Nuclei DAST command using crawled URL list with focused tags."""
         templates_dir = self.settings.nuclei_templates_dir or "/root/nuclei-templates"
         dast_templates = f"{templates_dir}/dast"
 
@@ -379,6 +386,7 @@ class NucleiScanner:
             "-l", crawl_file,       # URL list from Katana crawl
             "-t", dast_templates,
             "-dast",
+            "-tags", ",".join(self.DAST_FOCUS_TAGS),  # Focus on key vuln types
             "-severity", ",".join(severity),
             "-jsonl",
             "-o", output_file,
