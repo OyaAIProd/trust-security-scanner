@@ -209,6 +209,47 @@ async def health_check():
     return {"status": "healthy"}
 
 
+@app.post("/api/admin/set-plan")
+async def admin_set_plan(request: Request):
+    """
+    Set a user's subscription plan. Protected by admin secret.
+    Usage: curl -X POST .../api/admin/set-plan \
+           -H "X-Admin-Secret: YOUR_SECRET" \
+           -H "Content-Type: application/json" \
+           -d '{"email": "user@example.com", "plan": "pro"}'
+    """
+    settings = get_settings()
+
+    admin_secret = request.headers.get("X-Admin-Secret", "")
+    if not settings.admin_secret or admin_secret != settings.admin_secret:
+        raise HTTPException(status_code=403, detail="Forbidden")
+
+    body = await request.json()
+    email = body.get("email")
+    plan = body.get("plan", "pro")
+
+    if not email:
+        raise HTTPException(status_code=400, detail="email is required")
+    if plan not in ("free", "pro"):
+        raise HTTPException(status_code=400, detail="plan must be 'free' or 'pro'")
+
+    from app.services.supabase_client import get_supabase_service
+    supabase = get_supabase_service()
+
+    result = await asyncio.to_thread(
+        lambda: supabase.client.table("users")
+        .update({"plan": plan})
+        .eq("email", email)
+        .execute()
+    )
+
+    if not result.data:
+        raise HTTPException(status_code=404, detail=f"User not found: {email}")
+
+    logger.info("admin_set_plan", email=email, plan=plan)
+    return {"status": "ok", "email": email, "plan": plan}
+
+
 @app.post("/api/cron/run-schedules")
 async def cron_run_schedules(request: Request):
     """
