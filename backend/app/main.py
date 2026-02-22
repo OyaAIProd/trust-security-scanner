@@ -213,10 +213,11 @@ async def health_check():
 async def admin_set_plan(request: Request):
     """
     Set a user's subscription plan. Protected by admin secret.
+    Provide either 'user_id' or 'email' to identify the user.
     Usage: curl -X POST .../api/admin/set-plan \
            -H "X-Admin-Secret: YOUR_SECRET" \
            -H "Content-Type: application/json" \
-           -d '{"email": "user@example.com", "plan": "pro"}'
+           -d '{"user_id": "uuid-here", "plan": "pro"}'
     """
     settings = get_settings()
 
@@ -225,29 +226,82 @@ async def admin_set_plan(request: Request):
         raise HTTPException(status_code=403, detail="Forbidden")
 
     body = await request.json()
+    user_id = body.get("user_id")
     email = body.get("email")
     plan = body.get("plan", "pro")
 
-    if not email:
-        raise HTTPException(status_code=400, detail="email is required")
+    if not user_id and not email:
+        raise HTTPException(status_code=400, detail="user_id or email is required")
     if plan not in ("free", "pro"):
         raise HTTPException(status_code=400, detail="plan must be 'free' or 'pro'")
 
     from app.services.supabase_client import get_supabase_service
     supabase = get_supabase_service()
 
+    # If email provided, look up user_id from auth.users via admin API
+    if not user_id and email:
+        try:
+            auth_users = await asyncio.to_thread(
+                lambda: supabase.client.auth.admin.list_users()
+            )
+            matched = [u for u in auth_users if u.email == email]
+            if not matched:
+                raise HTTPException(status_code=404, detail=f"Auth user not found: {email}")
+            user_id = str(matched[0].id)
+        except HTTPException:
+            raise
+        except Exception as e:
+            raise HTTPException(status_code=500, detail=f"Failed to look up user: {e}")
+
     result = await asyncio.to_thread(
         lambda: supabase.client.table("users")
         .update({"plan": plan})
-        .eq("email", email)
+        .eq("id", user_id)
         .execute()
     )
 
     if not result.data:
-        raise HTTPException(status_code=404, detail=f"User not found: {email}")
+        raise HTTPException(status_code=404, detail=f"User not found: {user_id}")
 
-    logger.info("admin_set_plan", email=email, plan=plan)
-    return {"status": "ok", "email": email, "plan": plan}
+    logger.info("admin_set_plan", user_id=user_id, plan=plan)
+    return {"status": "ok", "user_id": user_id, "plan": plan}
+
+
+@app.get("/api/admin/list-users")
+async def admin_list_users(request: Request):
+    """List all users with their plan status. Protected by admin secret."""
+    settings = get_settings()
+
+    admin_secret = request.headers.get("X-Admin-Secret", "")
+    if not settings.admin_secret or admin_secret != settings.admin_secret:
+        raise HTTPException(status_code=403, detail="Forbidden")
+
+    from app.services.supabase_client import get_supabase_service
+    supabase = get_supabase_service()
+
+    result = await asyncio.to_thread(
+        lambda: supabase.client.table("users")
+        .select("id, plan, first_scan_used, created_at")
+        .execute()
+    )
+
+    # Enrich with email from auth
+    try:
+        auth_users = await asyncio.to_thread(
+            lambda: supabase.client.auth.admin.list_users()
+        )
+        email_map = {str(u.id): u.email for u in auth_users}
+    except Exception:
+        email_map = {}
+
+    users = []
+    for row in (result.data or []):
+        users.append({
+            **row,
+            "email": email_map.get(row["id"], "unknown"),
+        })
+
+    return {"users": users}
 
 
 @app.post("/api/cron/run-schedules")
