@@ -30,6 +30,25 @@ export default function RootLayout({
   return (
     <html lang="en">
       <body className={`${inter.className} antialiased`}>
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{
+            __html: JSON.stringify({
+              "@context": "https://schema.org",
+              "@type": "SoftwareApplication",
+              name: "Trust Security",
+              applicationCategory: "SecurityApplication",
+              operatingSystem: "Web",
+              offers: {
+                "@type": "Offer",
+                price: "0",
+                priceCurrency: "USD",
+              },
+              description:
+                "Free AI security scanner for indie developers. Detect vulnerabilities, exposed API keys, and privacy risks in your websites and GitHub repos.",
+            }),
+          }}
+        />
         {children}
         <Analytics />
       </body>
