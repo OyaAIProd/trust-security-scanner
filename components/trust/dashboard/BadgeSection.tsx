@@ -1,7 +1,8 @@
 "use client";
 
+import { useState } from "react";
 import { motion } from "framer-motion";
-import { Award, ExternalLink, Loader2 } from "lucide-react";
+import { Award, ExternalLink, Loader2, Copy, Check } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { BadgeResponse } from "@/lib/api";
 
@@ -11,6 +12,7 @@ interface BadgeSectionProps {
   vulnsCount: number;
   isGeneratingBadge: boolean;
   onGenerateBadge: () => void;
+  scanId: string;
 }
 
 export function BadgeSection({
@@ -19,7 +21,29 @@ export function BadgeSection({
   vulnsCount,
   isGeneratingBadge,
   onGenerateBadge,
+  scanId,
 }: BadgeSectionProps) {
+  const [copiedType, setCopiedType] = useState<"md" | "html" | null>(null);
+
+  const handleCopy = async (type: "md" | "html") => {
+    if (!badge) return;
+    const origin = typeof window !== "undefined" ? window.location.origin : "https://trust-scan.me";
+    const reportUrl = `${origin}/report/${scanId}`;
+
+    const text =
+      type === "md"
+        ? `[![Trust Security](${badge.badge_url})](${reportUrl})`
+        : `<a href="${reportUrl}"><img src="${badge.badge_url}" alt="Trust Security Badge" height="32" /></a>`;
+
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedType(type);
+      setTimeout(() => setCopiedType(null), 2000);
+    } catch (error) {
+      console.error("Failed to copy:", error);
+    }
+  };
+
   if (badge) {
     return (
       <motion.div
@@ -52,6 +76,45 @@ export function BadgeSection({
               <ExternalLink className="w-3 h-3" />
               Open in new tab
             </a>
+
+            <div className="flex items-center gap-2 mt-4">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => handleCopy("md")}
+                className="border-white/20 text-foreground hover:bg-white/5 text-xs h-8 px-3"
+              >
+                {copiedType === "md" ? (
+                  <>
+                    <Check className="w-3 h-3 mr-1.5 text-green-400" />
+                    Copied!
+                  </>
+                ) : (
+                  <>
+                    <Copy className="w-3 h-3 mr-1.5" />
+                    Copy Markdown
+                  </>
+                )}
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => handleCopy("html")}
+                className="border-white/20 text-foreground hover:bg-white/5 text-xs h-8 px-3"
+              >
+                {copiedType === "html" ? (
+                  <>
+                    <Check className="w-3 h-3 mr-1.5 text-green-400" />
+                    Copied!
+                  </>
+                ) : (
+                  <>
+                    <Copy className="w-3 h-3 mr-1.5" />
+                    Copy HTML
+                  </>
+                )}
+              </Button>
+            </div>
           </div>
         </div>
       </motion.div>
