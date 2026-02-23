@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { motion } from "framer-motion";
+import { motion, AnimatePresence } from "framer-motion";
 import dynamic from "next/dynamic";
 import {
   Shield,
@@ -14,6 +14,7 @@ import {
   Loader2,
   ExternalLink,
   RotateCcw,
+  Trophy,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { AppState } from "@/components/trust/client-app";
@@ -97,6 +98,7 @@ export function DashboardView({ scanResult, isRepoScan, repoScanResult, onNaviga
   const [isCreatingSchedule, setIsCreatingSchedule] = useState(false);
   const [deletingScheduleId, setDeletingScheduleId] = useState<string | null>(null);
   const [upgradeOpen, setUpgradeOpen] = useState(false);
+  const [showCelebration, setShowCelebration] = useState(false);
   const subscription = useSubscription();
 
   // Repo scan vulnerability state
@@ -110,6 +112,19 @@ export function DashboardView({ scanResult, isRepoScan, repoScanResult, onNaviga
   const grade = isRepoScan ? (repoScanResult?.grade ?? "B-") : (scanResult?.grade ?? "B-");
   const summary = isRepoScan ? repoScanResult?.summary : scanResult?.summary;
   const scoreBreakdown = scanResult?.score_breakdown;
+  const scanId = isRepoScan ? repoScanResult?.scan_id : scanResult?.scan_id;
+
+  // A-grade celebration
+  useEffect(() => {
+    if (grade !== "A" || !scanId) return;
+    const key = `trust_celebrated_${scanId}`;
+    if (sessionStorage.getItem(key)) return;
+    const timer = setTimeout(() => {
+      setShowCelebration(true);
+      sessionStorage.setItem(key, "1");
+    }, 1500);
+    return () => clearTimeout(timer);
+  }, [grade, scanId]);
 
   // Fetch benchmark data
   useEffect(() => {
@@ -617,6 +632,7 @@ export function DashboardView({ scanResult, isRepoScan, repoScanResult, onNaviga
           vulnsCount={vulns.length}
           isGeneratingBadge={isGeneratingBadge}
           onGenerateBadge={handleGenerateBadge}
+          scanId={scanResult?.scan_id || repoScanResult?.scan_id || ""}
         />
 
         {/* Scheduled Recurring Scan Section (URL scans only) */}
@@ -639,6 +655,60 @@ export function DashboardView({ scanResult, isRepoScan, repoScanResult, onNaviga
           />
         )}
       </div>
+
+      {/* A-Grade Celebration Modal */}
+      <AnimatePresence>
+        {showCelebration && (
+          <motion.div
+            key="celebration-overlay"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm"
+            onClick={() => setShowCelebration(false)}
+          >
+            <motion.div
+              initial={{ opacity: 0, scale: 0.85, y: 20 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.85, y: 20 }}
+              transition={{ type: "spring", duration: 0.5 }}
+              className="glass rounded-2xl p-8 max-w-sm w-full mx-4 text-center border border-neon-cyan/20"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="w-16 h-16 rounded-full bg-neon-cyan/10 flex items-center justify-center mx-auto mb-4">
+                <Trophy className="w-8 h-8 text-neon-cyan" />
+              </div>
+              <h3 className="text-2xl font-bold text-foreground mb-2">
+                Perfect Security Score!
+              </h3>
+              <p className="text-sm text-muted-foreground mb-6">
+                Share your achievement and let the world know your site is secure.
+              </p>
+              <div className="flex flex-col gap-3">
+                <Button
+                  onClick={handleShareTwitter}
+                  className="bg-neon-cyan text-background hover:bg-neon-cyan/90 font-semibold w-full"
+                >
+                  Share on X
+                </Button>
+                <Button
+                  onClick={handleShareLinkedIn}
+                  variant="outline"
+                  className="border-neon-cyan/30 text-neon-cyan hover:bg-neon-cyan/10 font-semibold w-full"
+                >
+                  Share on LinkedIn
+                </Button>
+                <button
+                  onClick={() => setShowCelebration(false)}
+                  className="text-sm text-muted-foreground hover:text-foreground transition-colors py-2"
+                >
+                  Maybe Later
+                </button>
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       <UpgradeModal open={upgradeOpen} onClose={() => setUpgradeOpen(false)} />
     </div>
