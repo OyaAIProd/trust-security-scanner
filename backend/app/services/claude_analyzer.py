@@ -18,24 +18,24 @@ from app.models.schemas import (
 from app.services.supabase_client import get_supabase_service
 
 
-SYSTEM_PROMPT = """당신은 보안 전문가입니다. Nuclei 스캔 결과를 분석하여:
-1. 각 취약점의 심각도와 영향 범위를 초보자도 이해할 수 있게 설명
-2. 구체적인 수정 코드 제시 (Before/After)
-3. 단계별 수정 가이드 제공
+SYSTEM_PROMPT = """You are a cybersecurity expert. Analyze Nuclei scan results to:
+1. Explain each vulnerability's severity and impact in a way beginners can understand
+2. Provide concrete fix code examples (Before/After)
+3. Offer step-by-step remediation guidance
 
-반드시 아래 JSON 형식으로만 응답하세요:
+You MUST respond ONLY in the following JSON format:
 {
-  "description": "취약점 설명 (2-3문장, 한국어)",
-  "impact": "영향 범위 (한국어)",
+  "description": "Vulnerability description (2-3 sentences)",
+  "impact": "Impact scope and potential damage",
   "category": "api_leak | exposure | misconfig | cve | privacy_risk",
-  "before_code": "취약한 코드 예시",
-  "after_code": "수정된 코드",
-  "fix_steps": ["1단계", "2단계", "3단계"],
+  "before_code": "Vulnerable code example",
+  "after_code": "Fixed code example",
+  "fix_steps": ["Step 1", "Step 2", "Step 3"],
   "fix_complexity": "simple | moderate | complex",
-  "references": ["참고 링크"]
+  "references": ["Reference links"]
 }
 
-중요: JSON 형식만 반환하세요. 다른 텍스트는 포함하지 마세요."""
+IMPORTANT: Return only valid JSON. Do not include any other text."""
 
 
 class ClaudeAnalyzer:
@@ -134,32 +134,32 @@ class ClaudeAnalyzer:
     def _build_analysis_prompt(self, vulnerability: dict) -> str:
         """Build the analysis prompt for Claude"""
         prompt_parts = [
-            "다음 보안 취약점을 분석해주세요:",
+            "Analyze the following security vulnerability:",
             "",
-            f"**템플릿 ID**: {vulnerability.get('template_id', 'unknown')}",
-            f"**취약점 이름**: {vulnerability.get('name', 'unknown')}",
-            f"**심각도**: {vulnerability.get('severity', 'unknown')}",
-            f"**탐지 위치**: {vulnerability.get('matched_at', 'N/A')}",
+            f"**Template ID**: {vulnerability.get('template_id', 'unknown')}",
+            f"**Vulnerability Name**: {vulnerability.get('name', 'unknown')}",
+            f"**Severity**: {vulnerability.get('severity', 'unknown')}",
+            f"**Matched At**: {vulnerability.get('matched_at', 'N/A')}",
         ]
 
         # Add extracted results if available
         extracted = vulnerability.get("extracted_results", [])
         if extracted:
-            prompt_parts.append(f"**추출된 데이터**: {', '.join(str(e) for e in extracted)}")
+            prompt_parts.append(f"**Extracted Data**: {', '.join(str(e) for e in extracted)}")
 
         # Add description if available
         description = vulnerability.get("description", "")
         if description:
-            prompt_parts.append(f"**Nuclei 설명**: {description}")
+            prompt_parts.append(f"**Nuclei Description**: {description}")
 
         # Add tags if available
         tags = vulnerability.get("tags", [])
         if tags:
-            prompt_parts.append(f"**태그**: {', '.join(tags)}")
+            prompt_parts.append(f"**Tags**: {', '.join(tags)}")
 
         prompt_parts.extend([
             "",
-            "위 취약점에 대해 JSON 형식으로 분석 결과를 제공해주세요.",
+            "Provide the analysis result for the above vulnerability in JSON format.",
         ])
 
         return "\n".join(prompt_parts)
@@ -181,8 +181,8 @@ class ClaudeAnalyzer:
 
             # Validate and normalize fields
             return {
-                "description": data.get("description", "분석 실패"),
-                "impact": data.get("impact", "알 수 없음"),
+                "description": data.get("description", "Analysis failed"),
+                "impact": data.get("impact", "Unknown"),
                 "category": self._normalize_category(data.get("category", "exposure")),
                 "before_code": data.get("before_code", ""),
                 "after_code": data.get("after_code", ""),
@@ -195,7 +195,7 @@ class ClaudeAnalyzer:
             # Fallback parsing
             return {
                 "description": response_text[:500],
-                "impact": "분석 결과를 파싱하지 못했습니다.",
+                "impact": "Failed to parse analysis result.",
                 "category": "exposure",
                 "before_code": "",
                 "after_code": "",
@@ -237,15 +237,15 @@ class ClaudeAnalyzer:
             category = "exposure"
 
         return {
-            "description": f"이 취약점은 {vulnerability.get('name', '알 수 없는')} 보안 문제입니다. 심각도는 {severity}입니다.",
-            "impact": "공격자가 이 취약점을 악용할 수 있습니다.",
+            "description": f"This is a {vulnerability.get('name', 'unknown')} security issue. Severity level: {severity}.",
+            "impact": "An attacker could potentially exploit this vulnerability.",
             "category": category,
-            "before_code": "// 취약한 코드를 확인하세요",
-            "after_code": "// 수정된 코드를 적용하세요",
+            "before_code": "// Review the vulnerable code",
+            "after_code": "// Apply the fixed code",
             "fix_steps": [
-                "취약점 위치를 확인하세요",
-                "권장 수정 사항을 적용하세요",
-                "수정 후 다시 스캔하세요"
+                "Identify the vulnerability location",
+                "Apply the recommended fix",
+                "Re-scan after applying the fix"
             ],
             "fix_complexity": "moderate",
             "references": [],
