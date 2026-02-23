@@ -557,7 +557,7 @@ async def get_scan_status(scan_id: str):
             # 모드별 예상 시간 사용 (기본값 180초)
             scan_mode = ScanMode(scan.get("scan_mode", "quick"))
             expected_time = SCAN_EXPECTED_TIMES.get(scan_mode, 180)
-            progress = min(int((elapsed / expected_time) * 90), 90)
+            progress = min(int((elapsed / expected_time) * 99), 99)
         else:
             progress = 10
         current_stage = "scanning"

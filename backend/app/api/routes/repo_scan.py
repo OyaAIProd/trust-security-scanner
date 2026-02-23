@@ -242,7 +242,7 @@ async def get_repo_scan_status(scan_id: str):
         if scan.get("started_at"):
             started = datetime.fromisoformat(scan["started_at"].replace("Z", "+00:00"))
             elapsed = (datetime.utcnow().replace(tzinfo=started.tzinfo) - started).total_seconds()
-            progress = min(int((elapsed / 300) * 90), 90)
+            progress = min(int((elapsed / 300) * 99), 99)
         else:
             progress = 10
         current_stage = "scanning"
