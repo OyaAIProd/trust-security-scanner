@@ -99,7 +99,9 @@ export function DashboardView({ scanResult, isRepoScan, repoScanResult, onNaviga
   const [deletingScheduleId, setDeletingScheduleId] = useState<string | null>(null);
   const [upgradeOpen, setUpgradeOpen] = useState(false);
   const [showCelebration, setShowCelebration] = useState(false);
+  const [freeAnalysisCount, setFreeAnalysisCount] = useState(0);
   const subscription = useSubscription();
+  const FREE_ANALYSIS_LIMIT = 2;
 
   // Repo scan vulnerability state
   const [repoVulns, setRepoVulns] = useState<UIRepoVulnerability[]>(
@@ -346,7 +348,10 @@ export function DashboardView({ scanResult, isRepoScan, repoScanResult, onNaviga
   };
 
   const handleAnalyzeVulnerability = async (vulnId: string) => {
-    if (subscription.plan !== "pro") { setUpgradeOpen(true); return; }
+    if (subscription.plan !== "pro" && freeAnalysisCount >= FREE_ANALYSIS_LIMIT) {
+      setUpgradeOpen(true);
+      return;
+    }
     if (!scanResult?.scan_id) return;
 
     setAnalyzingIds((prev) => new Set([...prev, vulnId]));
@@ -370,6 +375,9 @@ export function DashboardView({ scanResult, isRepoScan, repoScanResult, onNaviga
               : v
           )
         );
+        if (subscription.plan !== "pro") {
+          setFreeAnalysisCount((c) => c + 1);
+        }
       }
     } catch (error) {
       console.error("Failed to analyze vulnerability:", error);
@@ -383,17 +391,27 @@ export function DashboardView({ scanResult, isRepoScan, repoScanResult, onNaviga
   };
 
   const handleAnalyzeAll = async () => {
-    if (subscription.plan !== "pro") { setUpgradeOpen(true); return; }
+    if (subscription.plan !== "pro" && freeAnalysisCount >= FREE_ANALYSIS_LIMIT) {
+      setUpgradeOpen(true);
+      return;
+    }
     if (!scanResult?.scan_id) return;
 
     setIsAnalyzingAll(true);
 
     try {
-      const unanalyzedIds = vulns
+      let unanalyzedIds = vulns
         .filter((v) => !v.ai_analyzed)
         .map((v) => v.id);
 
       if (unanalyzedIds.length === 0) return;
+
+      // Free users: limit to remaining free slots
+      if (subscription.plan !== "pro") {
+        const remaining = FREE_ANALYSIS_LIMIT - freeAnalysisCount;
+        if (remaining <= 0) { setUpgradeOpen(true); return; }
+        unanalyzedIds = unanalyzedIds.slice(0, remaining);
+      }
 
       const response = await analyzeVulnerabilities(scanResult.scan_id, unanalyzedIds);
 
@@ -401,10 +419,12 @@ export function DashboardView({ scanResult, isRepoScan, repoScanResult, onNaviga
         response.vulnerabilities.map((v) => [v.id, v])
       );
 
+      let newlyAnalyzed = 0;
       setVulns((prev) =>
         prev.map((v) => {
           const analyzed = analyzedMap.get(v.id);
           if (analyzed) {
+            newlyAnalyzed++;
             return {
               ...v,
               ai_analyzed: true,
@@ -417,6 +437,10 @@ export function DashboardView({ scanResult, isRepoScan, repoScanResult, onNaviga
           return v;
         })
       );
+
+      if (subscription.plan !== "pro") {
+        setFreeAnalysisCount((c) => c + newlyAnalyzed);
+      }
     } catch (error) {
       console.error("Failed to analyze vulnerabilities:", error);
     } finally {
@@ -580,6 +604,27 @@ export function DashboardView({ scanResult, isRepoScan, repoScanResult, onNaviga
             repoVulnTypeFilter={repoVulnTypeFilter}
             setRepoVulnTypeFilter={setRepoVulnTypeFilter}
           />
+
+          {/* Free AI Analysis Banner */}
+          {subscription.plan !== "pro" && !isRepoScan && vulns.length > 0 && (
+            <div className="glass rounded-xl p-3 mb-4 flex items-center justify-between">
+              <p className="text-sm text-muted-foreground">
+                <Sparkles className="w-3.5 h-3.5 inline mr-1.5 text-neon-cyan" />
+                {freeAnalysisCount < FREE_ANALYSIS_LIMIT
+                  ? `${FREE_ANALYSIS_LIMIT - freeAnalysisCount} free AI analyses remaining. Upgrade for unlimited.`
+                  : `Free analyses used. Upgrade to Pro to analyze all ${vulns.length} vulnerabilities.`}
+              </p>
+              {freeAnalysisCount >= FREE_ANALYSIS_LIMIT && (
+                <Button
+                  size="sm"
+                  onClick={() => setUpgradeOpen(true)}
+                  className="bg-neon-cyan text-black hover:bg-neon-cyan/90 font-semibold shrink-0 ml-3"
+                >
+                  Go Pro
+                </Button>
+              )}
+            </div>
+          )}
 
           <VulnerabilityList
             isRepoScan={!!isRepoScan}
