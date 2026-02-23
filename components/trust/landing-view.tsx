@@ -194,6 +194,16 @@ export function LandingView({ onStartScan, onStartRepoScan, onNavigateToMcp }: L
             />
           </h1>
 
+          {/* Subheadline */}
+          <motion.p
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.3, delay: 0.15 }}
+            className="text-muted-foreground text-sm sm:text-base max-w-lg mx-auto mb-6"
+          >
+            Paste your URL. Get a security report with AI-powered fixes in 30 seconds.
+          </motion.p>
+
           {/* Scan Tab Switcher */}
           <motion.div
             initial={{ opacity: 0, y: 10 }}
@@ -274,7 +284,7 @@ export function LandingView({ onStartScan, onStartRepoScan, onNavigateToMcp }: L
                   className="bg-neon-cyan text-background hover:bg-neon-cyan/90 font-semibold px-5 sm:px-6 py-2.5 sm:py-6 rounded-lg sm:rounded-xl text-sm sm:text-base disabled:opacity-50 disabled:cursor-not-allowed w-full sm:w-auto shrink-0 min-h-[40px] sm:min-h-[44px]"
                 >
                   <Zap className="w-5 h-5 mr-2" />
-                  Scan Now
+                  Start Free Scan
                 </Button>
               </div>
             </motion.div>
