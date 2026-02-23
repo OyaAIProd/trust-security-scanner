@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import { motion } from "framer-motion";
 import {
   Shield,
   Zap,
@@ -13,6 +14,21 @@ import {
 } from "lucide-react";
 import { createClient } from "@/lib/supabase";
 import { createCheckoutSession } from "@/lib/api";
+
+const fadeUp = {
+  hidden: { opacity: 0, y: 32 },
+  visible: { opacity: 1, y: 0 },
+};
+
+const staggerContainer = {
+  hidden: {},
+  visible: { transition: { staggerChildren: 0.1 } },
+};
+
+const fadeUpItem = {
+  hidden: { opacity: 0, y: 24 },
+  visible: { opacity: 1, y: 0, transition: { duration: 0.45, ease: "easeOut" as const } },
+};
 
 const FREE_FEATURES = [
   "1 URL security scan",
@@ -103,7 +119,13 @@ export default function PricingPage() {
 
       <main className="max-w-5xl mx-auto px-6 py-20">
         {/* Header */}
-        <div className="text-center mb-12">
+        <motion.div
+          className="text-center mb-12"
+          initial="hidden"
+          animate="visible"
+          variants={fadeUp}
+          transition={{ duration: 0.6, ease: "easeOut" }}
+        >
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full border border-neon-cyan/30 bg-neon-cyan/5 text-neon-cyan text-xs font-medium mb-4">
             <Shield className="w-3 h-3" />
             Launch offer — first 100 subscribers
@@ -115,7 +137,7 @@ export default function PricingPage() {
           <p className="text-muted-foreground text-lg max-w-xl mx-auto">
             Start for free. Upgrade when you need more coverage.
           </p>
-        </div>
+        </motion.div>
 
         {/* Billing Toggle */}
         <div className="flex justify-center mb-10">
@@ -147,9 +169,15 @@ export default function PricingPage() {
         </div>
 
         {/* Pricing Cards */}
-        <div className="grid md:grid-cols-2 gap-6 max-w-3xl mx-auto">
+        <motion.div
+          className="grid md:grid-cols-2 gap-6 max-w-3xl mx-auto"
+          variants={staggerContainer}
+          initial="hidden"
+          whileInView="visible"
+          viewport={{ once: true, amount: 0.15 }}
+        >
           {/* Free */}
-          <div className="glass rounded-2xl p-8 border border-white/8">
+          <motion.div className="glass rounded-2xl p-8 border border-white/8" variants={fadeUpItem}>
             <div className="mb-6">
               <h2 className="text-lg font-semibold text-foreground mb-1">
                 Free
@@ -179,10 +207,10 @@ export default function PricingPage() {
             >
               Get started free
             </Link>
-          </div>
+          </motion.div>
 
           {/* Pro */}
-          <div className="glass-strong rounded-2xl p-8 border border-neon-cyan/30 relative overflow-hidden neon-glow">
+          <motion.div className="glass-strong rounded-2xl p-8 border border-neon-cyan/30 relative overflow-hidden neon-glow" variants={fadeUpItem}>
             <div className="absolute top-0 right-0 w-32 h-32 bg-neon-cyan/5 rounded-full blur-2xl pointer-events-none" />
 
             <div className="mb-6 relative">
@@ -254,26 +282,40 @@ export default function PricingPage() {
             <p className="text-center text-xs text-muted-foreground mt-3">
               Cancel anytime · 30-day money-back guarantee
             </p>
-          </div>
-        </div>
+          </motion.div>
+        </motion.div>
 
         {/* FAQ */}
-        <div className="max-w-2xl mx-auto mt-20">
+        <motion.div
+          className="max-w-2xl mx-auto mt-20"
+          initial="hidden"
+          whileInView="visible"
+          viewport={{ once: true, amount: 0.15 }}
+          variants={fadeUp}
+          transition={{ duration: 0.5, ease: "easeOut" }}
+        >
           <h2 className="text-xl font-semibold text-center mb-8">
             Frequently asked questions
           </h2>
-          <div className="space-y-4">
+          <motion.div
+            className="space-y-4"
+            variants={staggerContainer}
+            initial="hidden"
+            whileInView="visible"
+            viewport={{ once: true, amount: 0.15 }}
+          >
             {FAQ.map(({ q, a }) => (
-              <div
+              <motion.div
                 key={q}
                 className="glass rounded-xl p-5 border border-white/8"
+                variants={fadeUpItem}
               >
                 <p className="font-medium text-sm mb-2">{q}</p>
                 <p className="text-muted-foreground text-sm">{a}</p>
-              </div>
+              </motion.div>
             ))}
-          </div>
-        </div>
+          </motion.div>
+        </motion.div>
       </main>
 
       {/* Footer */}

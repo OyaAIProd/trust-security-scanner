@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
+import { motion } from "framer-motion";
 import {
   ArrowLeft,
   Shield,
@@ -127,6 +128,25 @@ function CheckIcon({ value }: { value: Check }) {
 }
 
 /* ------------------------------------------------------------------ */
+/*  Animation                                                          */
+/* ------------------------------------------------------------------ */
+
+const fadeUp = {
+  hidden: { opacity: 0, y: 32 },
+  visible: { opacity: 1, y: 0 },
+};
+
+const staggerContainer = {
+  hidden: {},
+  visible: { transition: { staggerChildren: 0.1 } },
+};
+
+const fadeUpItem = {
+  hidden: { opacity: 0, y: 24 },
+  visible: { opacity: 1, y: 0, transition: { duration: 0.45, ease: "easeOut" as const } },
+};
+
+/* ------------------------------------------------------------------ */
 /*  Page                                                               */
 /* ------------------------------------------------------------------ */
 
@@ -156,7 +176,13 @@ export default function WhyTrustPage() {
 
       <main className="max-w-5xl mx-auto px-6 py-16 space-y-24">
         {/* ───── Hero ───── */}
-        <section className="text-center max-w-3xl mx-auto">
+        <motion.section
+          className="text-center max-w-3xl mx-auto"
+          initial="hidden"
+          animate="visible"
+          variants={fadeUp}
+          transition={{ duration: 0.6, ease: "easeOut" }}
+        >
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full border border-neon-cyan/30 bg-neon-cyan/5 text-neon-cyan text-xs font-medium mb-6">
             <ShieldCheck className="w-3 h-3" />
             For Vibe Coders Who Ship Fast
@@ -169,19 +195,32 @@ export default function WhyTrustPage() {
             But one exposed API key or unpatched vulnerability can undo everything.<br className="hidden md:block" />
             <span className="text-foreground font-medium">Trust is the last checkpoint before you go live.</span>
           </p>
-        </section>
+        </motion.section>
 
         {/* ───── What We Detect ───── */}
-        <section>
+        <motion.section
+          initial="hidden"
+          whileInView="visible"
+          viewport={{ once: true, amount: 0.2 }}
+          variants={fadeUp}
+          transition={{ duration: 0.5, ease: "easeOut" }}
+        >
           <h2 className="text-xl font-semibold text-center mb-2">What We Detect</h2>
           <p className="text-sm text-muted-foreground text-center mb-8">
             One scan covers what used to take 4+ separate tools.
           </p>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <motion.div
+            className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4"
+            variants={staggerContainer}
+            initial="hidden"
+            whileInView="visible"
+            viewport={{ once: true, amount: 0.2 }}
+          >
             {DETECTION_CARDS.map((card) => (
-              <div
+              <motion.div
                 key={card.title}
                 className="glass rounded-2xl p-5 flex flex-col"
+                variants={fadeUpItem}
               >
                 <div
                   className={`w-10 h-10 rounded-xl ${card.bg} flex items-center justify-center mb-3`}
@@ -202,13 +241,19 @@ export default function WhyTrustPage() {
                     </li>
                   ))}
                 </ul>
-              </div>
+              </motion.div>
             ))}
-          </div>
-        </section>
+          </motion.div>
+        </motion.section>
 
         {/* ───── Comparison Table ───── */}
-        <section>
+        <motion.section
+          initial="hidden"
+          whileInView="visible"
+          viewport={{ once: true, amount: 0.15 }}
+          variants={fadeUp}
+          transition={{ duration: 0.5, ease: "easeOut" }}
+        >
           <h2 className="text-xl font-semibold text-center mb-2">
             Trust vs. The Alternatives
           </h2>
@@ -294,10 +339,16 @@ export default function WhyTrustPage() {
           <p className="text-xs text-muted-foreground text-center mt-4">
             * GitHub Copilot & Cursor can flag some issues during code writing, but do not perform post-build security scanning.
           </p>
-        </section>
+        </motion.section>
 
         {/* ───── Cost Comparison ───── */}
-        <section>
+        <motion.section
+          initial="hidden"
+          whileInView="visible"
+          viewport={{ once: true, amount: 0.15 }}
+          variants={fadeUp}
+          transition={{ duration: 0.5, ease: "easeOut" }}
+        >
           <h2 className="text-xl font-semibold text-center mb-2">
             Cost Comparison
           </h2>
@@ -305,10 +356,17 @@ export default function WhyTrustPage() {
             Enterprise-grade detection at indie-friendly pricing.
           </p>
 
-          <div className="max-w-2xl mx-auto space-y-2">
+          <motion.div
+            className="max-w-2xl mx-auto space-y-2"
+            variants={staggerContainer}
+            initial="hidden"
+            whileInView="visible"
+            viewport={{ once: true, amount: 0.15 }}
+          >
             {COST_ROWS.map((row, i) => (
-              <div
+              <motion.div
                 key={row.name}
+                variants={fadeUpItem}
                 className={`flex items-center justify-between px-5 py-3.5 rounded-xl ${
                   i === 0
                     ? "glass-strong border border-neon-cyan/30"
@@ -335,13 +393,19 @@ export default function WhyTrustPage() {
                 >
                   {row.cost}
                 </span>
-              </div>
+              </motion.div>
             ))}
-          </div>
-        </section>
+          </motion.div>
+        </motion.section>
 
         {/* ───── You Don't Need ───── */}
-        <section>
+        <motion.section
+          initial="hidden"
+          whileInView="visible"
+          viewport={{ once: true, amount: 0.15 }}
+          variants={fadeUp}
+          transition={{ duration: 0.5, ease: "easeOut" }}
+        >
           <h2 className="text-xl font-semibold text-center mb-2">
             What You Don&apos;t Need Anymore
           </h2>
@@ -349,11 +413,18 @@ export default function WhyTrustPage() {
             Trust replaces the overhead that slows indie devs down.
           </p>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 max-w-3xl mx-auto">
+          <motion.div
+            className="grid grid-cols-1 sm:grid-cols-2 gap-4 max-w-3xl mx-auto"
+            variants={staggerContainer}
+            initial="hidden"
+            whileInView="visible"
+            viewport={{ once: true, amount: 0.15 }}
+          >
             {DONT_NEED.map((item) => (
-              <div
+              <motion.div
                 key={item.title}
                 className="glass rounded-2xl p-5 flex gap-4"
+                variants={fadeUpItem}
               >
                 <div className="w-10 h-10 rounded-xl bg-red-500/10 flex items-center justify-center shrink-0">
                   <item.icon className="w-5 h-5 text-red-400" />
@@ -367,13 +438,20 @@ export default function WhyTrustPage() {
                     {item.desc}
                   </p>
                 </div>
-              </div>
+              </motion.div>
             ))}
-          </div>
-        </section>
+          </motion.div>
+        </motion.section>
 
         {/* ───── Bottom Line ───── */}
-        <section className="text-center max-w-2xl mx-auto">
+        <motion.section
+          className="text-center max-w-2xl mx-auto"
+          initial="hidden"
+          whileInView="visible"
+          viewport={{ once: true, amount: 0.2 }}
+          variants={fadeUp}
+          transition={{ duration: 0.5, ease: "easeOut" }}
+        >
           <div className="glass-strong rounded-2xl p-8 border border-neon-cyan/20">
             <AlertTriangle className="w-8 h-8 text-neon-cyan mx-auto mb-4" />
             <h2 className="text-lg font-bold mb-3">
@@ -404,7 +482,7 @@ export default function WhyTrustPage() {
               </Link>
             </div>
           </div>
-        </section>
+        </motion.section>
       </main>
 
       {/* Footer */}

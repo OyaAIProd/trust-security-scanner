@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
+import { FadeIn } from "@/components/ui/fade-in";
 
 export const metadata: Metadata = {
   title: "Privacy Policy | Trust Security",
@@ -26,14 +27,16 @@ export default function PrivacyPage() {
       </nav>
 
       <main className="max-w-3xl mx-auto px-6 py-16">
-        <div className="mb-10">
-          <h1 className="text-3xl font-bold mb-2">Privacy Policy</h1>
-          <p className="text-muted-foreground text-sm">
-            Last updated: {LAST_UPDATED}
-          </p>
-        </div>
+        <FadeIn>
+          <div className="mb-10">
+            <h1 className="text-3xl font-bold mb-2">Privacy Policy</h1>
+            <p className="text-muted-foreground text-sm">
+              Last updated: {LAST_UPDATED}
+            </p>
+          </div>
+        </FadeIn>
 
-        <div className="space-y-6 text-sm text-muted-foreground leading-relaxed">
+        <FadeIn delay={0.15} className="space-y-6 text-sm text-muted-foreground leading-relaxed">
           <p className="text-foreground">
             Trust Security (&quot;Trust&quot;, &quot;we&quot;, &quot;our&quot;) is committed to protecting
             your personal information. This Privacy Policy explains what data we
@@ -246,7 +249,7 @@ export default function PrivacyPage() {
               <p className="mt-0.5">Website: trust-scan.me</p>
             </div>
           </Section>
-        </div>
+        </FadeIn>
       </main>
 
       <footer className="border-t border-white/8 mt-10 py-8 text-center text-xs text-muted-foreground">
