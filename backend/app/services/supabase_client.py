@@ -247,8 +247,12 @@ class SupabaseService:
             "ai_analyzed": True,
             "category": analysis.get("category"),
             "description": analysis.get("description"),
+            "impact": analysis.get("impact"),
             "before_code": analysis.get("before_code"),
             "after_code": analysis.get("after_code"),
+            "fix_steps": analysis.get("fix_steps", []),
+            "fix_complexity": analysis.get("fix_complexity"),
+            "reference_urls": analysis.get("references", []),
         }
 
         result = await asyncio.to_thread(
