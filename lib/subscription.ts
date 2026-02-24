@@ -5,7 +5,7 @@ import { createClient } from "@/lib/supabase";
 import type { User } from "@supabase/supabase-js";
 
 export interface SubscriptionState {
-  plan: "free" | "pro" | null; // null = 비로그인
+  plan: "free" | "pro" | null; // null = not logged in
   firstScanUsed: boolean;
   loading: boolean;
   user: User | null;

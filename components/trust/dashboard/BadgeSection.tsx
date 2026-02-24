@@ -9,6 +9,7 @@ import type { BadgeResponse } from "@/lib/api";
 interface BadgeSectionProps {
   badge: BadgeResponse | null;
   grade: string;
+  score: number;
   vulnsCount: number;
   isGeneratingBadge: boolean;
   onGenerateBadge: () => void;
@@ -18,6 +19,7 @@ interface BadgeSectionProps {
 export function BadgeSection({
   badge,
   grade,
+  score,
   vulnsCount,
   isGeneratingBadge,
   onGenerateBadge,
@@ -121,7 +123,7 @@ export function BadgeSection({
     );
   }
 
-  if (vulnsCount === 0) {
+  if (score >= 70) {
     return (
       <motion.div
         initial={{ opacity: 0, y: 20 }}
@@ -135,7 +137,7 @@ export function BadgeSection({
             Celebrate Your Security!
           </h3>
           <p className="text-muted-foreground mb-4">
-            Show off your perfect score with a Trust Badge on your README.
+            Show off your {grade} grade with a Trust Badge on your README.
           </p>
           <Button
             onClick={onGenerateBadge}

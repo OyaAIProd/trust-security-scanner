@@ -142,6 +142,16 @@ export function DashboardView({ scanResult, isRepoScan, repoScanResult, onNaviga
       .catch((err) => console.error("Failed to fetch schedules:", err));
   }, []);
 
+  // Initialize freeAnalysisCount from already-analyzed vulns to prevent bypass on refresh
+  useEffect(() => {
+    if (subscription.plan === "pro") return;
+    const analyzedCount = vulns.filter((v) => v.ai_analyzed).length;
+    if (analyzedCount > 0) {
+      setFreeAnalysisCount(analyzedCount);
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []); // intentionally run only on mount
+
   const cronMap = {
     hourly: "0 * * * *",
     daily: "0 9 * * *",
@@ -674,6 +684,7 @@ export function DashboardView({ scanResult, isRepoScan, repoScanResult, onNaviga
         <BadgeSection
           badge={badge}
           grade={grade}
+          score={score}
           vulnsCount={vulns.length}
           isGeneratingBadge={isGeneratingBadge}
           onGenerateBadge={handleGenerateBadge}

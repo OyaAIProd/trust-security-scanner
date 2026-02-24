@@ -64,6 +64,7 @@ export function UpgradeModal({ open, onClose, trigger: _trigger }: UpgradeModalP
           </h2>
           <button
             onClick={onClose}
+            aria-label="Close"
             className="text-muted-foreground hover:text-foreground transition-colors"
           >
             <X className="w-5 h-5" />

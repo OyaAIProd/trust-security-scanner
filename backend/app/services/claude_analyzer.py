@@ -43,7 +43,7 @@ You MUST respond ONLY in the following JSON format:
 IMPORTANT: Return only valid JSON. Do not include any other text. All text values MUST be in English."""
 
 # Cache version — increment to invalidate all cached analyses (e.g. after prompt language change)
-CACHE_VERSION = "v3"
+CACHE_VERSION = "v4"
 
 
 class ClaudeAnalyzer:

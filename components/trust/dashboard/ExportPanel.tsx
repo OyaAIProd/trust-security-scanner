@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useRef, useEffect } from "react";
 import {
   Check,
   Share2,
@@ -35,11 +35,26 @@ export function ExportPanel({
   onShareLinkedIn,
 }: ExportPanelProps) {
   const [shareOpen, setShareOpen] = useState(false);
+  const shareRef = useRef<HTMLDivElement>(null);
+  const exportRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const handleClickOutside = (e: MouseEvent) => {
+      if (shareRef.current && !shareRef.current.contains(e.target as Node)) {
+        setShareOpen(false);
+      }
+      if (exportRef.current && !exportRef.current.contains(e.target as Node)) {
+        setExportOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
 
   return (
     <div className="flex items-center gap-2">
       {/* Share Dropdown — X, LinkedIn, Copy Link merged */}
-      <div className="relative">
+      <div className="relative" ref={shareRef}>
         <Button
           variant="outline"
           size="sm"
@@ -91,7 +106,7 @@ export function ExportPanel({
         )}
       </div>
       {/* Export Dropdown */}
-      <div className="relative">
+      <div className="relative" ref={exportRef}>
         <Button
           variant="outline"
           size="sm"
