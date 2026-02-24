@@ -5,25 +5,26 @@ import { createClient } from "@/lib/supabase";
 import { Github, LogOut, User } from "lucide-react";
 import type { User as SupabaseUser, Session } from "@supabase/supabase-js";
 
+/** Delete all Supabase auth cookies from the browser. */
+function clearSupabaseCookies() {
+  document.cookie.split(";").forEach((c) => {
+    const name = c.trim().split("=")[0];
+    if (name.startsWith("sb-")) {
+      document.cookie = `${name}=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT`;
+    }
+  });
+}
+
 export function AuthButton() {
   const [user, setUser] = useState<SupabaseUser | null>(null);
   const [plan, setPlan] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
-  const supabaseRef = useRef<ReturnType<typeof createClient> | null>(null);
-
-  function getSupabase() {
-    if (!supabaseRef.current) {
-      supabaseRef.current = createClient();
-    }
-    return supabaseRef.current;
-  }
 
   useEffect(() => {
-    const supabase = getSupabase();
+    const supabase = createClient();
 
     async function loadPlan(session: Session) {
-      // Use access_token directly to bypass any client-side auth timing issues
       const res = await fetch(
         `${process.env.NEXT_PUBLIC_SUPABASE_URL}/rest/v1/users?id=eq.${session.user.id}&select=plan`,
         {
@@ -41,14 +42,14 @@ export function AuthButton() {
       }
     }
 
-    supabase.auth.getSession().then(({ data: { session } }) => {
+    supabase.auth.getSession().then(({ data: { session } }: { data: { session: Session | null } }) => {
       setUser(session?.user ?? null);
       if (session) loadPlan(session);
     });
 
     const {
       data: { subscription },
-    } = supabase.auth.onAuthStateChange((_event, session) => {
+    } = supabase.auth.onAuthStateChange((_event: string, session: Session | null) => {
       setUser(session?.user ?? null);
       if (session) loadPlan(session);
       else setPlan(null);
@@ -68,7 +69,7 @@ export function AuthButton() {
   }, []);
 
   const handleSignIn = async () => {
-    const supabase = getSupabase();
+    const supabase = createClient();
     await supabase.auth.signInWithOAuth({
       provider: "github",
       options: {
@@ -78,11 +79,20 @@ export function AuthButton() {
   };
 
   const handleSignOut = async () => {
-    const supabase = getSupabase();
-    await supabase.auth.signOut({ scope: "local" });
-    setUser(null);
-    setPlan(null);
-    setOpen(false);
+    try {
+      const supabase = createClient();
+      // Race against a 3-second timeout so we never hang forever.
+      await Promise.race([
+        supabase.auth.signOut({ scope: "local" }),
+        new Promise((_, reject) =>
+          setTimeout(() => reject(new Error("signOut timeout")), 3000)
+        ),
+      ]);
+    } catch {
+      // signOut failed or timed out — fall through to manual cleanup
+    }
+    // Always clear cookies + reload regardless of signOut result
+    clearSupabaseCookies();
     window.location.reload();
   };
 

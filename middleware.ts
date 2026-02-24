@@ -1,11 +1,11 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
+import { createServerClient } from "@supabase/ssr";
 
-export function middleware(request: NextRequest) {
+export async function middleware(request: NextRequest) {
   const { pathname, searchParams } = request.nextUrl;
 
-  // If we land on the root (or any page) with a ?code= param
-  // but NOT on /auth/callback, forward to the callback route
+  // 1) Forward OAuth ?code= to the callback route
   if (
     pathname !== "/auth/callback" &&
     searchParams.has("code") &&
@@ -16,9 +16,42 @@ export function middleware(request: NextRequest) {
     return NextResponse.redirect(callbackUrl);
   }
 
-  return NextResponse.next();
+  // 2) Refresh Supabase session on every request (official SSR pattern).
+  //    This keeps auth cookies fresh and prevents stale-token issues.
+  let supabaseResponse = NextResponse.next({ request });
+
+  const supabase = createServerClient(
+    process.env.NEXT_PUBLIC_SUPABASE_URL!,
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+    {
+      cookies: {
+        getAll() {
+          return request.cookies.getAll();
+        },
+        setAll(cookiesToSet) {
+          // Update request cookies so downstream handlers see fresh values
+          cookiesToSet.forEach(({ name, value }) =>
+            request.cookies.set(name, value)
+          );
+          // Rebuild the response so Set-Cookie headers are included
+          supabaseResponse = NextResponse.next({ request });
+          cookiesToSet.forEach(({ name, value, options }) =>
+            supabaseResponse.cookies.set(name, value, options)
+          );
+        },
+      },
+    }
+  );
+
+  // getUser() validates the JWT server-side and triggers a token refresh
+  // if the access token is expired but the refresh token is still valid.
+  await supabase.auth.getUser();
+
+  return supabaseResponse;
 }
 
 export const config = {
-  matcher: ["/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)"],
+  matcher: [
+    "/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)",
+  ],
 };

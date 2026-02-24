@@ -1,8 +1,8 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect } from "react";
 import { createClient } from "@/lib/supabase";
-import type { User } from "@supabase/supabase-js";
+import type { User, Session } from "@supabase/supabase-js";
 
 export interface SubscriptionState {
   plan: "free" | "pro" | null; // null = not logged in
@@ -20,15 +20,9 @@ export function useSubscription(): SubscriptionState {
     user: null,
     accessToken: null,
   });
-  const supabaseRef = useRef<ReturnType<typeof createClient> | null>(null);
-
-  function getSupabase() {
-    if (!supabaseRef.current) supabaseRef.current = createClient();
-    return supabaseRef.current;
-  }
 
   useEffect(() => {
-    const supabase = getSupabase();
+    const supabase = createClient(); // singleton — no ref needed
 
     async function fetchUserPlan(userId: string) {
       const { data } = await supabase
@@ -61,7 +55,7 @@ export function useSubscription(): SubscriptionState {
 
     const {
       data: { subscription },
-    } = supabase.auth.onAuthStateChange(async (_event, session) => {
+    } = supabase.auth.onAuthStateChange(async (_event: string, session: Session | null) => {
       if (!session?.user) {
         setState({ plan: null, firstScanUsed: false, loading: false, user: null, accessToken: null });
         return;
