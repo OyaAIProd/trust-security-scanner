@@ -129,11 +129,7 @@ export function LandingView({ onStartScan, onStartRepoScan }: LandingViewProps) 
           className="flex items-center gap-4"
         >
           <AuthButton />
-          {subscription.plan === "pro" ? (
-            <span className="px-3 py-1.5 rounded-full bg-neon-cyan/10 border border-neon-cyan/30 text-neon-cyan text-xs font-bold tracking-wide">
-              PRO
-            </span>
-          ) : subscription.user && (
+          {subscription.plan !== "pro" && subscription.user && (
             <Button
               size="sm"
               onClick={() => setUpgradeOpen(true)}

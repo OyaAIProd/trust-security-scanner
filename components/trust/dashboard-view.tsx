@@ -629,11 +629,6 @@ export function DashboardView({ scanResult, isRepoScan, repoScanResult, onNaviga
             </Button>
           )}
           <AuthButton />
-          {subscription.plan === "pro" && (
-            <span className="px-2.5 py-1 rounded-full bg-neon-cyan/10 border border-neon-cyan/30 text-neon-cyan text-[10px] font-bold tracking-wide">
-              PRO
-            </span>
-          )}
           <Button
             variant="outline"
             size="icon"

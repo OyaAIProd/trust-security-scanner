@@ -7,6 +7,7 @@ import type { User as SupabaseUser } from "@supabase/supabase-js";
 
 export function AuthButton() {
   const [user, setUser] = useState<SupabaseUser | null>(null);
+  const [plan, setPlan] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
   const supabaseRef = useRef<ReturnType<typeof createClient> | null>(null);
@@ -21,14 +22,26 @@ export function AuthButton() {
   useEffect(() => {
     const supabase = getSupabase();
 
+    async function loadUser(userId: string) {
+      const { data } = await supabase
+        .from("users")
+        .select("plan")
+        .eq("id", userId)
+        .single();
+      setPlan(data?.plan ?? "free");
+    }
+
     supabase.auth.getSession().then(({ data: { session } }) => {
       setUser(session?.user ?? null);
+      if (session?.user) loadUser(session.user.id);
     });
 
     const {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((_event, session) => {
       setUser(session?.user ?? null);
+      if (session?.user) loadUser(session.user.id);
+      else setPlan(null);
     });
 
     return () => subscription.unsubscribe();
@@ -74,6 +87,7 @@ export function AuthButton() {
 
   const avatarUrl = user.user_metadata?.avatar_url as string | undefined;
   const username = user.user_metadata?.user_name as string | undefined;
+  const isPro = plan === "pro";
 
   return (
     <div className="relative" ref={dropdownRef}>
@@ -96,16 +110,24 @@ export function AuthButton() {
           </div>
         )}
         <span className="text-sm text-foreground">{username ?? user.email}</span>
+        {isPro && (
+          <span className="px-1.5 py-0.5 rounded-md bg-neon-cyan/15 border border-neon-cyan/30 text-neon-cyan text-[10px] font-bold leading-none">
+            PRO
+          </span>
+        )}
       </button>
 
       {open && (
-        <div className="absolute right-0 top-full mt-2 w-48 glass rounded-xl border border-white/10 shadow-xl z-50 overflow-hidden">
-          <div className="px-3 py-2 border-b border-white/5">
+        <div className="absolute right-0 top-full mt-2 w-48 rounded-xl border border-white/10 shadow-2xl shadow-black/50 z-50 overflow-hidden bg-[#0a1a1f] backdrop-blur-md">
+          <div className="px-3 py-2 border-b border-white/10">
             <p className="text-xs text-muted-foreground truncate">{user.email}</p>
+            {isPro && (
+              <p className="text-[10px] text-neon-cyan font-semibold mt-0.5">Pro Plan</p>
+            )}
           </div>
           <button
             onClick={handleSignOut}
-            className="w-full flex items-center gap-2 px-3 py-2 text-sm text-muted-foreground hover:text-foreground hover:bg-white/5 transition-colors"
+            className="w-full flex items-center gap-2 px-3 py-2.5 text-sm text-muted-foreground hover:text-foreground hover:bg-white/5 transition-colors"
           >
             <LogOut className="w-3.5 h-3.5" />
             Sign out
