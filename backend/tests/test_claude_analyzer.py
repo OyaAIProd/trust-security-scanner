@@ -135,6 +135,9 @@ class TestGetDefaultAnalysis:
         vuln = {"name": "XSS Reflected", "severity": "high", "template_id": "xss-reflected"}
         result = analyzer._get_default_analysis(vuln)
         assert result["category"] == "exposure"
+        # XSS template should have real before/after code
+        assert "VULNERABLE" in result["before_code"]
+        assert "FIXED" in result["after_code"]
 
     def test_default_includes_error(self, analyzer):
         vuln = {"name": "test", "severity": "info", "template_id": "test"}
@@ -145,7 +148,26 @@ class TestGetDefaultAnalysis:
         vuln = {"name": "test", "severity": "info", "template_id": "test"}
         result = analyzer._get_default_analysis(vuln)
         assert isinstance(result["fix_steps"], list)
-        assert len(result["fix_steps"]) == 3
+        assert len(result["fix_steps"]) >= 3
+
+    def test_sqli_template_has_code_examples(self, analyzer):
+        vuln = {"name": "Error based SQL Injection", "severity": "critical", "template_id": "sqli-error-based"}
+        result = analyzer._get_default_analysis(vuln)
+        assert result["category"] == "cve"
+        assert "parameterized" in result["after_code"].lower()
+        assert len(result["fix_steps"]) >= 3
+
+    def test_header_template_has_code_examples(self, analyzer):
+        vuln = {"name": "HTTP Missing Security Headers", "severity": "medium", "template_id": "http-missing-security-headers"}
+        result = analyzer._get_default_analysis(vuln)
+        assert result["category"] == "misconfig"
+        assert "X-Frame-Options" in result["after_code"]
+
+    def test_detect_template_is_informational(self, analyzer):
+        vuln = {"name": "PHP Detect", "severity": "info", "template_id": "php-detect"}
+        result = analyzer._get_default_analysis(vuln)
+        assert result["fix_complexity"] == "simple"
+        assert "server_tokens" in result["after_code"]
 
 
 class TestBuildAnalysisPrompt:

@@ -63,10 +63,16 @@ f938f89 V1.7: i18n Hardening - enforce English AI responses + cache invalidation
 **커밋**: `V1.7: i18n Hardening - enforce English AI responses + cache invalidation`
 **기대효과**: AI 분석 결과가 100% 영어로 출력. 글로벌 유저 경험 일관성 확보. 기존 한국어 캐시 자동 무효화
 
+## V1.8 - Smart Fallback Analysis ✅
+**작업**: Claude API 장애/크레딧 소진 시에도 취약점별 맞춤 Before/After 코드 예시 제공하는 지능형 폴백 시스템 구축
+**파일**: `backend/app/services/claude_analyzer.py`, `backend/tests/test_claude_analyzer.py`
+**커밋**: `V1.8: Smart Fallback - template-specific analysis when API unavailable`
+**기대효과**: API 크레딧 없이도 SQLi, XSS, CORS, 헤더 누락 등 주요 취약점에 실제 코드 예시 제공. 유저 경험 단절 방지
+
 ---
 
 ## Next Steps (Future)
-- V1.8: Server-side scan history + email digest notifications
-- V1.9: GitHub Action for CI/CD auto-scan
-- V1.10: Trust-Verified public directory (SEO page generator)
+- V1.9: Server-side scan history + email digest notifications
+- V1.10: GitHub Action for CI/CD auto-scan
+- V1.11: Trust-Verified public directory (SEO page generator)
 - V2.0: Team Plan ($29/seat) for startup teams

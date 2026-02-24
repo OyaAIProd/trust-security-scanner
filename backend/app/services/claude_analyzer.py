@@ -43,7 +43,7 @@ You MUST respond ONLY in the following JSON format:
 IMPORTANT: Return only valid JSON. Do not include any other text. All text values MUST be in English."""
 
 # Cache version — increment to invalidate all cached analyses (e.g. after prompt language change)
-CACHE_VERSION = "v2"
+CACHE_VERSION = "v3"
 
 
 class ClaudeAnalyzer:
@@ -237,33 +237,305 @@ class ClaudeAnalyzer:
         return "moderate"  # Default
 
     def _get_default_analysis(self, vulnerability: dict, error: str = "") -> dict:
-        """Return default analysis when Claude fails"""
+        """Return template-specific fallback analysis when Claude API is unavailable"""
         severity = vulnerability.get("severity", "info").lower()
+        name = vulnerability.get("name", "unknown")
+        template_id = vulnerability.get("template_id", "").lower()
+        name_lower = name.lower()
+        tags = [t.lower() for t in vulnerability.get("tags", [])]
 
-        # Map severity to category
-        if "api" in vulnerability.get("name", "").lower() or "key" in vulnerability.get("name", "").lower():
+        # Determine category
+        if "api" in name_lower or "key" in name_lower:
             category = "api_leak"
-        elif "config" in vulnerability.get("name", "").lower():
+        elif "config" in name_lower:
             category = "misconfig"
-        elif "cve" in vulnerability.get("template_id", "").lower():
+        elif "cve" in template_id:
             category = "cve"
         else:
             category = "exposure"
 
+        # Look up template-specific knowledge
+        info = self._get_template_info(template_id, name_lower, tags, name=name, severity=severity)
+
         return {
-            "description": f"This is a {vulnerability.get('name', 'unknown')} security issue. Severity level: {severity}.",
-            "impact": "An attacker could potentially exploit this vulnerability.",
-            "category": category,
-            "before_code": "// Review the vulnerable code",
-            "after_code": "// Apply the fixed code",
+            "description": info.get("description", f"A {name} vulnerability was detected. Severity: {severity}."),
+            "impact": info.get("impact", "An attacker could potentially exploit this vulnerability to compromise the application."),
+            "category": info.get("category", category),
+            "before_code": info.get("before_code", ""),
+            "after_code": info.get("after_code", ""),
+            "fix_steps": info.get("fix_steps", [
+                "Identify the affected component",
+                "Apply the recommended fix from the code example",
+                "Re-scan after applying the fix to confirm remediation"
+            ]),
+            "fix_complexity": info.get("fix_complexity", "moderate"),
+            "references": info.get("references", []),
+            "_error": error,
+        }
+
+    def _get_template_info(self, template_id: str, name_lower: str, tags: list[str], name: str = "", severity: str = "") -> dict:
+        """Return curated analysis for well-known vulnerability templates"""
+
+        # SQL Injection
+        if "sqli" in template_id or "sql" in name_lower:
+            return {
+                "description": "SQL Injection allows an attacker to inject malicious SQL queries through user input. This can lead to unauthorized data access, data modification, or even full database compromise.",
+                "impact": "An attacker can read, modify, or delete any data in the database, bypass authentication, or execute administrative operations on the database server.",
+                "category": "cve",
+                "before_code": "# VULNERABLE: User input directly in SQL query\nquery = \"SELECT * FROM users WHERE id = '\" + user_input + \"'\"\ncursor.execute(query)",
+                "after_code": "# FIXED: Use parameterized queries\nquery = \"SELECT * FROM users WHERE id = %s\"\ncursor.execute(query, (user_input,))",
+                "fix_steps": [
+                    "Replace all string-concatenated SQL queries with parameterized queries (prepared statements)",
+                    "Use an ORM (e.g., SQLAlchemy, Django ORM) to abstract database queries",
+                    "Apply input validation and whitelist allowed characters",
+                    "Set database user permissions to minimum required (principle of least privilege)"
+                ],
+                "fix_complexity": "moderate",
+                "references": ["https://owasp.org/www-community/attacks/SQL_Injection", "https://cheatsheetseries.owasp.org/cheatsheets/Query_Parameterization_Cheat_Sheet.html"],
+            }
+
+        # XSS
+        if "xss" in template_id or "xss" in name_lower or "cross-site scripting" in name_lower:
+            return {
+                "description": "Cross-Site Scripting (XSS) allows attackers to inject malicious scripts into web pages viewed by other users. The reflected variant means the payload is included in the HTTP request and reflected in the response.",
+                "impact": "An attacker can steal session cookies, redirect users to malicious sites, deface the website, or perform actions on behalf of the victim.",
+                "category": "exposure",
+                "before_code": "<!-- VULNERABLE: Unescaped user input in HTML -->\n<div>Search results for: {{ user_input }}</div>\n<script>document.write(location.search)</script>",
+                "after_code": "<!-- FIXED: Escape all user input + add CSP header -->\n<div>Search results for: {{ user_input | escape }}</div>\n\n# Add Content-Security-Policy header\nContent-Security-Policy: default-src 'self'",
+                "fix_steps": [
+                    "Escape all user-supplied data before rendering in HTML (use template auto-escaping)",
+                    "Implement Content-Security-Policy (CSP) headers to prevent inline script execution",
+                    "Use HTTPOnly flag on session cookies to prevent JavaScript access",
+                    "Validate and sanitize input on the server side"
+                ],
+                "fix_complexity": "moderate",
+                "references": ["https://owasp.org/www-community/attacks/xss/", "https://cheatsheetseries.owasp.org/cheatsheets/Cross_Site_Scripting_Prevention_Cheat_Sheet.html"],
+            }
+
+        # Missing security headers
+        if "header" in template_id or "security-headers" in name_lower or "missing" in name_lower:
+            return {
+                "description": "The web server is missing important HTTP security headers that protect against common attacks like clickjacking, MIME-type sniffing, and cross-site scripting.",
+                "impact": "Without security headers, the application is vulnerable to clickjacking attacks, MIME-type confusion attacks, and has a weaker defense against XSS.",
+                "category": "misconfig",
+                "before_code": "# Server response without security headers\nHTTP/1.1 200 OK\nContent-Type: text/html\n\n# No security headers present",
+                "after_code": "# Server response WITH security headers\nHTTP/1.1 200 OK\nContent-Type: text/html\nX-Frame-Options: DENY\nX-Content-Type-Options: nosniff\nStrict-Transport-Security: max-age=31536000; includeSubDomains\nContent-Security-Policy: default-src 'self'\nReferrer-Policy: strict-origin-when-cross-origin\nPermissions-Policy: camera=(), microphone=(), geolocation=()",
+                "fix_steps": [
+                    "Add X-Frame-Options: DENY to prevent clickjacking",
+                    "Add X-Content-Type-Options: nosniff to prevent MIME-sniffing",
+                    "Add Strict-Transport-Security header to enforce HTTPS",
+                    "Add Content-Security-Policy header to control resource loading"
+                ],
+                "fix_complexity": "simple",
+                "references": ["https://owasp.org/www-project-secure-headers/", "https://securityheaders.com/"],
+            }
+
+        # CORS misconfiguration
+        if "cors" in template_id or "cors" in name_lower:
+            return {
+                "description": "The server has a misconfigured Cross-Origin Resource Sharing (CORS) policy that allows unauthorized domains to make cross-origin requests, potentially exposing sensitive data.",
+                "impact": "An attacker can craft a malicious website that makes authenticated requests to your API, stealing user data or performing unauthorized actions.",
+                "category": "misconfig",
+                "before_code": "# VULNERABLE: Overly permissive CORS\nAccess-Control-Allow-Origin: *\nAccess-Control-Allow-Credentials: true",
+                "after_code": "# FIXED: Restrict CORS to trusted origins\nAccess-Control-Allow-Origin: https://yourdomain.com\nAccess-Control-Allow-Credentials: true\nAccess-Control-Allow-Methods: GET, POST\nAccess-Control-Max-Age: 3600",
+                "fix_steps": [
+                    "Replace wildcard (*) origin with a whitelist of trusted domains",
+                    "Only allow necessary HTTP methods in Access-Control-Allow-Methods",
+                    "Validate the Origin header against a server-side whitelist",
+                    "Never combine Access-Control-Allow-Origin: * with Allow-Credentials: true"
+                ],
+                "fix_complexity": "simple",
+                "references": ["https://owasp.org/www-community/attacks/CORS_OriginHeaderScrutiny"],
+            }
+
+        # Directory listing
+        if "directory" in template_id or "listing" in name_lower or "directory" in name_lower:
+            return {
+                "description": "Directory listing is enabled on the web server, allowing anyone to browse the file structure and potentially discover sensitive files, backups, or configuration files.",
+                "impact": "An attacker can enumerate server files to find sensitive data, source code, backup files, or configuration files containing credentials.",
+                "category": "misconfig",
+                "before_code": "# Nginx - VULNERABLE: autoindex enabled\nserver {\n    location / {\n        autoindex on;\n    }\n}",
+                "after_code": "# Nginx - FIXED: disable autoindex\nserver {\n    location / {\n        autoindex off;\n    }\n}\n\n# Apache - add to .htaccess:\n# Options -Indexes",
+                "fix_steps": [
+                    "Disable directory listing in your web server configuration",
+                    "For Nginx: set autoindex off",
+                    "For Apache: add 'Options -Indexes' to .htaccess or httpd.conf",
+                    "Remove unnecessary files from the web root"
+                ],
+                "fix_complexity": "simple",
+                "references": ["https://owasp.org/www-project-web-security-testing-guide/latest/4-Web_Application_Security_Testing/02-Configuration_and_Deployment_Management_Testing/04-Review_Old_Backup_and_Unreferenced_Files_for_Sensitive_Information"],
+            }
+
+        # API key exposure
+        if "api" in name_lower or "key" in name_lower or "token" in name_lower or "secret" in name_lower:
+            return {
+                "description": "An API key, token, or secret was found exposed in a publicly accessible location. This credential could grant unauthorized access to external services or internal APIs.",
+                "impact": "An attacker can use the exposed credentials to access third-party services, incur charges, exfiltrate data, or escalate privileges.",
+                "category": "api_leak",
+                "before_code": "# VULNERABLE: API key hardcoded in source\nAPI_KEY = \"sk-live-abc123xyz789\"\nresponse = requests.get(url, headers={\"Authorization\": f\"Bearer {API_KEY}\"})",
+                "after_code": "# FIXED: Use environment variables\nimport os\nAPI_KEY = os.environ.get(\"API_KEY\")\nif not API_KEY:\n    raise ValueError(\"API_KEY not configured\")\nresponse = requests.get(url, headers={\"Authorization\": f\"Bearer {API_KEY}\"})",
+                "fix_steps": [
+                    "Immediately rotate (revoke and regenerate) the exposed credential",
+                    "Move all secrets to environment variables or a secrets manager (e.g., AWS Secrets Manager, HashiCorp Vault)",
+                    "Add secret patterns to .gitignore and use git-secrets or pre-commit hooks",
+                    "Audit access logs for any unauthorized usage of the exposed credential"
+                ],
+                "fix_complexity": "moderate",
+                "references": ["https://owasp.org/www-community/vulnerabilities/Use_of_hard-coded_password"],
+            }
+
+        # Technology detection (info-level)
+        if "detect" in template_id or "tech" in template_id or "fingerprint" in name_lower:
+            return {
+                "description": f"The server reveals technology stack information ({name}). While informational, this helps attackers identify specific software versions and target known vulnerabilities.",
+                "impact": "Attackers can use version information to search for known CVEs and exploits targeting the specific software version in use.",
+                "category": "exposure",
+                "before_code": "# Server exposes version information\nHTTP/1.1 200 OK\nServer: nginx/1.19.0\nX-Powered-By: PHP/7.4.3",
+                "after_code": "# Hide version information\n# Nginx: add to nginx.conf\nserver_tokens off;\n\n# PHP: set in php.ini\nexpose_php = Off\n\n# Express.js:\napp.disable('x-powered-by');",
+                "fix_steps": [
+                    "Configure the web server to suppress version headers (e.g., server_tokens off in Nginx)",
+                    "Remove X-Powered-By header in application config",
+                    "Remove unnecessary default pages that reveal technology info",
+                ],
+                "fix_complexity": "simple",
+                "references": ["https://owasp.org/www-project-web-security-testing-guide/latest/4-Web_Application_Security_Testing/01-Information_Gathering/02-Fingerprint_Web_Server"],
+            }
+
+        # WAF detection
+        if "waf" in template_id or "waf" in name_lower:
+            return {
+                "description": "A Web Application Firewall (WAF) was detected protecting the application. This is informational — WAF presence is generally positive for security posture.",
+                "impact": "Low impact. WAF detection helps map the security infrastructure but the WAF itself provides protection.",
+                "category": "exposure",
+                "before_code": "",
+                "after_code": "",
+                "fix_steps": [
+                    "Ensure WAF rules are kept up to date",
+                    "Monitor WAF logs for blocked attack attempts",
+                    "Consider hiding WAF fingerprints if stealth is desired"
+                ],
+                "fix_complexity": "simple",
+                "references": [],
+            }
+
+        # Clickjacking
+        if "clickjack" in template_id or "clickjack" in name_lower:
+            return {
+                "description": "The application is vulnerable to clickjacking, where an attacker can embed your site in an invisible iframe and trick users into clicking hidden elements.",
+                "impact": "Attackers can trick authenticated users into performing unintended actions like changing settings, transferring funds, or granting permissions.",
+                "category": "misconfig",
+                "before_code": "# No frame protection headers\nHTTP/1.1 200 OK\nContent-Type: text/html",
+                "after_code": "# Add frame protection headers\nHTTP/1.1 200 OK\nContent-Type: text/html\nX-Frame-Options: DENY\nContent-Security-Policy: frame-ancestors 'none'",
+                "fix_steps": [
+                    "Add X-Frame-Options: DENY header to all responses",
+                    "Add Content-Security-Policy: frame-ancestors 'none' for modern browsers",
+                    "If framing is needed, restrict to trusted domains with frame-ancestors"
+                ],
+                "fix_complexity": "simple",
+                "references": ["https://owasp.org/www-community/attacks/Clickjacking"],
+            }
+
+        # Open redirect
+        if "redirect" in template_id or "redirect" in name_lower:
+            return {
+                "description": "An open redirect vulnerability allows attackers to redirect users from your trusted domain to a malicious website, often used in phishing attacks.",
+                "impact": "Attackers can craft URLs on your domain that redirect to phishing pages, exploiting user trust in your domain name.",
+                "category": "exposure",
+                "before_code": "# VULNERABLE: Unvalidated redirect\n@app.get(\"/redirect\")\ndef redirect(url: str):\n    return RedirectResponse(url)",
+                "after_code": "# FIXED: Validate redirect target\nALLOWED_HOSTS = [\"yourdomain.com\", \"app.yourdomain.com\"]\n\n@app.get(\"/redirect\")\ndef redirect(url: str):\n    parsed = urllib.parse.urlparse(url)\n    if parsed.netloc and parsed.netloc not in ALLOWED_HOSTS:\n        raise HTTPException(400, \"Invalid redirect target\")\n    return RedirectResponse(url)",
+                "fix_steps": [
+                    "Validate redirect URLs against a whitelist of allowed domains",
+                    "Use relative paths instead of absolute URLs for internal redirects",
+                    "Reject URLs pointing to external domains unless explicitly allowed"
+                ],
+                "fix_complexity": "simple",
+                "references": ["https://cheatsheetseries.owasp.org/cheatsheets/Unvalidated_Redirects_and_Forwards_Cheat_Sheet.html"],
+            }
+
+        # Cookie issues
+        if "cookie" in template_id or "cookie" in name_lower:
+            return {
+                "description": "Session cookies are missing important security flags. Without these flags, cookies are vulnerable to interception or theft via XSS attacks.",
+                "impact": "An attacker can steal session cookies through XSS (without HttpOnly) or network interception (without Secure flag), leading to session hijacking.",
+                "category": "misconfig",
+                "before_code": "# VULNERABLE: Cookie without security flags\nSet-Cookie: session=abc123; Path=/",
+                "after_code": "# FIXED: Cookie with all security flags\nSet-Cookie: session=abc123; Path=/; HttpOnly; Secure; SameSite=Strict",
+                "fix_steps": [
+                    "Add HttpOnly flag to prevent JavaScript access to cookies",
+                    "Add Secure flag to ensure cookies are only sent over HTTPS",
+                    "Add SameSite=Strict or SameSite=Lax to prevent CSRF attacks",
+                    "Set appropriate expiration times for session cookies"
+                ],
+                "fix_complexity": "simple",
+                "references": ["https://owasp.org/www-community/controls/SecureCookieAttribute"],
+            }
+
+        # SSRF
+        if "ssrf" in template_id or "ssrf" in name_lower:
+            return {
+                "description": "Server-Side Request Forgery (SSRF) allows an attacker to make the server send requests to internal resources, potentially accessing internal services, metadata endpoints, or private networks.",
+                "impact": "An attacker can access internal services (databases, admin panels), cloud metadata endpoints (AWS/GCP credentials), or scan internal networks.",
+                "category": "cve",
+                "before_code": "# VULNERABLE: User-controlled URL fetch\n@app.post(\"/fetch\")\ndef fetch_url(url: str):\n    response = requests.get(url)\n    return response.text",
+                "after_code": "# FIXED: Validate and restrict URLs\nimport ipaddress\nBLOCKED_RANGES = [\"10.0.0.0/8\", \"172.16.0.0/12\", \"192.168.0.0/16\", \"169.254.0.0/16\"]\n\n@app.post(\"/fetch\")\ndef fetch_url(url: str):\n    parsed = urllib.parse.urlparse(url)\n    ip = socket.gethostbyname(parsed.hostname)\n    for blocked in BLOCKED_RANGES:\n        if ipaddress.ip_address(ip) in ipaddress.ip_network(blocked):\n            raise HTTPException(403, \"Internal URLs not allowed\")\n    response = requests.get(url, allow_redirects=False)\n    return response.text",
+                "fix_steps": [
+                    "Validate and sanitize all user-supplied URLs",
+                    "Block requests to internal/private IP ranges (10.x, 172.16.x, 192.168.x, 169.254.x)",
+                    "Use an allowlist of permitted domains where possible",
+                    "Disable HTTP redirects to prevent SSRF bypass via redirect chains"
+                ],
+                "fix_complexity": "moderate",
+                "references": ["https://owasp.org/www-community/attacks/Server_Side_Request_Forgery"],
+            }
+
+        # Crossdomain / clientaccesspolicy
+        if "crossdomain" in template_id or "clientaccess" in template_id or "cross-domain" in name_lower:
+            return {
+                "description": "A permissive cross-domain policy file (crossdomain.xml or clientaccesspolicy.xml) was found. This may allow unauthorized Flash/Silverlight applications to make cross-origin requests.",
+                "impact": "A permissive policy allows any external domain to make authenticated requests to your server via Flash or Silverlight, potentially leaking sensitive data.",
+                "category": "misconfig",
+                "before_code": "<!-- VULNERABLE: Allows all domains -->\n<cross-domain-policy>\n  <allow-access-from domain=\"*\" />\n</cross-domain-policy>",
+                "after_code": "<!-- FIXED: Restrict to specific trusted domains -->\n<cross-domain-policy>\n  <allow-access-from domain=\"yourdomain.com\" />\n  <allow-access-from domain=\"cdn.yourdomain.com\" />\n</cross-domain-policy>\n\n<!-- Or remove the file entirely if Flash/Silverlight is not used -->",
+                "fix_steps": [
+                    "If Flash/Silverlight is not used, remove crossdomain.xml and clientaccesspolicy.xml entirely",
+                    "If needed, restrict allowed domains to only trusted origins",
+                    "Never use domain=\"*\" in production environments"
+                ],
+                "fix_complexity": "simple",
+                "references": ["https://owasp.org/www-project-web-security-testing-guide/latest/4-Web_Application_Security_Testing/02-Configuration_and_Deployment_Management_Testing/07-Test_HTTP_Strict_Transport_Security"],
+            }
+
+        # Robots.txt / sitemap
+        if "robots" in template_id or "sitemap" in template_id:
+            return {
+                "description": f"The {name} file was found publicly accessible. While this is standard, it may reveal internal paths or sensitive URL patterns.",
+                "impact": "Attackers can discover hidden or sensitive URL paths listed in these files, which may lead to further exploitation.",
+                "category": "exposure",
+                "before_code": "# robots.txt exposing sensitive paths\nUser-agent: *\nDisallow: /admin/\nDisallow: /api/internal/\nDisallow: /backup/",
+                "after_code": "# robots.txt - keep minimal\nUser-agent: *\nDisallow: /api/\n\n# Protect sensitive paths via authentication,\n# not by hiding them in robots.txt",
+                "fix_steps": [
+                    "Do not rely on robots.txt to hide sensitive paths — use proper authentication and authorization",
+                    "Review robots.txt for any accidentally exposed internal URLs",
+                    "Protect admin panels and internal APIs with authentication, not just obscurity"
+                ],
+                "fix_complexity": "simple",
+                "references": [],
+            }
+
+        # Generic fallback for unrecognized templates
+        # NOTE: category is omitted so _get_default_analysis uses its own keyword-based logic
+        return {
+            "description": f"A {name or 'unknown'} vulnerability was detected (severity: {severity or 'unknown'}). This finding indicates a potential security weakness that should be investigated and remediated.",
+            "impact": "An attacker could potentially exploit this vulnerability to compromise application security, access sensitive data, or disrupt service availability.",
+            "before_code": "",
+            "after_code": "",
             "fix_steps": [
-                "Identify the vulnerability location",
-                "Apply the recommended fix",
-                "Re-scan after applying the fix"
+                "Review the vulnerability details and matched location",
+                "Research the specific vulnerability type for remediation guidance",
+                "Apply the appropriate fix and re-scan to verify remediation"
             ],
             "fix_complexity": "moderate",
             "references": [],
-            "_error": error,
         }
 
 
