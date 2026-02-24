@@ -989,10 +989,15 @@ class RepoScanner:
         try:
             cmd = [
                 "semgrep", "scan",
-                "--config", "auto",
+                "--config", "p/default",
+                "--config", "p/owasp-top-ten",
+                "--config", "p/javascript",
+                "--config", "p/typescript",
+                "--config", "p/python",
                 "--json",
                 "--output", output_file,
                 "--no-git-ignore",
+                "--timeout", "60",
                 self.temp_dir,
             ]
 
@@ -1062,8 +1067,27 @@ class RepoScanner:
         else:
             rel_path = abs_path
 
-        # Code snippet
+        # Code snippet — Semgrep extra.lines may be empty or contain
+        # placeholder text (e.g. "requires login") when rules need auth.
+        # Fall back to reading the actual source file.
         code_snippet = extra.get("lines", "").strip()
+        _suspicious = not code_snippet or code_snippet.lower() in (
+            "requires login", "login required", "",
+        ) or len(code_snippet) < 5
+
+        if _suspicious and abs_path and os.path.isfile(abs_path):
+            try:
+                with open(abs_path, "r", encoding="utf-8", errors="ignore") as f:
+                    file_lines = f.readlines()
+                line_num = result.get("start", {}).get("line", 0)
+                if 0 < line_num <= len(file_lines):
+                    code_snippet = _get_code_snippet(
+                        [l.rstrip("\n") for l in file_lines],
+                        line_num - 1,
+                        context=2,
+                    )
+            except Exception:
+                pass  # keep original snippet
 
         # Fix suggestion
         fix = extra.get("fix", "")
