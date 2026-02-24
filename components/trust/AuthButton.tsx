@@ -78,20 +78,9 @@ export function AuthButton() {
     });
   };
 
-  const handleSignOut = async () => {
-    try {
-      const supabase = createClient();
-      // Race against a 3-second timeout so we never hang forever.
-      await Promise.race([
-        supabase.auth.signOut({ scope: "local" }),
-        new Promise((_, reject) =>
-          setTimeout(() => reject(new Error("signOut timeout")), 3000)
-        ),
-      ]);
-    } catch {
-      // signOut failed or timed out — fall through to manual cleanup
-    }
-    // Always clear cookies + reload regardless of signOut result
+  const handleSignOut = () => {
+    // signOut() hangs due to Web Locks — skip it entirely.
+    // Manual cookie cleanup + reload is sufficient and instant.
     clearSupabaseCookies();
     window.location.reload();
   };
