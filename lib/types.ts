@@ -78,7 +78,7 @@ export interface ScanResult {
   score?: number;
   grade?: string;
   summary?: VulnerabilitySummary;
-  vulnerabilities: NucleiVulnerability[];
+  vulnerabilities: VulnerabilityWithAnalysis[];
   score_breakdown?: ScoreBreakdownItem[];
   error_message?: string;
   started_at?: string;

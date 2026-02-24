@@ -30,6 +30,9 @@ from app.models.schemas import (
     ScanMode,
     ScanCreate,
     VulnerabilityBase,
+    VulnerabilityWithAnalysis,
+    VulnerabilityCategory,
+    FixComplexity,
     VulnerabilitySummary,
     RecentScanItem,
     RecentScansResponse,
@@ -528,19 +531,26 @@ async def get_scan_status(scan_id: str):
             else:
                 er_data = raw_er if isinstance(raw_er, list) else []
                 matched_locs = []
-            vulnerabilities.append(
-                VulnerabilityBase(
-                    id=v["id"],
-                    template_id=v["template_id"],
-                    name=v["name"],
-                    severity=v["severity"],
-                    matched_at=v["matched_at"],
-                    extracted_results=er_data,
-                    matched_locations=matched_locs,
-                    ai_analyzed=v.get("ai_analyzed", False),
-                    is_fixed=v.get("is_fixed", False),
-                )
+            vuln_obj = VulnerabilityWithAnalysis(
+                id=v["id"],
+                template_id=v["template_id"],
+                name=v["name"],
+                severity=v["severity"],
+                matched_at=v["matched_at"],
+                extracted_results=er_data,
+                matched_locations=matched_locs,
+                ai_analyzed=v.get("ai_analyzed", False),
+                is_fixed=v.get("is_fixed", False),
+                category=_safe_category(v.get("category")),
+                description=v.get("description"),
+                impact=v.get("impact"),
+                before_code=v.get("before_code"),
+                after_code=v.get("after_code"),
+                fix_steps=v.get("fix_steps"),
+                fix_complexity=_safe_complexity(v.get("fix_complexity")),
+                reference_urls=v.get("reference_urls"),
             )
+            vulnerabilities.append(vuln_obj)
 
         # Recalculate summary from reclassified severities
         summary = supabase.calculate_summary(vuln_records)
@@ -779,3 +789,21 @@ def _schedule_to_response(record: dict) -> ScheduledScanResponse:
         enabled=record.get("enabled", True),
         created_at=datetime.fromisoformat(record["created_at"].replace("Z", "+00:00")),
     )
+
+
+def _safe_category(value: str | None) -> VulnerabilityCategory | None:
+    if not value:
+        return None
+    try:
+        return VulnerabilityCategory(value)
+    except ValueError:
+        return VulnerabilityCategory.EXPOSURE
+
+
+def _safe_complexity(value: str | None) -> FixComplexity | None:
+    if not value:
+        return None
+    try:
+        return FixComplexity(value)
+    except ValueError:
+        return FixComplexity.MODERATE
