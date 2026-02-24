@@ -3,7 +3,7 @@
 import { useState, useEffect, useRef } from "react";
 import { createClient } from "@/lib/supabase";
 import { Github, LogOut, User } from "lucide-react";
-import type { User as SupabaseUser } from "@supabase/supabase-js";
+import type { User as SupabaseUser, Session } from "@supabase/supabase-js";
 
 export function AuthButton() {
   const [user, setUser] = useState<SupabaseUser | null>(null);
@@ -22,29 +22,35 @@ export function AuthButton() {
   useEffect(() => {
     const supabase = getSupabase();
 
-    async function loadUser(userId: string) {
-      const { data, error } = await supabase
-        .from("users")
-        .select("plan")
-        .eq("id", userId)
-        .single();
-      if (error) {
-        console.error("[AuthButton] loadUser error:", error.message, error.code);
+    async function loadPlan(session: Session) {
+      // Use access_token directly to bypass any client-side auth timing issues
+      const res = await fetch(
+        `${process.env.NEXT_PUBLIC_SUPABASE_URL}/rest/v1/users?id=eq.${session.user.id}&select=plan`,
+        {
+          headers: {
+            apikey: process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+            Authorization: `Bearer ${session.access_token}`,
+          },
+        }
+      );
+      if (res.ok) {
+        const data = await res.json();
+        setPlan(data?.[0]?.plan ?? "free");
+      } else {
+        setPlan("free");
       }
-      console.log("[AuthButton] loadUser result:", { userId, plan: data?.plan, data });
-      setPlan(data?.plan ?? "free");
     }
 
     supabase.auth.getSession().then(({ data: { session } }) => {
       setUser(session?.user ?? null);
-      if (session?.user) loadUser(session.user.id);
+      if (session) loadPlan(session);
     });
 
     const {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((_event, session) => {
       setUser(session?.user ?? null);
-      if (session?.user) loadUser(session.user.id);
+      if (session) loadPlan(session);
       else setPlan(null);
     });
 
