@@ -69,10 +69,16 @@ f938f89 V1.7: i18n Hardening - enforce English AI responses + cache invalidation
 **커밋**: `V1.8: Smart Fallback - template-specific analysis when API unavailable`
 **기대효과**: API 크레딧 없이도 SQLi, XSS, CORS, 헤더 누락 등 주요 취약점에 실제 코드 예시 제공. 유저 경험 단절 방지
 
+## V1.9 - UX Polish ✅
+**작업**: fix_steps 표시 조건 완화, 무료 분석 카운터 새로고침 우회 방지, 드롭다운 외부 클릭 닫기, 배지 섹션 score≥70으로 확대, 접근성(aria-label), 한글 주석 정리
+**파일**: `VulnerabilityList.tsx`, `dashboard-view.tsx`, `ExportPanel.tsx`, `BadgeSection.tsx`, `UpgradeModal.tsx`, `subscription.ts`, `claude_analyzer.py`
+**커밋**: `V1.9: UX Polish - fix_steps display, dropdown close, badge threshold`
+**기대효과**: UX 완성도 향상. 무료 분석 우회 차단. 배지 노출 확대로 바이럴 기회 증가
+
 ---
 
 ## Next Steps (Future)
-- V1.9: Server-side scan history + email digest notifications
-- V1.10: GitHub Action for CI/CD auto-scan
-- V1.11: Trust-Verified public directory (SEO page generator)
+- V1.10: Server-side scan history + email digest notifications
+- V1.11: GitHub Action for CI/CD auto-scan
+- V1.12: Trust-Verified public directory (SEO page generator)
 - V2.0: Team Plan ($29/seat) for startup teams
