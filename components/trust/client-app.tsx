@@ -154,7 +154,7 @@ export function ClientApp() {
       setScanId(reportScanId);
       setIsRepoScan(true);
       setAppState("dashboard");
-      window.history.pushState(null, "", `/report/${reportScanId}`);
+      window.history.pushState(null, "", `/report/${reportScanId}?type=repo`);
     } catch (error) {
       console.error("Failed to load repo report:", error);
     }

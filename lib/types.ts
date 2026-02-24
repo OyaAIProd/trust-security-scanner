@@ -269,8 +269,21 @@ export interface RepoVulnerability {
   fixed_version?: string;
   cve_id?: string;
   pattern_id?: string;
+  matched_locations?: string[];
+  location_count?: number;
   ai_analyzed: boolean;
   is_fixed: boolean;
+}
+
+export interface RepoScoreBreakdownItem {
+  name: string;
+  pattern_id: string;
+  severity: string;
+  base_deduction: number;
+  location_weight: number;
+  raw_deduction: number;
+  capped_deduction: number;
+  location_count: number;
 }
 
 export interface RepoScanResult {
@@ -286,6 +299,7 @@ export interface RepoScanResult {
   grade?: string;
   summary?: RepoVulnerabilitySummary;
   vulnerabilities: RepoVulnerability[];
+  score_breakdown?: RepoScoreBreakdownItem[];
   files_scanned: number;
   error_message?: string;
   started_at?: string;

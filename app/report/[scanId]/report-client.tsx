@@ -1,11 +1,11 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
-import { getScanStatus } from "@/lib/api";
+import { useRouter, useSearchParams } from "next/navigation";
+import { getScanStatus, getRepoScanStatus } from "@/lib/api";
 import { DashboardView } from "@/components/trust/dashboard-view";
 import { Shield, Loader2 } from "lucide-react";
-import type { ScanResult } from "@/lib/types";
+import type { ScanResult, RepoScanResult } from "@/lib/types";
 import type { AppState } from "@/components/trust/client-app";
 
 interface ReportClientProps {
@@ -14,15 +14,24 @@ interface ReportClientProps {
 
 export function ReportClient({ scanId }: ReportClientProps) {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const isRepoScan = searchParams.get("type") === "repo";
+
   const [scanResult, setScanResult] = useState<ScanResult | null>(null);
+  const [repoScanResult, setRepoScanResult] = useState<RepoScanResult | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     async function fetchScan() {
       try {
-        const result = await getScanStatus(scanId);
-        setScanResult(result);
+        if (isRepoScan) {
+          const result = await getRepoScanStatus(scanId);
+          setRepoScanResult(result);
+        } else {
+          const result = await getScanStatus(scanId);
+          setScanResult(result);
+        }
       } catch (err) {
         setError(err instanceof Error ? err.message : "Failed to load report");
       } finally {
@@ -30,7 +39,7 @@ export function ReportClient({ scanId }: ReportClientProps) {
       }
     }
     fetchScan();
-  }, [scanId]);
+  }, [scanId, isRepoScan]);
 
   const handleNewScan = () => {
     router.push("/");
@@ -51,7 +60,7 @@ export function ReportClient({ scanId }: ReportClientProps) {
     );
   }
 
-  if (error || !scanResult) {
+  if (error || (!scanResult && !repoScanResult)) {
     return (
       <main className="min-h-screen bg-background flex items-center justify-center">
         <div className="glass rounded-2xl p-8 text-center max-w-md">
@@ -87,7 +96,9 @@ export function ReportClient({ scanId }: ReportClientProps) {
       <div className="fixed bottom-0 right-1/4 w-[500px] h-[500px] bg-neon-cyan/3 rounded-full blur-[120px] pointer-events-none" />
 
       <DashboardView
-        scanResult={scanResult}
+        scanResult={isRepoScan ? null : scanResult}
+        isRepoScan={isRepoScan}
+        repoScanResult={isRepoScan ? repoScanResult : undefined}
         onNavigate={handleNavigate}
         onNewScan={handleNewScan}
       />
