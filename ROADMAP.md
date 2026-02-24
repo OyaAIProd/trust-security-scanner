@@ -75,10 +75,25 @@ f938f89 V1.7: i18n Hardening - enforce English AI responses + cache invalidation
 **커밋**: `V1.9: UX Polish - fix_steps display, dropdown close, badge threshold`
 **기대효과**: UX 완성도 향상. 무료 분석 우회 차단. 배지 노출 확대로 바이럴 기회 증가
 
+## V2.0 - MCP Server Overhaul ✅
+**작업**: MCP 서버 전면 고도화 — Repo 스캔 지원, 패턴 확장, 아키텍처 개선, 가이드 개편
+**파일**: `mcp-server/server.py`, `components/trust/mcp-view.tsx`, `.github/workflows/deploy-mcp.yml`
+**주요 변경**:
+- 신규 도구 3종: `scan_repo_and_wait`, `scan_repo`, `get_repo_scan_result` (GitHub 리포 스캔 MCP 지원)
+- Secret 패턴 12개 → 20개 (AWS, Supabase, Twilio, Mailgun, JWT, DB URL 등 추가)
+- SAST 패턴 4개 → 17개 (command injection, path traversal, pickle/yaml deserialization, weak crypto 등)
+- httpx 싱글턴 커넥션 풀 적용 (매 요청마다 새 클라이언트 생성 → 재사용)
+- Cloud Run timeout 60s → 600s, memory 256Mi → 512Mi (scan_and_wait 안정성 확보)
+- `get_fix_suggestion` 제거 (AI 분석으로 완전 대체)
+- 출력 포맷 개선 (IDE/CLI 환경에서 깔끔한 구조적 리포트)
+- MCP 가이드 페이지 개편 (카테고리별 도구 분류, v2.0 배지, 8 tools 안내)
+**기대효과**: MCP 기반 보안 스캐닝 퍼스트무버 포지셔닝. URL+Repo 양축 스캔 지원으로 AI IDE 생태계 완전 커버
+
 ---
 
 ## Next Steps (Future)
-- V1.10: Server-side scan history + email digest notifications
-- V1.11: GitHub Action for CI/CD auto-scan
-- V1.12: Trust-Verified public directory (SEO page generator)
-- V2.0: Team Plan ($29/seat) for startup teams
+- V2.1: MCP Resources (scan history, project security posture)
+- V2.2: Server-side scan history + email digest notifications
+- V2.3: GitHub Action for CI/CD auto-scan
+- V2.4: Trust-Verified public directory (SEO page generator)
+- V3.0: Team Plan ($29/seat) for startup teams

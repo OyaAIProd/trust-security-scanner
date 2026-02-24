@@ -6,7 +6,7 @@
     },
     "trust-security": {
       "type": "http",
-      "url": "http://localhost:8080/mcp"
+      "url": "https://trust-mcp-knnd76vaqq-du.a.run.app/mcp"
     }
   }
 }

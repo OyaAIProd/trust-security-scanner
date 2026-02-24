@@ -59,9 +59,10 @@ jobs:
             --platform managed \
             --region ${{ env.REGION }} \
             --allow-unauthenticated \
-            --memory 256Mi \
+            --memory 512Mi \
             --cpu 1 \
-            --timeout 60 \
+            --timeout 600 \
+            --concurrency 20 \
             --set-env-vars "TRUST_API_URL=https://trust-backend-knnd76vaqq-du.a.run.app"
 
       - name: Show Cloud Run URL

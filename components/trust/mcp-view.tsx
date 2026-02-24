@@ -17,6 +17,9 @@ import {
   Code2,
   ExternalLink,
   GitBranch,
+  Globe,
+  FolderGit2,
+  Search,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { AppState } from "@/components/trust/client-app";
@@ -86,26 +89,66 @@ jobs:
   },
 };
 
-const tools = [
+const toolCategories = [
   {
-    name: "scan_url",
-    description: "Scan a website for security vulnerabilities",
-    example: '"Scan https://my-app.com for vulnerabilities"',
+    title: "URL Scanning",
+    icon: Globe,
+    tools: [
+      {
+        name: "scan_and_wait",
+        description: "Scan a website and return results with AI analysis",
+        example: '"Scan https://my-app.com for vulnerabilities"',
+        badge: "Recommended",
+      },
+      {
+        name: "scan_url",
+        description: "Start a URL scan (non-blocking, returns scan ID)",
+        example: '"Start scanning https://my-app.com"',
+      },
+      {
+        name: "get_scan_result",
+        description: "Get results of a URL scan by scan ID",
+        example: '"Get results for scan abc-123"',
+      },
+    ],
   },
   {
-    name: "check_secrets",
-    description: "Find exposed API keys and credentials in code",
-    example: '"Check this code for exposed secrets"',
+    title: "Repo Scanning",
+    icon: FolderGit2,
+    tools: [
+      {
+        name: "scan_repo_and_wait",
+        description: "Scan a GitHub repo for secrets, code issues, and vulnerable dependencies",
+        example: '"Scan github.com/owner/repo for security issues"',
+        badge: "Recommended",
+      },
+      {
+        name: "scan_repo",
+        description: "Start a repo scan (non-blocking, returns scan ID)",
+        example: '"Start scanning owner/repo"',
+      },
+      {
+        name: "get_repo_scan_result",
+        description: "Get results of a repo scan by scan ID",
+        example: '"Get repo scan results for abc-123"',
+      },
+    ],
   },
   {
-    name: "analyze_code_security",
-    description: "Detect SQL injection, XSS, and other issues",
-    example: '"Is this code vulnerable to SQL injection?"',
-  },
-  {
-    name: "get_fix_suggestion",
-    description: "Get AI-powered fix suggestions",
-    example: '"How do I fix this XSS vulnerability?"',
+    title: "Code Analysis",
+    icon: Search,
+    tools: [
+      {
+        name: "analyze_code_security",
+        description: "Analyze code for vulnerabilities and exposed secrets (37+ patterns)",
+        example: '"Is this code vulnerable to SQL injection?"',
+      },
+      {
+        name: "check_secrets",
+        description: "Scan code for exposed API keys, tokens, and credentials (20+ patterns)",
+        example: '"Check this config for exposed secrets"',
+      },
+    ],
   },
 ];
 
@@ -139,6 +182,9 @@ export function MCPView({ onNavigate }: MCPViewProps) {
         <div className="flex items-center gap-3">
           <Shield className="w-6 h-6 text-neon-cyan" />
           <span className="font-semibold text-foreground">Trust MCP Server</span>
+          <span className="px-2 py-1 text-xs rounded-full bg-neon-cyan/10 text-neon-cyan border border-neon-cyan/30 font-mono">
+            v2.0
+          </span>
           <span className="px-2 py-1 text-xs rounded-full bg-green-400/10 text-green-400 border border-green-400/30">
             Available
           </span>
@@ -166,7 +212,7 @@ export function MCPView({ onNavigate }: MCPViewProps) {
               Trust MCP Server
             </h1>
             <p className="text-lg text-muted-foreground max-w-2xl mx-auto">
-              Get real-time security feedback while you code. Works with Claude Desktop, Claude Code, Cursor, and any MCP-compatible tool.
+              Security scanning for AI-native development. Scan websites, GitHub repos, and code snippets directly from Claude Desktop, Claude Code, Cursor, or any MCP-compatible tool.
             </p>
           </div>
 
@@ -178,7 +224,7 @@ export function MCPView({ onNavigate }: MCPViewProps) {
               </div>
               <div>
                 <h2 className="text-lg font-semibold text-foreground">No Installation Required</h2>
-                <p className="text-sm text-muted-foreground">HTTP transport - just add the URL to your config</p>
+                <p className="text-sm text-muted-foreground">HTTP transport - just add the URL to your config. 8 tools available instantly.</p>
               </div>
             </div>
           </div>
@@ -191,7 +237,7 @@ export function MCPView({ onNavigate }: MCPViewProps) {
             </h2>
 
             {/* Environment Selector */}
-            <div className="flex gap-2 mb-6">
+            <div className="flex gap-2 mb-6 flex-wrap">
               {(Object.keys(mcpConfigs) as Array<keyof typeof mcpConfigs>).map((key) => {
                 const config = mcpConfigs[key];
                 const Icon = config.icon;
@@ -267,23 +313,45 @@ export function MCPView({ onNavigate }: MCPViewProps) {
             </div>
           </div>
 
-          {/* Available Tools */}
+          {/* Available Tools - Categorized */}
           <div className="glass rounded-2xl p-6 mb-8">
-            <h2 className="text-lg font-semibold text-foreground mb-4 flex items-center gap-2">
+            <h2 className="text-lg font-semibold text-foreground mb-6 flex items-center gap-2">
               <Sparkles className="w-5 h-5 text-neon-cyan" />
               Available Tools
+              <span className="text-xs text-muted-foreground font-normal ml-2">8 tools</span>
             </h2>
-            <div className="grid gap-4 md:grid-cols-2">
-              {tools.map((tool) => (
-                <div
-                  key={tool.name}
-                  className="bg-secondary/30 rounded-xl p-4 border border-border/50"
-                >
-                  <h3 className="font-mono text-sm text-neon-cyan mb-1">{tool.name}</h3>
-                  <p className="text-sm text-muted-foreground mb-2">{tool.description}</p>
-                  <div className="text-xs text-foreground/70 italic">{tool.example}</div>
-                </div>
-              ))}
+
+            <div className="space-y-8">
+              {toolCategories.map((category) => {
+                const CategoryIcon = category.icon;
+                return (
+                  <div key={category.title}>
+                    <h3 className="text-sm font-medium text-muted-foreground mb-3 flex items-center gap-2">
+                      <CategoryIcon className="w-4 h-4" />
+                      {category.title}
+                    </h3>
+                    <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-3">
+                      {category.tools.map((tool) => (
+                        <div
+                          key={tool.name}
+                          className="bg-secondary/30 rounded-xl p-4 border border-border/50"
+                        >
+                          <div className="flex items-center gap-2 mb-1">
+                            <h4 className="font-mono text-sm text-neon-cyan">{tool.name}</h4>
+                            {"badge" in tool && tool.badge && (
+                              <span className="px-1.5 py-0.5 text-[10px] rounded-full bg-neon-cyan/10 text-neon-cyan border border-neon-cyan/20">
+                                {tool.badge}
+                              </span>
+                            )}
+                          </div>
+                          <p className="text-sm text-muted-foreground mb-2">{tool.description}</p>
+                          <div className="text-xs text-foreground/70 italic">{tool.example}</div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                );
+              })}
             </div>
           </div>
 
