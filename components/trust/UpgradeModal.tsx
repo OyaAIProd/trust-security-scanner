@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { createClient } from "@/lib/supabase";
 import { createCheckoutSession } from "@/lib/api";
-import { Shield, Zap, Clock, FileDown, CheckCircle2, X } from "lucide-react";
+import { Shield, Zap, Clock, FileDown, CheckCircle2, X, Wand2 } from "lucide-react";
 
 interface UpgradeModalProps {
   open: boolean;
@@ -46,6 +46,7 @@ export function UpgradeModal({ open, onClose, trigger: _trigger }: UpgradeModalP
   const proFeatures = [
     { icon: Shield, text: "Unlimited URL + GitHub repo scans" },
     { icon: Zap, text: "Unlimited AI analysis — root cause + fix code" },
+    { icon: Wand2, text: "Fix with AI — one-click fix prompt for your IDE" },
     { icon: Clock, text: "Scheduled scans — daily / weekly auto-check" },
     { icon: FileDown, text: "PDF / CSV report export" },
   ];

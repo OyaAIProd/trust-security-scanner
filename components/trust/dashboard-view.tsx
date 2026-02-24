@@ -491,24 +491,15 @@ export function DashboardView({ scanResult, isRepoScan, repoScanResult, onNaviga
           <Shield className="w-7 h-7 text-neon-cyan" aria-hidden="true" />
           <span className="text-lg font-semibold text-foreground">Trust</span>
         </button>
-        <div className="flex items-center gap-2">
-          {subscription.plan !== "pro" && (
-            <Button
-              size="sm"
-              onClick={() => setUpgradeOpen(true)}
-              className="bg-neon-cyan text-black hover:bg-neon-cyan/90 font-semibold"
-            >
-              Go Pro
-            </Button>
-          )}
+        <div className="flex items-center gap-2 flex-wrap justify-end">
           {(vulns.length > 0 || repoVulns.length > 0) && (
             <Button
               size="sm"
               onClick={() => setFixPromptOpen(true)}
               className="bg-neon-cyan text-black hover:bg-neon-cyan/90 font-semibold"
             >
-              <Wand2 className="w-3.5 h-3.5 mr-1.5" />
-              Fix with AI
+              <Wand2 className="w-3.5 h-3.5 md:mr-1.5" />
+              <span className="hidden md:inline">Fix with AI</span>
             </Button>
           )}
           <ExportPanel
@@ -528,8 +519,8 @@ export function DashboardView({ scanResult, isRepoScan, repoScanResult, onNaviga
             aria-label="Scan another target"
             className="border-white/20 text-foreground hover:bg-white/5"
           >
-            <RotateCcw className="w-3.5 h-3.5 mr-1.5" aria-hidden="true" />
-            Scan Again
+            <RotateCcw className="w-3.5 h-3.5 md:mr-1.5" aria-hidden="true" />
+            <span className="hidden md:inline">Scan Again</span>
           </Button>
         </div>
       </header>
@@ -784,6 +775,8 @@ export function DashboardView({ scanResult, isRepoScan, repoScanResult, onNaviga
         onClose={() => setFixPromptOpen(false)}
         scanId={scanId || ""}
         isRepo={!!isRepoScan}
+        isPro={subscription.plan === "pro"}
+        onUpgrade={() => setUpgradeOpen(true)}
       />
       <UpgradeModal open={upgradeOpen} onClose={() => setUpgradeOpen(false)} />
     </div>

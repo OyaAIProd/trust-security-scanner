@@ -280,12 +280,13 @@ async def get_repo_scan_status(scan_id: str):
 
 
 @router.get("/repo-scan/{scan_id}/fix-prompt")
-async def get_repo_fix_prompt(scan_id: str, severity: Optional[str] = None):
+async def get_repo_fix_prompt(scan_id: str, severity: Optional[str] = None, limit: Optional[int] = None):
     """
     Generate a structured markdown prompt for AI-assisted vulnerability fixing.
 
     - **scan_id**: UUID of the repo scan
     - **severity**: Optional comma-separated severity filter (e.g. "critical,high")
+    - **limit**: Optional max number of vulnerabilities to include in the prompt
     """
     supabase = get_supabase_service()
 
@@ -306,6 +307,13 @@ async def get_repo_fix_prompt(scan_id: str, severity: Optional[str] = None):
     severity_order = {"critical": 0, "high": 1, "medium": 2, "low": 3, "info": 4}
     vulns.sort(key=lambda v: severity_order.get(v.get("severity", "info"), 5))
 
+    # Track total before limit
+    total_count = len(vulns)
+
+    # Apply limit if provided
+    if limit and limit > 0:
+        vulns = vulns[:limit]
+
     prompt = _build_repo_fix_prompt(scan, vulns)
     estimated_changes = sum(1 for v in vulns if v.get("file_path"))
 
@@ -313,6 +321,7 @@ async def get_repo_fix_prompt(scan_id: str, severity: Optional[str] = None):
         "prompt": prompt,
         "vuln_count": len(vulns),
         "estimated_changes": estimated_changes,
+        "total_count": total_count,
     }
 
 
@@ -344,6 +353,13 @@ def _build_repo_fix_prompt(scan: dict, vulns: list[dict]) -> str:
         description = v.get("description") or v.get("fix_suggestion") or "No description available"
         code_snippet = v.get("before_code") or v.get("code_snippet") or ""
         after_code = v.get("after_code") or ""
+
+        # For secrets, if code is mostly asterisks (masked by scanner), replace with a cleaner note
+        if vuln_type == "SECRET" and code_snippet:
+            non_mask = code_snippet.replace("*", "").replace("-", "").replace("\n", "").strip()
+            if len(non_mask) < len(code_snippet.strip()) * 0.3:
+                # More than 70% masked - show a summary instead
+                code_snippet = f"[Secret content detected - masked for security. See file: {file_path}]"
         fix_steps = v.get("fix_steps") or []
         package_name = v.get("package_name")
         installed_version = v.get("installed_version")

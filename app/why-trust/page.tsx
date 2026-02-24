@@ -77,6 +77,7 @@ const COMPARISON: CompRow[] = [
   { feature: "Exposed API Key / Secret Scan",    trust: "yes",     copilot: "no",      cursor: "no",      vercel: "no",      snyk: "yes" },
   { feature: "Dependency Vulnerability (SCA)",   trust: "yes",     copilot: "no",      cursor: "no",      vercel: "no",      snyk: "yes" },
   { feature: "AI Root-Cause + Fix Suggestion",   trust: "yes",     copilot: "partial", cursor: "partial", vercel: "no",      snyk: "no" },
+  { feature: "One-Click AI Fix Prompt",           trust: "yes",     copilot: "no",      cursor: "no",      vercel: "no",      snyk: "no" },
   { feature: "Runtime Header / SSL Check",       trust: "yes",     copilot: "no",      cursor: "no",      vercel: "partial", snyk: "no" },
   { feature: "No Install Required",              trust: "yes",     copilot: "no",      cursor: "no",      vercel: "yes",     snyk: "no" },
   { feature: "Scan in < 30 Seconds",             trust: "yes",     copilot: "no",      cursor: "no",      vercel: "no",      snyk: "no" },

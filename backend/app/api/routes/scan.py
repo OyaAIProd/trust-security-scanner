@@ -482,12 +482,13 @@ def _generate_pdf(scan: dict, vulns: list[dict], safe_name: str, is_repo: bool =
 
 
 @router.get("/scan/{scan_id}/fix-prompt")
-async def get_scan_fix_prompt(scan_id: str, severity: Optional[str] = None):
+async def get_scan_fix_prompt(scan_id: str, severity: Optional[str] = None, limit: Optional[int] = None):
     """
     Generate a structured markdown prompt for AI-assisted vulnerability fixing.
 
     - **scan_id**: UUID of the scan
     - **severity**: Optional comma-separated severity filter (e.g. "critical,high")
+    - **limit**: Optional max number of vulnerabilities to include in the prompt
     """
     supabase = get_supabase_service()
 
@@ -508,6 +509,13 @@ async def get_scan_fix_prompt(scan_id: str, severity: Optional[str] = None):
     severity_order = {"critical": 0, "high": 1, "medium": 2, "low": 3, "info": 4}
     vulns.sort(key=lambda v: severity_order.get(v.get("severity", "info"), 5))
 
+    # Track total before limit
+    total_count = len(vulns)
+
+    # Apply limit if provided
+    if limit and limit > 0:
+        vulns = vulns[:limit]
+
     prompt = _build_url_fix_prompt(scan, vulns)
     estimated_changes = len(vulns)
 
@@ -515,6 +523,7 @@ async def get_scan_fix_prompt(scan_id: str, severity: Optional[str] = None):
         "prompt": prompt,
         "vuln_count": len(vulns),
         "estimated_changes": estimated_changes,
+        "total_count": total_count,
     }
 
 
@@ -546,6 +555,12 @@ def _build_url_fix_prompt(scan: dict, vulns: list[dict]) -> str:
         before_code = v.get("before_code") or ""
         after_code = v.get("after_code") or ""
         fix_steps = v.get("fix_steps") or []
+
+        # Clean up heavily masked content
+        if before_code:
+            non_mask = before_code.replace("*", "").replace("-", "").replace("\n", "").strip()
+            if len(non_mask) < len(before_code.strip()) * 0.3:
+                before_code = f"[Content masked for security. See: {matched_at}]"
 
         lines.append("---")
         lines.append("")

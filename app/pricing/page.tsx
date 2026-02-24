@@ -11,6 +11,7 @@ import {
   CheckCircle2,
   X,
   ArrowLeft,
+  Wand2,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase";
 import { createCheckoutSession } from "@/lib/api";
@@ -35,11 +36,13 @@ const FREE_FEATURES = [
   "1 GitHub repository secret scan",
   "Vulnerability list with severity ratings",
   "Basic security report",
+  "Fix with AI (top 2 vulnerabilities)",
 ];
 
 const PRO_FEATURES = [
   { icon: Shield, text: "Unlimited URL + GitHub repo scans" },
   { icon: Zap, text: "Unlimited AI root-cause analysis + fix code" },
+  { icon: Wand2, text: "Fix with AI — full fix prompt for all vulnerabilities" },
   { icon: Clock, text: "Scheduled scans — daily / weekly auto-check" },
   { icon: FileDown, text: "PDF / CSV report export" },
 ];

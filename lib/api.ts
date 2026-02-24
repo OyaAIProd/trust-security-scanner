@@ -408,16 +408,17 @@ export async function markRepoVulnAsFixed(
  */
 export async function getFixPrompt(
   scanId: string,
-  options: { severity?: string[]; isRepo?: boolean }
-): Promise<{ prompt: string; vuln_count: number; estimated_changes: number }> {
+  options: { severity?: string[]; isRepo?: boolean; limit?: number }
+): Promise<{ prompt: string; vuln_count: number; estimated_changes: number; total_count: number }> {
   const endpoint = options.isRepo
     ? `/api/repo-scan/${scanId}/fix-prompt`
     : `/api/scan/${scanId}/fix-prompt`;
-  const params = options.severity?.length
-    ? `?severity=${options.severity.join(",")}`
-    : "";
-  return apiFetch<{ prompt: string; vuln_count: number; estimated_changes: number }>(
-    `${endpoint}${params}`
+  const params = new URLSearchParams();
+  if (options.severity?.length) params.set("severity", options.severity.join(","));
+  if (options.limit) params.set("limit", String(options.limit));
+  const qs = params.toString() ? `?${params.toString()}` : "";
+  return apiFetch<{ prompt: string; vuln_count: number; estimated_changes: number; total_count: number }>(
+    `${endpoint}${qs}`
   );
 }
 
