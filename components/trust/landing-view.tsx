@@ -198,9 +198,19 @@ export function LandingView({ onStartScan, onStartRepoScan }: LandingViewProps) 
             initial={{ opacity: 0, y: 10 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.3, delay: 0.15 }}
-            className="text-muted-foreground text-sm sm:text-base max-w-lg mx-auto mb-6"
+            className="text-base sm:text-lg max-w-xl mx-auto mb-6 leading-relaxed"
           >
-            Paste your URL.<br />Get a security report in 1 minute.
+            <span className="text-foreground/60">Scan any URL or repo.</span>
+            <br />
+            <ShinyText
+              text="Find every vulnerability — fix it with AI."
+              speed={5}
+              delay={3.5}
+              color="#7dd3d8"
+              shineColor="#00f3ff"
+              spread={120}
+              direction="left"
+            />
           </motion.p>
 
           {/* Scan Tab Switcher */}
