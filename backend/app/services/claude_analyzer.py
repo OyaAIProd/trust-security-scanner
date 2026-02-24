@@ -10,6 +10,9 @@ from typing import Optional
 import anthropic
 
 from app.config import get_settings
+from app.logging_config import get_logger
+
+logger = get_logger(__name__)
 from app.models.schemas import (
     VulnerabilityCategory,
     FixComplexity,
@@ -74,6 +77,7 @@ class ClaudeAnalyzer:
         if use_cache:
             cached = await self.supabase.get_cached_analysis(cache_key)
             if cached:
+                logger.info("cache_hit", template_id=template_id, cache_key=cache_key)
                 return cached
 
         # Build prompt for Claude
@@ -94,6 +98,7 @@ class ClaudeAnalyzer:
 
             # Parse response
             response_text = message.content[0].text
+            logger.info("claude_api_success", template_id=template_id, response_length=len(response_text))
             analysis = self._parse_analysis_response(response_text)
 
             # Cache the result
@@ -103,7 +108,10 @@ class ClaudeAnalyzer:
             return analysis
 
         except Exception as e:
-            # Return default analysis on error
+            logger.error("claude_api_failed",
+                         template_id=template_id,
+                         error=str(e),
+                         error_type=type(e).__name__)
             return self._get_default_analysis(vulnerability, str(e))
 
     async def analyze_batch(
