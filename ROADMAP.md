@@ -54,7 +54,7 @@ aacfa6e V1.1: Global Ready - AI analysis i18n (Korean → English)
 73fd670 V1.4: Share Nudge - A-grade celebration modal + social sharing
 41bc523 V1.5: SEO Foundation - JSON-LD schemas + expanded sitemap
 93690fd V1.6: Conversion Boost - free AI analysis preview (2 free)
-         V1.7: i18n Hardening - enforce English AI responses + cache invalidation
+f938f89 V1.7: i18n Hardening - enforce English AI responses + cache invalidation
 ```
 
 ## V1.7 - i18n Hardening ✅
