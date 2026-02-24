@@ -79,25 +79,25 @@ export function ScoreCard({ score, grade, summaryCards }: ScoreCardProps) {
       </BackgroundGradient>
 
       {/* Summary Cards */}
-      <div className="lg:col-span-3 grid grid-cols-1 sm:grid-cols-3 gap-4">
+      <div className="lg:col-span-3 grid grid-cols-3 gap-2 sm:gap-4">
         {summaryCards.map((card, index) => (
           <BackgroundGradient key={card.title} containerClassName="h-full">
             <motion.div
               initial={{ opacity: 0, y: 20 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.4, delay: 0.2 + index * 0.1 }}
-              className="rounded-2xl p-6 h-full flex flex-col justify-between"
+              className="rounded-2xl p-3 sm:p-6 h-full flex flex-col justify-between"
             >
               <div
-                className={`w-12 h-12 ${card.bgColor} rounded-xl flex items-center justify-center`}
+                className={`w-8 h-8 sm:w-12 sm:h-12 ${card.bgColor} rounded-lg sm:rounded-xl flex items-center justify-center`}
               >
-                <card.icon className={`w-6 h-6 ${card.color}`} />
+                <card.icon className={`w-4 h-4 sm:w-6 sm:h-6 ${card.color}`} />
               </div>
               <div className="mt-auto">
-                <p className="text-sm text-muted-foreground mb-2">
+                <p className="text-xs sm:text-sm text-muted-foreground mb-1 sm:mb-2">
                   {card.title}
                 </p>
-                <p className={`text-3xl font-bold ${card.color}`}>
+                <p className={`text-xl sm:text-3xl font-bold ${card.color}`}>
                   {card.count}
                 </p>
               </div>
