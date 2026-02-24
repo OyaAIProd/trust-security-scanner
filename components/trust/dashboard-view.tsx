@@ -16,9 +16,9 @@ import {
   RotateCcw,
   Trophy,
   Wand2,
-  LogIn,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { AuthButton } from "@/components/trust/AuthButton";
 import type { AppState } from "@/components/trust/client-app";
 import type {
   ScanResult,
@@ -615,40 +615,6 @@ export function DashboardView({ scanResult, isRepoScan, repoScanResult, onNaviga
           <span className="text-lg font-semibold text-foreground">Trust</span>
         </button>
         <div className="flex items-center gap-2 flex-wrap justify-end">
-          {subscription.loading ? null : subscription.user ? (
-            <div className="flex items-center gap-2 mr-1">
-              {subscription.user.user_metadata?.avatar_url && (
-                <img
-                  src={subscription.user.user_metadata.avatar_url}
-                  alt=""
-                  className="w-7 h-7 rounded-full border border-white/20"
-                />
-              )}
-              <span className={`text-xs font-medium px-2 py-0.5 rounded-full ${
-                subscription.plan === "pro"
-                  ? "bg-neon-cyan/20 text-neon-cyan"
-                  : "bg-white/10 text-muted-foreground"
-              }`}>
-                {subscription.plan === "pro" ? "Pro" : "Free"}
-              </span>
-            </div>
-          ) : (
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={async () => {
-                const supabase = createClient();
-                await supabase.auth.signInWithOAuth({
-                  provider: "github",
-                  options: { redirectTo: `${window.location.origin}/auth/callback` },
-                });
-              }}
-              className="text-muted-foreground hover:text-foreground"
-            >
-              <LogIn className="w-3.5 h-3.5 mr-1.5" />
-              Sign in
-            </Button>
-          )}
           {(vulns.length > 0 || repoVulns.length > 0) && (
             <Button
               size="sm"
@@ -662,15 +628,15 @@ export function DashboardView({ scanResult, isRepoScan, repoScanResult, onNaviga
               <span className="hidden md:inline">Fix with AI</span>
             </Button>
           )}
+          <AuthButton />
           <Button
             variant="outline"
-            size="sm"
+            size="icon"
             onClick={onNewScan}
-            aria-label="Scan another target"
-            className="border-white/20 text-foreground hover:bg-white/5"
+            aria-label="Scan again"
+            className="border-white/20 text-foreground hover:bg-white/5 w-8 h-8"
           >
-            <RotateCcw className="w-3.5 h-3.5 md:mr-1.5" aria-hidden="true" />
-            <span className="hidden md:inline">Scan Again</span>
+            <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
           </Button>
         </div>
       </header>

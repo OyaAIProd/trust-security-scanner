@@ -11,7 +11,7 @@ import {
   Link as LinkIcon,
   Check,
   Loader2,
-  Plus,
+  ArrowUpFromLine,
 } from "lucide-react";
 
 interface ReportFABProps {
@@ -96,13 +96,13 @@ export function ReportFAB({
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.85, y: 16 }}
             transition={{ type: "spring", stiffness: 350, damping: 28 }}
-            className="absolute bottom-[72px] right-0 w-56 glass rounded-2xl border border-white/10 shadow-2xl shadow-black/50 overflow-hidden"
+            className="absolute bottom-[72px] right-0 w-60 glass rounded-2xl border border-white/10 shadow-2xl shadow-black/50 overflow-hidden"
           >
-            {/* Share */}
+            {/* Share Section */}
             <div className="p-2 pb-1">
-              <div className="flex items-center gap-1.5 px-3 py-1.5">
-                <Share2 className="w-3 h-3 text-neon-cyan/60" />
-                <span className="text-[10px] uppercase tracking-widest text-muted-foreground/70 font-semibold">
+              <div className="flex items-center gap-2 px-3 py-2">
+                <Share2 className="w-3.5 h-3.5 text-neon-cyan" />
+                <span className="text-xs font-semibold text-foreground/80 tracking-wide">
                   Share
                 </span>
               </div>
@@ -113,7 +113,7 @@ export function ReportFAB({
                   animate={{ opacity: 1, x: 0 }}
                   transition={{ delay: i * 0.04, duration: 0.2 }}
                   onClick={item.onClick}
-                  className="w-full flex items-center gap-3 px-3 py-2 rounded-lg text-sm text-foreground/90 hover:bg-white/5 hover:text-foreground transition-colors"
+                  className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm text-foreground/90 hover:bg-white/5 hover:text-foreground transition-colors"
                 >
                   {item.icon}
                   {item.label}
@@ -121,13 +121,13 @@ export function ReportFAB({
               ))}
             </div>
 
-            <div className="border-t border-white/5 mx-3" />
+            <div className="border-t border-white/10 mx-3" />
 
-            {/* Export */}
+            {/* Export Section */}
             <div className="p-2 pt-1">
-              <div className="flex items-center gap-1.5 px-3 py-1.5">
-                <Download className="w-3 h-3 text-neon-cyan/60" />
-                <span className="text-[10px] uppercase tracking-widest text-muted-foreground/70 font-semibold">
+              <div className="flex items-center gap-2 px-3 py-2">
+                <Download className="w-3.5 h-3.5 text-neon-cyan" />
+                <span className="text-xs font-semibold text-foreground/80 tracking-wide">
                   Export
                 </span>
               </div>
@@ -138,7 +138,7 @@ export function ReportFAB({
                   animate={{ opacity: 1, x: 0 }}
                   transition={{ delay: (shareItems.length + i) * 0.04, duration: 0.2 }}
                   onClick={item.onClick}
-                  className="w-full flex items-center gap-3 px-3 py-2 rounded-lg text-sm text-foreground/90 hover:bg-white/5 hover:text-foreground transition-colors"
+                  className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm text-foreground/90 hover:bg-white/5 hover:text-foreground transition-colors"
                 >
                   {item.icon}
                   {item.label}
@@ -194,7 +194,7 @@ export function ReportFAB({
               exit={{ opacity: 0, rotate: -90 }}
               transition={{ duration: 0.15 }}
             >
-              <Plus className="w-6 h-6 text-black" />
+              <ArrowUpFromLine className="w-5 h-5 text-black" />
             </motion.div>
           )}
         </AnimatePresence>
