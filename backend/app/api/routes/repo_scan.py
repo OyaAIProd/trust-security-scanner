@@ -279,6 +279,118 @@ async def get_repo_scan_status(scan_id: str):
     )
 
 
+@router.get("/repo-scan/{scan_id}/fix-prompt")
+async def get_repo_fix_prompt(scan_id: str, severity: Optional[str] = None):
+    """
+    Generate a structured markdown prompt for AI-assisted vulnerability fixing.
+
+    - **scan_id**: UUID of the repo scan
+    - **severity**: Optional comma-separated severity filter (e.g. "critical,high")
+    """
+    supabase = get_supabase_service()
+
+    scan = await supabase.get_repo_scan(scan_id)
+    if not scan:
+        raise HTTPException(status_code=404, detail="Repo scan not found")
+    if scan["status"] != "completed":
+        raise HTTPException(status_code=400, detail="Scan is not completed yet")
+
+    vulns = await supabase.get_repo_vulnerabilities_by_scan(scan_id)
+
+    # Filter by severity if provided
+    if severity:
+        allowed = {s.strip().lower() for s in severity.split(",")}
+        vulns = [v for v in vulns if v.get("severity", "info").lower() in allowed]
+
+    # Sort by severity order
+    severity_order = {"critical": 0, "high": 1, "medium": 2, "low": 3, "info": 4}
+    vulns.sort(key=lambda v: severity_order.get(v.get("severity", "info"), 5))
+
+    prompt = _build_repo_fix_prompt(scan, vulns)
+    estimated_changes = sum(1 for v in vulns if v.get("file_path"))
+
+    return {
+        "prompt": prompt,
+        "vuln_count": len(vulns),
+        "estimated_changes": estimated_changes,
+    }
+
+
+def _build_repo_fix_prompt(scan: dict, vulns: list[dict]) -> str:
+    """Build a structured markdown prompt for repo vulnerability fixes."""
+    repo_name = scan.get("repo_name", scan.get("repo_url", "unknown"))
+    branch = scan.get("branch", "main")
+    score = scan.get("score", "N/A")
+    grade = scan.get("grade", "N/A")
+    vuln_count = len(vulns)
+
+    lines = [
+        "# Security Vulnerability Fix Request",
+        "",
+        f"## Repository: {repo_name} (branch: {branch})",
+        f"## Scan Result: {score}/100 (Grade {grade}) - {vuln_count} vulnerabilities detected",
+        "",
+        "Please fix the following security vulnerabilities in order of severity.",
+        "For each fix, modify the file at the specified path and line number.",
+        "",
+    ]
+
+    for idx, v in enumerate(vulns, 1):
+        sev = (v.get("severity") or "info").upper()
+        name = v.get("name", "Unknown vulnerability")
+        file_path = v.get("file_path", "")
+        line_number = v.get("line_number")
+        vuln_type = (v.get("vuln_type") or "unknown").upper()
+        description = v.get("description") or v.get("fix_suggestion") or "No description available"
+        code_snippet = v.get("before_code") or v.get("code_snippet") or ""
+        after_code = v.get("after_code") or ""
+        fix_steps = v.get("fix_steps") or []
+        package_name = v.get("package_name")
+        installed_version = v.get("installed_version")
+        fixed_version = v.get("fixed_version")
+        cve_id = v.get("cve_id")
+
+        location = f"`{file_path}:{line_number}`" if file_path and line_number else f"`{file_path}`" if file_path else "N/A"
+
+        lines.append("---")
+        lines.append("")
+        lines.append(f"### {idx}. [{sev}] {name}")
+        lines.append(f"- **File**: {location}")
+        lines.append(f"- **Type**: {vuln_type}")
+
+        # SCA-specific info
+        if vuln_type == "SCA" and package_name:
+            ver_info = f"`{package_name}` {installed_version or 'unknown'}"
+            if fixed_version:
+                ver_info += f" → {fixed_version}"
+            lines.append(f"- **Package**: {ver_info}")
+            if cve_id:
+                lines.append(f"- **CVE**: {cve_id}")
+
+        lines.append(f"- **What's wrong**: {description}")
+
+        if code_snippet:
+            lines.append("- **Detected Code**:")
+            lines.append("```")
+            lines.append(code_snippet)
+            lines.append("```")
+
+        if after_code:
+            lines.append("- **Fixed Code**:")
+            lines.append("```")
+            lines.append(after_code)
+            lines.append("```")
+
+        if fix_steps:
+            lines.append("- **Steps**:")
+            for step_idx, step in enumerate(fix_steps, 1):
+                lines.append(f"  {step_idx}. {step}")
+
+        lines.append("")
+
+    return "\n".join(lines)
+
+
 @router.patch("/repo-vulnerability/{vuln_id}/fix")
 async def mark_repo_vulnerability_fixed(vuln_id: str):
     """

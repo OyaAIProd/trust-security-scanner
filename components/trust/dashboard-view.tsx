@@ -15,6 +15,7 @@ import {
   ExternalLink,
   RotateCcw,
   Trophy,
+  Wand2,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { AppState } from "@/components/trust/client-app";
@@ -45,6 +46,7 @@ import {
   ExportPanel,
   BadgeSection,
   ScheduleSection,
+  FixPromptModal,
 } from "@/components/trust/dashboard";
 import { UpgradeModal } from "@/components/trust/UpgradeModal";
 import { NoiseBackground } from "@/components/ui/noise-background";
@@ -97,6 +99,7 @@ export function DashboardView({ scanResult, isRepoScan, repoScanResult, onNaviga
   const [scheduleSlack, setScheduleSlack] = useState("");
   const [isCreatingSchedule, setIsCreatingSchedule] = useState(false);
   const [deletingScheduleId, setDeletingScheduleId] = useState<string | null>(null);
+  const [fixPromptOpen, setFixPromptOpen] = useState(false);
   const [upgradeOpen, setUpgradeOpen] = useState(false);
   const [showCelebration, setShowCelebration] = useState(false);
   const [freeAnalysisCount, setFreeAnalysisCount] = useState(0);
@@ -498,6 +501,16 @@ export function DashboardView({ scanResult, isRepoScan, repoScanResult, onNaviga
               Go Pro
             </Button>
           )}
+          {(vulns.length > 0 || repoVulns.length > 0) && (
+            <Button
+              size="sm"
+              onClick={() => setFixPromptOpen(true)}
+              className="bg-neon-cyan text-black hover:bg-neon-cyan/90 font-semibold"
+            >
+              <Wand2 className="w-3.5 h-3.5 mr-1.5" />
+              Fix with AI
+            </Button>
+          )}
           <ExportPanel
             exportOpen={exportOpen}
             setExportOpen={setExportOpen}
@@ -766,6 +779,12 @@ export function DashboardView({ scanResult, isRepoScan, repoScanResult, onNaviga
         )}
       </AnimatePresence>
 
+      <FixPromptModal
+        open={fixPromptOpen}
+        onClose={() => setFixPromptOpen(false)}
+        scanId={scanId || ""}
+        isRepo={!!isRepoScan}
+      />
       <UpgradeModal open={upgradeOpen} onClose={() => setUpgradeOpen(false)} />
     </div>
   );

@@ -397,6 +397,30 @@ export async function markRepoVulnAsFixed(
   return apiFetch(`/api/repo-vulnerability/${vulnId}/fix`, { method: "PATCH" });
 }
 
+// ==================== FIX PROMPT API ====================
+
+/**
+ * Get AI fix prompt for scan vulnerabilities
+ *
+ * @param scanId - UUID of the scan
+ * @param options - Severity filter and scan type
+ * @returns Generated prompt, vulnerability count, and estimated changes
+ */
+export async function getFixPrompt(
+  scanId: string,
+  options: { severity?: string[]; isRepo?: boolean }
+): Promise<{ prompt: string; vuln_count: number; estimated_changes: number }> {
+  const endpoint = options.isRepo
+    ? `/api/repo-scan/${scanId}/fix-prompt`
+    : `/api/scan/${scanId}/fix-prompt`;
+  const params = options.severity?.length
+    ? `?severity=${options.severity.join(",")}`
+    : "";
+  return apiFetch<{ prompt: string; vuln_count: number; estimated_changes: number }>(
+    `${endpoint}${params}`
+  );
+}
+
 // ==================== BILLING API ====================
 
 /**

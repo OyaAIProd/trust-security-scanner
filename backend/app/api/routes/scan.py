@@ -481,6 +481,105 @@ def _generate_pdf(scan: dict, vulns: list[dict], safe_name: str, is_repo: bool =
     )
 
 
+@router.get("/scan/{scan_id}/fix-prompt")
+async def get_scan_fix_prompt(scan_id: str, severity: Optional[str] = None):
+    """
+    Generate a structured markdown prompt for AI-assisted vulnerability fixing.
+
+    - **scan_id**: UUID of the scan
+    - **severity**: Optional comma-separated severity filter (e.g. "critical,high")
+    """
+    supabase = get_supabase_service()
+
+    scan = await supabase.get_scan(scan_id)
+    if not scan:
+        raise HTTPException(status_code=404, detail="Scan not found")
+    if scan["status"] != "completed":
+        raise HTTPException(status_code=400, detail="Scan is not completed yet")
+
+    vulns = await supabase.get_vulnerabilities_by_scan(scan_id)
+
+    # Filter by severity if provided
+    if severity:
+        allowed = {s.strip().lower() for s in severity.split(",")}
+        vulns = [v for v in vulns if v.get("severity", "info").lower() in allowed]
+
+    # Sort by severity order
+    severity_order = {"critical": 0, "high": 1, "medium": 2, "low": 3, "info": 4}
+    vulns.sort(key=lambda v: severity_order.get(v.get("severity", "info"), 5))
+
+    prompt = _build_url_fix_prompt(scan, vulns)
+    estimated_changes = len(vulns)
+
+    return {
+        "prompt": prompt,
+        "vuln_count": len(vulns),
+        "estimated_changes": estimated_changes,
+    }
+
+
+def _build_url_fix_prompt(scan: dict, vulns: list[dict]) -> str:
+    """Build a structured markdown prompt for URL scan vulnerability fixes."""
+    target_url = scan.get("target_url", "unknown")
+    score = scan.get("score", "N/A")
+    grade = scan.get("grade", "N/A")
+    vuln_count = len(vulns)
+
+    lines = [
+        "# Security Vulnerability Fix Request",
+        "",
+        f"## Target: {target_url}",
+        f"## Scan Result: {score}/100 (Grade {grade}) - {vuln_count} vulnerabilities detected",
+        "",
+        "Please fix the following security vulnerabilities in order of severity.",
+        "For each fix, apply the recommended changes to your application.",
+        "",
+    ]
+
+    for idx, v in enumerate(vulns, 1):
+        sev = (v.get("severity") or "info").upper()
+        name = v.get("name", "Unknown vulnerability")
+        template_id = v.get("template_id", "")
+        matched_at = v.get("matched_at", "")
+        description = v.get("description") or "No description available"
+        impact = v.get("impact")
+        before_code = v.get("before_code") or ""
+        after_code = v.get("after_code") or ""
+        fix_steps = v.get("fix_steps") or []
+
+        lines.append("---")
+        lines.append("")
+        lines.append(f"### {idx}. [{sev}] {name}")
+        lines.append(f"- **Location**: `{matched_at}`" if matched_at else "- **Location**: N/A")
+        if template_id:
+            lines.append(f"- **Template**: `{template_id}`")
+        lines.append(f"- **What's wrong**: {description}")
+
+        if impact:
+            lines.append(f"- **Impact**: {impact}")
+
+        if before_code:
+            lines.append("- **Detected Code**:")
+            lines.append("```")
+            lines.append(before_code)
+            lines.append("```")
+
+        if after_code:
+            lines.append("- **Fixed Code**:")
+            lines.append("```")
+            lines.append(after_code)
+            lines.append("```")
+
+        if fix_steps:
+            lines.append("- **Steps**:")
+            for step_idx, step in enumerate(fix_steps, 1):
+                lines.append(f"  {step_idx}. {step}")
+
+        lines.append("")
+
+    return "\n".join(lines)
+
+
 @router.get("/scan/{scan_id}", response_model=ScanStatusResponse)
 async def get_scan_status(scan_id: str):
     """
