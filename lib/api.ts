@@ -129,7 +129,8 @@ export async function getScanStatus(scanId: string): Promise<ScanResult> {
  */
 export async function analyzeVulnerabilities(
   scanId: string,
-  vulnerabilityIds?: string[]
+  vulnerabilityIds?: string[],
+  authToken?: string
 ): Promise<AnalyzeResponse> {
   return apiFetch<AnalyzeResponse>("/api/analyze", {
     method: "POST",
@@ -137,6 +138,29 @@ export async function analyzeVulnerabilities(
       scan_id: scanId,
       vulnerability_ids: vulnerabilityIds,
     }),
+    ...(authToken && { headers: { Authorization: `Bearer ${authToken}` } }),
+  });
+}
+
+/**
+ * Analyze repo vulnerabilities with AI
+ *
+ * @param scanId - UUID of the repo scan
+ * @param vulnerabilityIds - Optional specific vulnerability IDs to analyze
+ * @param authToken - Optional Supabase JWT for plan-based limits
+ * @returns Analysis results
+ */
+export async function analyzeRepoVulnerabilities(
+  scanId: string,
+  vulnerabilityIds?: string[],
+  authToken?: string
+): Promise<{ analyzed_count: number; vulnerabilities: Array<{ id: string; name: string; severity: string; ai_analyzed: boolean; description: string; before_code?: string; after_code?: string; fix_steps?: string[] }>; scan_id: string }> {
+  return apiFetch(`/api/repo-scan/${scanId}/analyze`, {
+    method: "POST",
+    body: JSON.stringify({
+      vulnerability_ids: vulnerabilityIds,
+    }),
+    ...(authToken && { headers: { Authorization: `Bearer ${authToken}` } }),
   });
 }
 
@@ -408,7 +432,7 @@ export async function markRepoVulnAsFixed(
  */
 export async function getFixPrompt(
   scanId: string,
-  options: { severity?: string[]; isRepo?: boolean }
+  options: { severity?: string[]; isRepo?: boolean; authToken?: string }
 ): Promise<{ prompt: string; vuln_count: number; estimated_changes: number }> {
   const endpoint = options.isRepo
     ? `/api/repo-scan/${scanId}/fix-prompt`
@@ -417,7 +441,8 @@ export async function getFixPrompt(
   if (options.severity?.length) params.set("severity", options.severity.join(","));
   const qs = params.toString() ? `?${params.toString()}` : "";
   return apiFetch<{ prompt: string; vuln_count: number; estimated_changes: number }>(
-    `${endpoint}${qs}`
+    `${endpoint}${qs}`,
+    options.authToken ? { headers: { Authorization: `Bearer ${options.authToken}` } } : {}
   );
 }
 

@@ -16,6 +16,7 @@ import {
   RotateCcw,
   Trophy,
   Wand2,
+  LogIn,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { AppState } from "@/components/trust/client-app";
@@ -28,6 +29,7 @@ import type {
 } from "@/lib/types";
 import {
   analyzeVulnerabilities,
+  analyzeRepoVulnerabilities,
   generateBadge,
   markAsFixed,
   markRepoVulnAsFixed,
@@ -51,6 +53,7 @@ import {
 import { UpgradeModal } from "@/components/trust/UpgradeModal";
 import { NoiseBackground } from "@/components/ui/noise-background";
 import { useSubscription } from "@/lib/subscription";
+import { createClient } from "@/lib/supabase";
 
 const BenchmarkChart = dynamic(
   () => import("@/components/trust/dashboard/BenchmarkChart").then((mod) => mod.BenchmarkChart),
@@ -103,6 +106,9 @@ export function DashboardView({ scanResult, isRepoScan, repoScanResult, onNaviga
   const [upgradeOpen, setUpgradeOpen] = useState(false);
   const [showCelebration, setShowCelebration] = useState(false);
   const [freeAnalysisCount, setFreeAnalysisCount] = useState(0);
+  const [repoAnalyzingIds, setRepoAnalyzingIds] = useState<Set<string>>(new Set());
+  const [isAnalyzingAllRepo, setIsAnalyzingAllRepo] = useState(false);
+  const [freeRepoAnalysisCount, setFreeRepoAnalysisCount] = useState(0);
   const subscription = useSubscription();
   const FREE_ANALYSIS_LIMIT = 2;
 
@@ -151,6 +157,16 @@ export function DashboardView({ scanResult, isRepoScan, repoScanResult, onNaviga
     const analyzedCount = vulns.filter((v) => v.ai_analyzed).length;
     if (analyzedCount > 0) {
       setFreeAnalysisCount(analyzedCount);
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []); // intentionally run only on mount
+
+  // Initialize freeRepoAnalysisCount from already-analyzed repo vulns
+  useEffect(() => {
+    if (subscription.plan === "pro") return;
+    const analyzedCount = repoVulns.filter((v) => v.ai_analyzed).length;
+    if (analyzedCount > 0) {
+      setFreeRepoAnalysisCount(analyzedCount);
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []); // intentionally run only on mount
@@ -370,7 +386,7 @@ export function DashboardView({ scanResult, isRepoScan, repoScanResult, onNaviga
     setAnalyzingIds((prev) => new Set([...prev, vulnId]));
 
     try {
-      const response = await analyzeVulnerabilities(scanResult.scan_id, [vulnId]);
+      const response = await analyzeVulnerabilities(scanResult.scan_id, [vulnId], subscription.accessToken || undefined);
 
       if (response.vulnerabilities.length > 0) {
         const analyzed = response.vulnerabilities[0];
@@ -426,7 +442,7 @@ export function DashboardView({ scanResult, isRepoScan, repoScanResult, onNaviga
         unanalyzedIds = unanalyzedIds.slice(0, remaining);
       }
 
-      const response = await analyzeVulnerabilities(scanResult.scan_id, unanalyzedIds);
+      const response = await analyzeVulnerabilities(scanResult.scan_id, unanalyzedIds, subscription.accessToken || undefined);
 
       const analyzedMap = new Map(
         response.vulnerabilities.map((v) => [v.id, v])
@@ -461,6 +477,114 @@ export function DashboardView({ scanResult, isRepoScan, repoScanResult, onNaviga
     }
   };
 
+  const handleAnalyzeRepoVulnerability = async (vulnId: string) => {
+    if (subscription.plan !== "pro" && freeRepoAnalysisCount >= FREE_ANALYSIS_LIMIT) {
+      setUpgradeOpen(true);
+      return;
+    }
+    if (!repoScanResult?.scan_id) return;
+
+    setRepoAnalyzingIds((prev) => new Set([...prev, vulnId]));
+
+    try {
+      const response = await analyzeRepoVulnerabilities(
+        repoScanResult.scan_id,
+        [vulnId],
+        subscription.accessToken || undefined
+      );
+
+      if (response.vulnerabilities.length > 0) {
+        const analyzed = response.vulnerabilities[0];
+        setRepoVulns((prev) =>
+          prev.map((v) =>
+            v.id === vulnId
+              ? {
+                  ...v,
+                  ai_analyzed: true,
+                  description: analyzed.description,
+                  before_code: analyzed.before_code,
+                  after_code: analyzed.after_code,
+                  fix_steps: analyzed.fix_steps,
+                }
+              : v
+          )
+        );
+        if (subscription.plan !== "pro") {
+          setFreeRepoAnalysisCount((c) => c + 1);
+        }
+      }
+    } catch (error) {
+      console.error("Failed to analyze repo vulnerability:", error);
+    } finally {
+      setRepoAnalyzingIds((prev) => {
+        const newSet = new Set(prev);
+        newSet.delete(vulnId);
+        return newSet;
+      });
+    }
+  };
+
+  const handleAnalyzeAllRepo = async () => {
+    if (subscription.plan !== "pro" && freeRepoAnalysisCount >= FREE_ANALYSIS_LIMIT) {
+      setUpgradeOpen(true);
+      return;
+    }
+    if (!repoScanResult?.scan_id) return;
+
+    setIsAnalyzingAllRepo(true);
+
+    try {
+      let unanalyzedIds = repoVulns
+        .filter((v) => !v.ai_analyzed)
+        .map((v) => v.id);
+
+      if (unanalyzedIds.length === 0) return;
+
+      if (subscription.plan !== "pro") {
+        const remaining = FREE_ANALYSIS_LIMIT - freeRepoAnalysisCount;
+        if (remaining <= 0) { setUpgradeOpen(true); return; }
+        unanalyzedIds = unanalyzedIds.slice(0, remaining);
+      }
+
+      const response = await analyzeRepoVulnerabilities(
+        repoScanResult.scan_id,
+        unanalyzedIds,
+        subscription.accessToken || undefined
+      );
+
+      const analyzedMap = new Map(
+        response.vulnerabilities.map((v) => [v.id, v])
+      );
+
+      let newlyAnalyzed = 0;
+      setRepoVulns((prev) =>
+        prev.map((v) => {
+          const analyzed = analyzedMap.get(v.id);
+          if (analyzed) {
+            newlyAnalyzed++;
+            return {
+              ...v,
+              ai_analyzed: true,
+              description: analyzed.description,
+              before_code: analyzed.before_code,
+              after_code: analyzed.after_code,
+              fix_steps: analyzed.fix_steps,
+            };
+          }
+          return v;
+        })
+      );
+
+      if (subscription.plan !== "pro") {
+        setFreeRepoAnalysisCount((c) => c + newlyAnalyzed);
+      }
+    } catch (error) {
+      console.error("Failed to analyze repo vulnerabilities:", error);
+    } finally {
+      setIsAnalyzingAllRepo(false);
+    }
+  };
+
   // Filter vulnerabilities
   const filteredVulns = vulns.filter((v) => {
     if (severityFilter && v.severity.toLowerCase() !== severityFilter) return false;
@@ -478,6 +602,7 @@ export function DashboardView({ scanResult, isRepoScan, repoScanResult, onNaviga
 
   // Check if there are unanalyzed vulnerabilities
   const hasUnanalyzed = vulns.some((v) => !v.ai_analyzed);
+  const hasUnanalyzedRepo = repoVulns.some((v) => !v.ai_analyzed);
 
   return (
     <div className="min-h-screen">
@@ -492,6 +617,40 @@ export function DashboardView({ scanResult, isRepoScan, repoScanResult, onNaviga
           <span className="text-lg font-semibold text-foreground">Trust</span>
         </button>
         <div className="flex items-center gap-2 flex-wrap justify-end">
+          {subscription.loading ? null : subscription.user ? (
+            <div className="flex items-center gap-2 mr-1">
+              {subscription.user.user_metadata?.avatar_url && (
+                <img
+                  src={subscription.user.user_metadata.avatar_url}
+                  alt=""
+                  className="w-7 h-7 rounded-full border border-white/20"
+                />
+              )}
+              <span className={`text-xs font-medium px-2 py-0.5 rounded-full ${
+                subscription.plan === "pro"
+                  ? "bg-neon-cyan/20 text-neon-cyan"
+                  : "bg-white/10 text-muted-foreground"
+              }`}>
+                {subscription.plan === "pro" ? "Pro" : "Free"}
+              </span>
+            </div>
+          ) : (
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={async () => {
+                const supabase = createClient();
+                await supabase.auth.signInWithOAuth({
+                  provider: "github",
+                  options: { redirectTo: `${window.location.origin}/auth/callback` },
+                });
+              }}
+              className="text-muted-foreground hover:text-foreground"
+            >
+              <LogIn className="w-3.5 h-3.5 mr-1.5" />
+              Sign in
+            </Button>
+          )}
           {(vulns.length > 0 || repoVulns.length > 0) && (
             <Button
               size="sm"
@@ -588,23 +747,27 @@ export function DashboardView({ scanResult, isRepoScan, repoScanResult, onNaviga
                 ? `Detected Vulnerabilities (${repoVulns.length})`
                 : `Detected Vulnerabilities (${vulns.length})`}
             </h2>
-            {!isRepoScan && hasUnanalyzed && (
+            {((!isRepoScan && hasUnanalyzed) || (isRepoScan && hasUnanalyzedRepo)) && (
               <NoiseBackground
                 containerClassName="rounded-full"
                 gradientColors={["#00f3ff", "#0891b2", "#00d4e0"]}
               >
                 <Button
-                  onClick={handleAnalyzeAll}
-                  disabled={isAnalyzingAll}
-                  aria-label={isAnalyzingAll ? "AI analysis in progress" : "Analyze all vulnerabilities with AI"}
+                  onClick={isRepoScan ? handleAnalyzeAllRepo : handleAnalyzeAll}
+                  disabled={isRepoScan ? isAnalyzingAllRepo : isAnalyzingAll}
+                  aria-label={
+                    (isRepoScan ? isAnalyzingAllRepo : isAnalyzingAll)
+                      ? "AI analysis in progress"
+                      : "Analyze all vulnerabilities with AI"
+                  }
                   className="rounded-full bg-background text-neon-cyan hover:bg-neon-cyan/10 border-0 shadow-[0px_1px_0px_0px_rgba(255,255,255,0.03)_inset]"
                 >
-                  {isAnalyzingAll ? (
+                  {(isRepoScan ? isAnalyzingAllRepo : isAnalyzingAll) ? (
                     <Loader2 className="w-4 h-4 mr-2 animate-spin" />
                   ) : (
                     <Sparkles className="w-4 h-4 mr-2" />
                   )}
-                  {isAnalyzingAll ? "Analyzing..." : "Get AI Insights"}
+                  {(isRepoScan ? isAnalyzingAllRepo : isAnalyzingAll) ? "Analyzing..." : "Get AI Insights"}
                 </Button>
               </NoiseBackground>
             )}
@@ -623,15 +786,15 @@ export function DashboardView({ scanResult, isRepoScan, repoScanResult, onNaviga
           />
 
           {/* Free AI Analysis Banner */}
-          {subscription.plan !== "pro" && !isRepoScan && vulns.length > 0 && (
+          {subscription.plan !== "pro" && ((isRepoScan && repoVulns.length > 0) || (!isRepoScan && vulns.length > 0)) && (
             <div className="glass rounded-xl p-3 mb-4 flex items-center justify-between">
               <p className="text-sm text-muted-foreground">
                 <Sparkles className="w-3.5 h-3.5 inline mr-1.5 text-neon-cyan" />
-                {freeAnalysisCount < FREE_ANALYSIS_LIMIT
-                  ? `${FREE_ANALYSIS_LIMIT - freeAnalysisCount} free AI analyses remaining. Upgrade for unlimited.`
-                  : `Free analyses used. Upgrade to Pro to analyze all ${vulns.length} vulnerabilities.`}
+                {(isRepoScan ? freeRepoAnalysisCount : freeAnalysisCount) < FREE_ANALYSIS_LIMIT
+                  ? `${FREE_ANALYSIS_LIMIT - (isRepoScan ? freeRepoAnalysisCount : freeAnalysisCount)} free AI analyses remaining. Upgrade for unlimited.`
+                  : `Free analyses used. Upgrade to Pro to analyze all ${isRepoScan ? repoVulns.length : vulns.length} vulnerabilities.`}
               </p>
-              {freeAnalysisCount >= FREE_ANALYSIS_LIMIT && (
+              {(isRepoScan ? freeRepoAnalysisCount : freeAnalysisCount) >= FREE_ANALYSIS_LIMIT && (
                 <Button
                   size="sm"
                   onClick={() => setUpgradeOpen(true)}
@@ -647,8 +810,8 @@ export function DashboardView({ scanResult, isRepoScan, repoScanResult, onNaviga
             isRepoScan={!!isRepoScan}
             vulns={vulns}
             filteredVulns={filteredVulns}
-            analyzingIds={analyzingIds}
-            onAnalyzeVulnerability={handleAnalyzeVulnerability}
+            analyzingIds={isRepoScan ? repoAnalyzingIds : analyzingIds}
+            onAnalyzeVulnerability={isRepoScan ? handleAnalyzeRepoVulnerability : handleAnalyzeVulnerability}
             copiedAfterCode={copiedAfterCode}
             onCopyAfterCode={handleCopyAfterCode}
             repoVulns={repoVulns}
@@ -778,6 +941,7 @@ export function DashboardView({ scanResult, isRepoScan, repoScanResult, onNaviga
         onClose={() => setFixPromptOpen(false)}
         scanId={scanId || ""}
         isRepo={!!isRepoScan}
+        authToken={subscription.accessToken || undefined}
       />
       <UpgradeModal open={upgradeOpen} onClose={() => setUpgradeOpen(false)} />
     </div>

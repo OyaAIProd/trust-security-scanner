@@ -606,6 +606,16 @@ class SupabaseService:
             return result.data
         return []
 
+    async def get_repo_vulnerabilities_by_ids(self, vuln_ids: list[str]) -> list[dict]:
+        """Get specific repo vulnerabilities by IDs"""
+        result = await asyncio.to_thread(
+            lambda: self.client.table("repo_vulnerabilities")
+            .select("*")
+            .in_("id", vuln_ids)
+            .execute()
+        )
+        return result.data or []
+
     async def get_repo_vulnerabilities_by_scan(self, repo_scan_id: str) -> list[dict]:
         """Get all vulnerabilities for a repo scan"""
         result = await asyncio.to_thread(

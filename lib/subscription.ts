@@ -9,6 +9,7 @@ export interface SubscriptionState {
   firstScanUsed: boolean;
   loading: boolean;
   user: User | null;
+  accessToken: string | null; // Supabase JWT for API auth
 }
 
 export function useSubscription(): SubscriptionState {
@@ -17,6 +18,7 @@ export function useSubscription(): SubscriptionState {
     firstScanUsed: false,
     loading: true,
     user: null,
+    accessToken: null,
   });
   const supabaseRef = useRef<ReturnType<typeof createClient> | null>(null);
 
@@ -42,7 +44,7 @@ export function useSubscription(): SubscriptionState {
         data: { session },
       } = await supabase.auth.getSession();
       if (!session?.user) {
-        setState({ plan: null, firstScanUsed: false, loading: false, user: null });
+        setState({ plan: null, firstScanUsed: false, loading: false, user: null, accessToken: null });
         return;
       }
       const userData = await fetchUserPlan(session.user.id);
@@ -51,6 +53,7 @@ export function useSubscription(): SubscriptionState {
         firstScanUsed: userData?.first_scan_used ?? false,
         loading: false,
         user: session.user,
+        accessToken: session.access_token,
       });
     }
 
@@ -60,7 +63,7 @@ export function useSubscription(): SubscriptionState {
       data: { subscription },
     } = supabase.auth.onAuthStateChange(async (_event, session) => {
       if (!session?.user) {
-        setState({ plan: null, firstScanUsed: false, loading: false, user: null });
+        setState({ plan: null, firstScanUsed: false, loading: false, user: null, accessToken: null });
         return;
       }
       const userData = await fetchUserPlan(session.user.id);
@@ -69,6 +72,7 @@ export function useSubscription(): SubscriptionState {
         firstScanUsed: userData?.first_scan_used ?? false,
         loading: false,
         user: session.user,
+        accessToken: session.access_token,
       });
     });
 

@@ -482,7 +482,12 @@ def _generate_pdf(scan: dict, vulns: list[dict], safe_name: str, is_repo: bool =
 
 
 @router.get("/scan/{scan_id}/fix-prompt")
-async def get_scan_fix_prompt(scan_id: str, severity: Optional[str] = None, limit: Optional[int] = None):
+async def get_scan_fix_prompt(
+    scan_id: str,
+    severity: Optional[str] = None,
+    limit: Optional[int] = None,
+    current_user=Depends(get_current_user),
+):
     """
     Generate a structured markdown prompt for AI-assisted vulnerability fixing.
 
@@ -490,7 +495,15 @@ async def get_scan_fix_prompt(scan_id: str, severity: Optional[str] = None, limi
     - **severity**: Optional comma-separated severity filter (e.g. "critical,high")
     - **limit**: Optional max number of vulnerabilities to include in the prompt
     """
-    supabase = get_supabase_service()
+    # Pro-only feature
+    if not current_user:
+        raise HTTPException(status_code=401, detail="Authentication required")
+    supabase_svc = get_supabase_service()
+    user_data = await supabase_svc.get_user(current_user.id)
+    if (user_data or {}).get("plan", "free") != "pro":
+        raise HTTPException(status_code=403, detail="Pro subscription required")
+
+    supabase = supabase_svc
 
     scan = await supabase.get_scan(scan_id)
     if not scan:

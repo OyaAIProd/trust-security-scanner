@@ -11,6 +11,7 @@ interface FixPromptModalProps {
   onClose: () => void;
   scanId: string;
   isRepo: boolean;
+  authToken?: string;
 }
 
 const SEVERITY_OPTIONS = [
@@ -20,7 +21,7 @@ const SEVERITY_OPTIONS = [
   { value: "low", label: "Low", color: "text-blue-400", bg: "bg-blue-400" },
 ] as const;
 
-export function FixPromptModal({ open, onClose, scanId, isRepo }: FixPromptModalProps) {
+export function FixPromptModal({ open, onClose, scanId, isRepo, authToken }: FixPromptModalProps) {
   const [selectedSeverities, setSelectedSeverities] = useState<string[]>(
     SEVERITY_OPTIONS.map((s) => s.value)
   );
@@ -46,6 +47,7 @@ export function FixPromptModal({ open, onClose, scanId, isRepo }: FixPromptModal
       const result = await getFixPrompt(scanId, {
         severity: selectedSeverities,
         isRepo,
+        authToken,
       });
       setPrompt(result.prompt);
       setVulnCount(result.vuln_count);
@@ -56,7 +58,7 @@ export function FixPromptModal({ open, onClose, scanId, isRepo }: FixPromptModal
     } finally {
       setLoading(false);
     }
-  }, [scanId, selectedSeverities, isRepo]);
+  }, [scanId, selectedSeverities, isRepo, authToken]);
 
   // Fetch on open and when severities change
   useEffect(() => {

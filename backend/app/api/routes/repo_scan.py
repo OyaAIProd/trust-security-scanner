@@ -279,8 +279,110 @@ async def get_repo_scan_status(scan_id: str):
     )
 
 
+@router.post("/repo-scan/{scan_id}/analyze")
+async def analyze_repo_vulnerabilities(
+    scan_id: str,
+    request: Request,
+    current_user=Depends(get_current_user),
+):
+    """
+    Analyze repo vulnerabilities with Claude AI.
+    Free users: max 2 analyses per scan. Pro users: unlimited.
+    """
+    supabase = get_supabase_service()
+
+    scan = await supabase.get_repo_scan(scan_id)
+    if not scan:
+        raise HTTPException(status_code=404, detail="Repo scan not found")
+    if scan["status"] != "completed":
+        raise HTTPException(status_code=400, detail="Scan is not completed yet")
+
+    # Parse request body
+    body = {}
+    try:
+        body = await request.json()
+    except Exception:
+        pass
+    vulnerability_ids = body.get("vulnerability_ids")
+
+    # Get vulnerabilities to analyze
+    if vulnerability_ids:
+        vulns = await supabase.get_repo_vulnerabilities_by_ids(vulnerability_ids)
+    else:
+        vulns = await supabase.get_repo_vulnerabilities_by_scan(scan_id)
+
+    if not vulns:
+        return {"analyzed_count": 0, "vulnerabilities": [], "scan_id": scan_id}
+
+    # Filter out already analyzed (unless specific IDs requested)
+    if not vulnerability_ids:
+        vulns = [v for v in vulns if not v.get("ai_analyzed", False)]
+
+    if not vulns:
+        all_vulns = await supabase.get_repo_vulnerabilities_by_scan(scan_id)
+        return {
+            "analyzed_count": 0,
+            "vulnerabilities": [v for v in all_vulns if v.get("ai_analyzed", False)],
+            "scan_id": scan_id,
+        }
+
+    # Check user plan for limit
+    user_plan = "free"
+    if current_user:
+        user_data = await supabase.get_user(current_user.id)
+        user_plan = (user_data or {}).get("plan", "free")
+
+    if user_plan != "pro":
+        # Free/anonymous: limit to 2
+        severity_order = {"critical": 0, "high": 1, "medium": 2, "low": 3, "info": 4}
+        vulns.sort(key=lambda v: severity_order.get(v.get("severity", "info"), 5))
+        vulns = vulns[:2]
+
+    # Analyze with Claude
+    from app.services.claude_analyzer import get_claude_analyzer
+    analyzer = get_claude_analyzer()
+
+    try:
+        analyses = await analyzer.analyze_repo_batch(vulns)
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"AI analysis failed: {str(e)}")
+
+    # Update DB and build response
+    updated = []
+    for analysis in analyses:
+        vuln_id = analysis.get("vulnerability_id")
+        if vuln_id:
+            try:
+                await supabase.update_repo_vulnerability_analysis(vuln_id, analysis)
+                # Find the original vuln to merge
+                orig = next((v for v in vulns if v["id"] == vuln_id), {})
+                updated.append({
+                    "id": vuln_id,
+                    "name": orig.get("name", ""),
+                    "severity": orig.get("severity", "info"),
+                    "ai_analyzed": True,
+                    "description": analysis.get("description", ""),
+                    "before_code": analysis.get("before_code"),
+                    "after_code": analysis.get("after_code"),
+                    "fix_steps": analysis.get("fix_steps", []),
+                })
+            except Exception as e:
+                logger.error("repo_vuln_analysis_update_failed", vuln_id=vuln_id, error=str(e))
+
+    return {
+        "analyzed_count": len(updated),
+        "vulnerabilities": updated,
+        "scan_id": scan_id,
+    }
+
+
 @router.get("/repo-scan/{scan_id}/fix-prompt")
-async def get_repo_fix_prompt(scan_id: str, severity: Optional[str] = None, limit: Optional[int] = None):
+async def get_repo_fix_prompt(
+    scan_id: str,
+    severity: Optional[str] = None,
+    limit: Optional[int] = None,
+    current_user=Depends(get_current_user),
+):
     """
     Generate a structured markdown prompt for AI-assisted vulnerability fixing.
 
@@ -288,7 +390,15 @@ async def get_repo_fix_prompt(scan_id: str, severity: Optional[str] = None, limi
     - **severity**: Optional comma-separated severity filter (e.g. "critical,high")
     - **limit**: Optional max number of vulnerabilities to include in the prompt
     """
-    supabase = get_supabase_service()
+    # Pro-only feature
+    if not current_user:
+        raise HTTPException(status_code=401, detail="Authentication required")
+    supabase_svc = get_supabase_service()
+    user_data = await supabase_svc.get_user(current_user.id)
+    if (user_data or {}).get("plan", "free") != "pro":
+        raise HTTPException(status_code=403, detail="Pro subscription required")
+
+    supabase = supabase_svc
 
     scan = await supabase.get_repo_scan(scan_id)
     if not scan:
@@ -451,35 +561,6 @@ async def run_repo_scan_background(
         if results["vulnerabilities"]:
             await supabase.create_repo_vulnerabilities_batch(scan_id, results["vulnerabilities"])
 
-
-        # AI Analysis for repo vulnerabilities (analyze non-info findings)
-        try:
-            from app.services.claude_analyzer import get_claude_analyzer
-
-            analyzer = get_claude_analyzer()
-
-            # Fetch saved vulnerabilities (they now have DB-assigned IDs)
-            vuln_records = await supabase.get_repo_vulnerabilities_by_scan(scan_id)
-            vulns_to_analyze = [v for v in vuln_records if v.get("severity", "info") != "info"]
-
-            if vulns_to_analyze:
-                # Limit to top 20 most severe to control API costs
-                severity_order = {"critical": 0, "high": 1, "medium": 2, "low": 3}
-                vulns_to_analyze.sort(key=lambda v: severity_order.get(v.get("severity", "low"), 4))
-                vulns_to_analyze = vulns_to_analyze[:20]
-
-                analyses = await analyzer.analyze_repo_batch(vulns_to_analyze)
-
-                # Update each vulnerability with AI analysis
-                for analysis in analyses:
-                    vuln_id = analysis.get("vulnerability_id")
-                    if vuln_id:
-                        await supabase.update_repo_vulnerability_analysis(vuln_id, analysis)
-
-                logger.info("repo_ai_analysis_complete", scan_id=scan_id, analyzed=len(analyses))
-        except Exception as e:
-            logger.warning("repo_ai_analysis_failed", scan_id=scan_id, error=str(e))
-            # AI analysis failure should not fail the scan
 
         # Update scan as completed (include detected branch if it was auto-resolved)
         await supabase.update_repo_scan_status(
