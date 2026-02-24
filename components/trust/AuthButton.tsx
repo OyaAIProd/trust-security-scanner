@@ -23,11 +23,15 @@ export function AuthButton() {
     const supabase = getSupabase();
 
     async function loadUser(userId: string) {
-      const { data } = await supabase
+      const { data, error } = await supabase
         .from("users")
         .select("plan")
         .eq("id", userId)
         .single();
+      if (error) {
+        console.error("[AuthButton] loadUser error:", error.message, error.code);
+      }
+      console.log("[AuthButton] loadUser result:", { userId, plan: data?.plan, data });
       setPlan(data?.plan ?? "free");
     }
 
