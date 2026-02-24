@@ -79,8 +79,11 @@ export function AuthButton() {
 
   const handleSignOut = async () => {
     const supabase = getSupabase();
-    await supabase.auth.signOut();
+    await supabase.auth.signOut({ scope: "local" });
+    setUser(null);
+    setPlan(null);
     setOpen(false);
+    window.location.reload();
   };
 
   if (!user) {
