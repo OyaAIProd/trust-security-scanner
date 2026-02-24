@@ -106,7 +106,7 @@ export function LandingView({ onStartScan, onStartRepoScan }: LandingViewProps) 
         />
       </div>
       {/* Header */}
-      <header className="relative z-10 flex items-center justify-between px-4 sm:px-6 py-4 md:px-12">
+      <header className="relative z-20 flex items-center justify-between px-4 sm:px-6 py-4 md:px-12">
         <motion.div
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}

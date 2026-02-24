@@ -605,7 +605,7 @@ export function DashboardView({ scanResult, isRepoScan, repoScanResult, onNaviga
   return (
     <div className="min-h-screen">
       {/* Header */}
-      <header className="flex items-center justify-between px-6 py-4 md:px-12 border-b border-border/50">
+      <header className="relative z-20 flex items-center justify-between px-6 py-4 md:px-12 border-b border-border/50">
         <button
           onClick={onNewScan}
           aria-label="Go to Trust home page"
