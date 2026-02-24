@@ -45,10 +45,10 @@ import {
   ScoreBreakdown,
   FilterBar,
   VulnerabilityList,
-  ExportPanel,
   BadgeSection,
   ScheduleSection,
   FixPromptModal,
+  ReportFAB,
 } from "@/components/trust/dashboard";
 import { UpgradeModal } from "@/components/trust/UpgradeModal";
 import { NoiseBackground } from "@/components/ui/noise-background";
@@ -93,7 +93,6 @@ export function DashboardView({ scanResult, isRepoScan, repoScanResult, onNaviga
   const [searchQuery, setSearchQuery] = useState("");
   const [copiedShareLink, setCopiedShareLink] = useState(false);
   const [benchmark, setBenchmark] = useState<BenchmarkData | null>(null);
-  const [exportOpen, setExportOpen] = useState(false);
   const [exportingFormat, setExportingFormat] = useState<"pdf" | "csv" | null>(null);
   const [schedules, setSchedules] = useState<ScheduledScan[]>([]);
   const [showScheduleForm, setShowScheduleForm] = useState(false);
@@ -366,7 +365,6 @@ export function DashboardView({ scanResult, isRepoScan, repoScanResult, onNaviga
     const currentScanId = isRepoScan ? repoScanResult?.scan_id : scanResult?.scan_id;
     if (!currentScanId) return;
     setExportingFormat(format);
-    setExportOpen(false);
     try {
       await exportReport(currentScanId, format);
     } catch (error) {
@@ -664,16 +662,6 @@ export function DashboardView({ scanResult, isRepoScan, repoScanResult, onNaviga
               <span className="hidden md:inline">Fix with AI</span>
             </Button>
           )}
-          <ExportPanel
-            exportOpen={exportOpen}
-            setExportOpen={setExportOpen}
-            exportingFormat={exportingFormat}
-            onExport={handleExport}
-            copiedShareLink={copiedShareLink}
-            onShareReport={handleShareReport}
-            onShareTwitter={handleShareTwitter}
-            onShareLinkedIn={handleShareLinkedIn}
-          />
           <Button
             variant="outline"
             size="sm"
@@ -935,6 +923,16 @@ export function DashboardView({ scanResult, isRepoScan, repoScanResult, onNaviga
           </motion.div>
         )}
       </AnimatePresence>
+
+      {/* Floating Action Button — Share & Export */}
+      <ReportFAB
+        exportingFormat={exportingFormat}
+        onExport={handleExport}
+        copiedShareLink={copiedShareLink}
+        onShareReport={handleShareReport}
+        onShareTwitter={handleShareTwitter}
+        onShareLinkedIn={handleShareLinkedIn}
+      />
 
       <FixPromptModal
         open={fixPromptOpen}
