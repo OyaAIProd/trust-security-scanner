@@ -83,13 +83,18 @@ export function ScoreBreakdown({ items, score }: ScoreBreakdownProps) {
       </div>
 
       {/* Summary footer */}
-      <div className="border-t border-white/10 pt-3 flex items-center justify-between text-sm">
-        <div className="text-muted-foreground">
-          <span className="text-foreground font-medium">Base 100</span>
-          {" → "}
-          <span className="text-red-400">-{totalDeduction}</span>
-          {" → "}
-          <span className="text-neon-cyan font-semibold">Final {score}</span>
+      <div className="border-t border-white/10 pt-3 flex justify-end">
+        <div className="flex items-center gap-2 text-sm">
+          <span className="px-2.5 py-1 rounded-lg bg-white/5 text-foreground font-mono font-medium">
+            100
+          </span>
+          <span className="text-red-400 font-mono font-semibold">
+            − {totalDeduction}
+          </span>
+          <span className="text-muted-foreground">=</span>
+          <span className="px-2.5 py-1 rounded-lg bg-neon-cyan/10 border border-neon-cyan/30 text-neon-cyan font-mono font-bold">
+            {score}
+          </span>
         </div>
       </div>
     </motion.div>
