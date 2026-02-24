@@ -129,15 +129,15 @@ export function AuthButton() {
 
       {open && (
         <div className="absolute right-0 top-full mt-2 w-48 rounded-xl border border-white/10 shadow-2xl shadow-black/50 z-50 overflow-hidden bg-[#0a1a1f] backdrop-blur-md">
-          <div className="px-3 py-2 border-b border-white/10">
-            <p className="text-xs text-muted-foreground truncate">{user.email}</p>
+          <div className="px-3 py-2.5 border-b border-white/10">
+            <p className="text-sm text-foreground/80 truncate">{user.email}</p>
             {isPro && (
-              <p className="text-[10px] text-neon-cyan font-semibold mt-0.5">Pro Plan</p>
+              <p className="text-xs text-neon-cyan font-semibold mt-1">Pro Plan</p>
             )}
           </div>
           <button
             onClick={handleSignOut}
-            className="w-full flex items-center gap-2 px-3 py-2.5 text-sm text-muted-foreground hover:text-foreground hover:bg-white/5 transition-colors"
+            className="w-full flex items-center gap-2 px-3 py-2.5 text-sm text-red-400 hover:text-red-300 hover:bg-white/5 transition-colors cursor-pointer"
           >
             <LogOut className="w-3.5 h-3.5" />
             Sign out
