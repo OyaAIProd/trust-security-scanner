@@ -200,7 +200,7 @@ export function LandingView({ onStartScan, onStartRepoScan }: LandingViewProps) 
             transition={{ duration: 0.3, delay: 0.15 }}
             className="text-muted-foreground text-sm sm:text-base max-w-lg mx-auto mb-6"
           >
-            Paste your URL. Get a security report with AI-powered fixes in 30 seconds.
+            Paste your URL.<br />Get a security report in 1 minute.
           </motion.p>
 
           {/* Scan Tab Switcher */}
