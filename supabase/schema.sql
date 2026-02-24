@@ -135,6 +135,9 @@ CREATE TABLE IF NOT EXISTS repo_vulnerabilities (
   matched_locations JSONB,
   location_count INTEGER DEFAULT 1,
   ai_analyzed BOOLEAN DEFAULT FALSE,
+  before_code TEXT,
+  after_code TEXT,
+  fix_steps JSONB,
   is_fixed BOOLEAN DEFAULT FALSE,
   created_at TIMESTAMPTZ DEFAULT NOW()
 );

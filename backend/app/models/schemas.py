@@ -292,6 +292,9 @@ class RepoVulnerabilityBase(BaseModel):
     cve_id: Optional[str] = None
     pattern_id: Optional[str] = None
     ai_analyzed: bool = False
+    before_code: Optional[str] = None
+    after_code: Optional[str] = None
+    fix_steps: Optional[list[str]] = None
     # Dedup support
     matched_locations: Optional[list[str]] = None
     location_count: Optional[int] = None

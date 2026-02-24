@@ -272,6 +272,9 @@ export interface RepoVulnerability {
   matched_locations?: string[];
   location_count?: number;
   ai_analyzed: boolean;
+  before_code?: string;
+  after_code?: string;
+  fix_steps?: string[];
   is_fixed: boolean;
 }
 

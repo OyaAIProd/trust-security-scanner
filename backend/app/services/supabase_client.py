@@ -621,8 +621,7 @@ class SupabaseService:
     async def update_repo_vulnerability_analysis(self, vuln_id: str, analysis: dict) -> dict:
         """Update repo vulnerability with AI analysis results.
 
-        Since repo_vulnerabilities does not have separate before_code/after_code columns,
-        the rich AI output is stored by enhancing the existing description and fix_suggestion fields.
+        Stores structured AI output in dedicated columns for proper frontend rendering.
         """
         # Build enhanced description with impact
         desc_parts = []
@@ -632,22 +631,18 @@ class SupabaseService:
             desc_parts.append(f"Impact: {analysis['impact']}")
         enhanced_description = " ".join(desc_parts) if desc_parts else None
 
-        # Build enhanced fix suggestion
-        fix_parts = []
-        if analysis.get("before_code"):
-            fix_parts.append(f"Vulnerable code:\n{analysis['before_code']}")
-        if analysis.get("after_code"):
-            fix_parts.append(f"Fixed code:\n{analysis['after_code']}")
-        if analysis.get("fix_steps"):
-            fix_parts.append(
-                "Steps:\n" + "\n".join(f"  {i+1}. {s}" for i, s in enumerate(analysis["fix_steps"]))
-            )
-        enhanced_fix = "\n\n".join(fix_parts) if fix_parts else analysis.get("fix_suggestion")
+        # Build a plain-text fix_suggestion as fallback summary
+        fix_summary = analysis.get("fix_suggestion", "")
+        if not fix_summary and analysis.get("fix_steps"):
+            fix_summary = "; ".join(analysis["fix_steps"][:3])
 
         update_data = {
             "ai_analyzed": True,
             "description": enhanced_description,
-            "fix_suggestion": enhanced_fix,
+            "fix_suggestion": fix_summary,
+            "before_code": analysis.get("before_code"),
+            "after_code": analysis.get("after_code"),
+            "fix_steps": analysis.get("fix_steps"),
         }
 
         result = await asyncio.to_thread(
