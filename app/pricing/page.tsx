@@ -36,7 +36,6 @@ const FREE_FEATURES = [
   "1 GitHub repository secret scan",
   "Vulnerability list with severity ratings",
   "Basic security report",
-  "Fix with AI (top 2 vulnerabilities)",
 ];
 
 const PRO_FEATURES = [

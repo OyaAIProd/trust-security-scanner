@@ -495,7 +495,10 @@ export function DashboardView({ scanResult, isRepoScan, repoScanResult, onNaviga
           {(vulns.length > 0 || repoVulns.length > 0) && (
             <Button
               size="sm"
-              onClick={() => setFixPromptOpen(true)}
+              onClick={() => {
+                if (subscription.plan !== "pro") { setUpgradeOpen(true); return; }
+                setFixPromptOpen(true);
+              }}
               className="bg-neon-cyan text-black hover:bg-neon-cyan/90 font-semibold"
             >
               <Wand2 className="w-3.5 h-3.5 md:mr-1.5" />
@@ -775,8 +778,6 @@ export function DashboardView({ scanResult, isRepoScan, repoScanResult, onNaviga
         onClose={() => setFixPromptOpen(false)}
         scanId={scanId || ""}
         isRepo={!!isRepoScan}
-        isPro={subscription.plan === "pro"}
-        onUpgrade={() => setUpgradeOpen(true)}
       />
       <UpgradeModal open={upgradeOpen} onClose={() => setUpgradeOpen(false)} />
     </div>

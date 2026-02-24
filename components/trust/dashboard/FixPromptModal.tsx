@@ -11,8 +11,6 @@ interface FixPromptModalProps {
   onClose: () => void;
   scanId: string;
   isRepo: boolean;
-  isPro: boolean;
-  onUpgrade: () => void;
 }
 
 const SEVERITY_OPTIONS = [
@@ -22,14 +20,13 @@ const SEVERITY_OPTIONS = [
   { value: "low", label: "Low", color: "text-blue-400", bg: "bg-blue-400" },
 ] as const;
 
-export function FixPromptModal({ open, onClose, scanId, isRepo, isPro, onUpgrade }: FixPromptModalProps) {
+export function FixPromptModal({ open, onClose, scanId, isRepo }: FixPromptModalProps) {
   const [selectedSeverities, setSelectedSeverities] = useState<string[]>(
     SEVERITY_OPTIONS.map((s) => s.value)
   );
   const [prompt, setPrompt] = useState("");
   const [vulnCount, setVulnCount] = useState(0);
   const [estimatedChanges, setEstimatedChanges] = useState(0);
-  const [totalCount, setTotalCount] = useState(0);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
@@ -39,7 +36,6 @@ export function FixPromptModal({ open, onClose, scanId, isRepo, isPro, onUpgrade
       setPrompt("");
       setVulnCount(0);
       setEstimatedChanges(0);
-      setTotalCount(0);
       return;
     }
 
@@ -50,19 +46,17 @@ export function FixPromptModal({ open, onClose, scanId, isRepo, isPro, onUpgrade
       const result = await getFixPrompt(scanId, {
         severity: selectedSeverities,
         isRepo,
-        limit: isPro ? undefined : 2,
       });
       setPrompt(result.prompt);
       setVulnCount(result.vuln_count);
       setEstimatedChanges(result.estimated_changes);
-      setTotalCount(result.total_count);
     } catch (err) {
       console.error("Failed to fetch fix prompt:", err);
       setError(err instanceof Error ? err.message : "Failed to generate prompt");
     } finally {
       setLoading(false);
     }
-  }, [scanId, selectedSeverities, isRepo, isPro]);
+  }, [scanId, selectedSeverities, isRepo]);
 
   // Fetch on open and when severities change
   useEffect(() => {
@@ -183,11 +177,7 @@ export function FixPromptModal({ open, onClose, scanId, isRepo, isPro, onUpgrade
             {!loading && !error && prompt && (
               <div className="flex items-center gap-4 mb-3 text-xs text-muted-foreground">
                 <span>
-                  <strong className="text-foreground">{vulnCount}</strong>
-                  {!isPro && totalCount > vulnCount && (
-                    <span className="text-muted-foreground"> of {totalCount}</span>
-                  )}
-                  {" "}vulnerabilities
+                  <strong className="text-foreground">{vulnCount}</strong> vulnerabilities
                 </span>
                 <span>
                   <strong className="text-foreground">{estimatedChanges}</strong> estimated changes
@@ -218,26 +208,6 @@ export function FixPromptModal({ open, onClose, scanId, isRepo, isPro, onUpgrade
                 />
               )}
             </div>
-
-            {/* Upgrade Banner */}
-            {!isPro && totalCount > vulnCount && !loading && (
-              <div className="rounded-xl bg-neon-cyan/5 border border-neon-cyan/20 p-4 mb-4 flex items-center justify-between">
-                <div>
-                  <p className="text-sm font-medium text-foreground">
-                    {totalCount - vulnCount} more vulnerabilities hidden
-                  </p>
-                  <p className="text-xs text-muted-foreground">
-                    Upgrade to Pro to get the full fix prompt for all {totalCount} vulnerabilities
-                  </p>
-                </div>
-                <button
-                  onClick={() => { onClose(); onUpgrade(); }}
-                  className="shrink-0 ml-4 px-4 py-2 rounded-lg bg-neon-cyan text-black text-sm font-semibold hover:bg-neon-cyan/90 transition-colors"
-                >
-                  Go Pro
-                </button>
-              </div>
-            )}
 
             {/* Actions */}
             <div className="flex items-center gap-3">
