@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { motion } from "framer-motion";
 import {
   Shield,
@@ -22,10 +23,9 @@ import {
   Search,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import type { AppState } from "@/components/trust/client-app";
 
 interface MCPViewProps {
-  onNavigate: (state: AppState) => void;
+  onNavigate?: (state: string) => void;
 }
 
 const MCP_URL = "https://trust-mcp-knnd76vaqq-du.a.run.app/mcp";
@@ -169,15 +169,25 @@ export function MCPView({ onNavigate }: MCPViewProps) {
       {/* Header */}
       <header className="flex items-center justify-between px-6 py-4 border-b border-border/50">
         <div className="flex items-center gap-4">
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => onNavigate("landing")}
-            className="text-muted-foreground hover:text-foreground"
-          >
-            <ChevronLeft className="w-4 h-4 mr-1" />
-            Back to Home
-          </Button>
+          {onNavigate ? (
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => onNavigate("landing")}
+              className="text-muted-foreground hover:text-foreground"
+            >
+              <ChevronLeft className="w-4 h-4 mr-1" />
+              Back to Home
+            </Button>
+          ) : (
+            <Link
+              href="/"
+              className="flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground transition-colors"
+            >
+              <ChevronLeft className="w-4 h-4" />
+              Back to Home
+            </Link>
+          )}
         </div>
         <div className="flex items-center gap-3">
           <Shield className="w-6 h-6 text-neon-cyan" />

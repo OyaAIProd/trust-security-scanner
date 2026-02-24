@@ -196,7 +196,7 @@ export function ClientApp() {
               exit={{ opacity: 0, y: -20 }}
               transition={{ duration: 0.4 }}
             >
-              <LandingView onStartScan={handleStartScan} onStartRepoScan={handleStartRepoScan} onNavigateToMcp={() => setAppState("mcp")} onViewReport={handleViewReport} onViewRepoReport={handleViewRepoReport} />
+              <LandingView onStartScan={handleStartScan} onStartRepoScan={handleStartRepoScan} onViewReport={handleViewReport} onViewRepoReport={handleViewRepoReport} />
             </m.div>
           )}
 
@@ -246,7 +246,7 @@ export function ClientApp() {
               exit={{ opacity: 0, x: -20 }}
               transition={{ duration: 0.4 }}
             >
-              <MCPView onNavigate={handleNavigate} />
+              <MCPView onNavigate={(s) => handleNavigate(s as AppState)} />
             </m.div>
           )}
         </AnimatePresence>

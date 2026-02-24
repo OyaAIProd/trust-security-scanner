@@ -33,12 +33,11 @@ export function saveScanToHistory(scanId: string) {
 interface LandingViewProps {
   onStartScan: (target: string) => void | Promise<void>;
   onStartRepoScan?: (repoUrl: string, branch?: string) => void | Promise<void>;
-  onNavigateToMcp?: () => void;
   onViewReport?: (scanId: string) => void;
   onViewRepoReport?: (scanId: string) => void;
 }
 
-export function LandingView({ onStartScan, onStartRepoScan, onNavigateToMcp }: LandingViewProps) {
+export function LandingView({ onStartScan, onStartRepoScan }: LandingViewProps) {
   const [inputValue, setInputValue] = useState("");
   const [isFocused, setIsFocused] = useState(false);
   const [upgradeOpen, setUpgradeOpen] = useState(false);
@@ -386,7 +385,7 @@ export function LandingView({ onStartScan, onStartRepoScan, onNavigateToMcp }: L
               title: "MCP Agent",
               description:
                 "Integrate Trust into Claude Code or Cursor. Run scans without leaving your IDE.",
-              cta: { label: "Set Up →", action: onNavigateToMcp },
+              cta: { label: "Set Up →", href: "/mcp" },
             },
           ].map((feature) => (
             <div
@@ -403,12 +402,12 @@ export function LandingView({ onStartScan, onStartRepoScan, onNavigateToMcp }: L
                 {feature.description}
               </p>
               {feature.cta && (
-                <button
-                  onClick={feature.cta.action}
+                <Link
+                  href={feature.cta.href}
                   className="mt-3 text-xs text-neon-cyan hover:underline underline-offset-2 text-left transition-colors py-2 min-h-[44px] inline-flex items-center"
                 >
                   {feature.cta.label}
-                </button>
+                </Link>
               )}
             </div>
           ))}
