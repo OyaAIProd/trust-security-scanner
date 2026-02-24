@@ -68,7 +68,7 @@ class TestParseAnalysisResponse:
         response = '{"description":"only desc"}'
         result = analyzer._parse_analysis_response(response)
         assert result["description"] == "only desc"
-        assert result["impact"] == "알 수 없음"
+        assert result["impact"] == "Unknown"
         assert result["category"] == "exposure"
         assert result["before_code"] == ""
         assert result["after_code"] == ""

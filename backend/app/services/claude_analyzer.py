@@ -23,6 +23,8 @@ SYSTEM_PROMPT = """You are a cybersecurity expert. Analyze Nuclei scan results t
 2. Provide concrete fix code examples (Before/After)
 3. Offer step-by-step remediation guidance
 
+IMPORTANT: You MUST always respond in English, regardless of the target URL or context.
+
 You MUST respond ONLY in the following JSON format:
 {
   "description": "Vulnerability description (2-3 sentences)",
@@ -35,7 +37,10 @@ You MUST respond ONLY in the following JSON format:
   "references": ["Reference links"]
 }
 
-IMPORTANT: Return only valid JSON. Do not include any other text."""
+IMPORTANT: Return only valid JSON. Do not include any other text. All text values MUST be in English."""
+
+# Cache version — increment to invalidate all cached analyses (e.g. after prompt language change)
+CACHE_VERSION = "v2"
 
 
 class ClaudeAnalyzer:
@@ -63,10 +68,11 @@ class ClaudeAnalyzer:
             Analysis result with description, fix, etc.
         """
         template_id = vulnerability.get("template_id", "unknown")
+        cache_key = f"{CACHE_VERSION}:{template_id}"
 
         # Check cache first
         if use_cache:
-            cached = await self.supabase.get_cached_analysis(template_id)
+            cached = await self.supabase.get_cached_analysis(cache_key)
             if cached:
                 return cached
 
@@ -92,7 +98,7 @@ class ClaudeAnalyzer:
 
             # Cache the result
             if use_cache and analysis:
-                await self.supabase.save_cached_analysis(template_id, analysis)
+                await self.supabase.save_cached_analysis(cache_key, analysis)
 
             return analysis
 

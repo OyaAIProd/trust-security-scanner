@@ -54,12 +54,19 @@ aacfa6e V1.1: Global Ready - AI analysis i18n (Korean → English)
 73fd670 V1.4: Share Nudge - A-grade celebration modal + social sharing
 41bc523 V1.5: SEO Foundation - JSON-LD schemas + expanded sitemap
 93690fd V1.6: Conversion Boost - free AI analysis preview (2 free)
+         V1.7: i18n Hardening - enforce English AI responses + cache invalidation
 ```
+
+## V1.7 - i18n Hardening ✅
+**작업**: AI 분석 프롬프트에 영어 강제 지시 추가 + 캐시 버전 관리로 기존 한국어 캐시 무효화 + 테스트 fixture 영어 전환
+**파일**: `backend/app/services/claude_analyzer.py`, `backend/tests/test_claude_analyzer.py`, `backend/tests/conftest.py`
+**커밋**: `V1.7: i18n Hardening - enforce English AI responses + cache invalidation`
+**기대효과**: AI 분석 결과가 100% 영어로 출력. 글로벌 유저 경험 일관성 확보. 기존 한국어 캐시 자동 무효화
 
 ---
 
 ## Next Steps (Future)
-- V1.7: Server-side scan history + email digest notifications
-- V1.8: GitHub Action for CI/CD auto-scan
-- V1.9: Trust-Verified public directory (SEO page generator)
+- V1.8: Server-side scan history + email digest notifications
+- V1.9: GitHub Action for CI/CD auto-scan
+- V1.10: Trust-Verified public directory (SEO page generator)
 - V2.0: Team Plan ($29/seat) for startup teams

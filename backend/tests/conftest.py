@@ -81,12 +81,12 @@ def sample_nuclei_jsonl_lines():
 def sample_claude_json_response():
     """A well-formed JSON response from Claude analysis."""
     return '''{
-  "description": "이 취약점은 반사형 XSS로, 사용자 입력이 필터링 없이 HTML에 반영됩니다.",
-  "impact": "공격자가 악성 스크립트를 삽입하여 사용자 세션을 탈취할 수 있습니다.",
+  "description": "This is a reflected XSS vulnerability where user input is rendered in HTML without sanitization.",
+  "impact": "An attacker can inject malicious scripts to steal user sessions or perform actions on behalf of the victim.",
   "category": "exposure",
   "before_code": "<div>{user_input}</div>",
   "after_code": "<div>{escape(user_input)}</div>",
-  "fix_steps": ["입력값 이스케이프 적용", "CSP 헤더 설정", "재스캔으로 확인"],
+  "fix_steps": ["Apply input escaping/sanitization", "Set Content-Security-Policy header", "Re-scan to verify the fix"],
   "fix_complexity": "simple",
   "references": ["https://owasp.org/www-community/attacks/xss/"]
 }'''
