@@ -551,7 +551,8 @@ class SupabaseService:
         update_data = {"status": status.value}
 
         for field in ("score", "grade", "summary", "started_at", "completed_at",
-                       "error_message", "files_scanned", "commit_hash", "branch"):
+                       "error_message", "files_scanned", "commit_hash", "branch",
+                       "score_breakdown"):
             if field in kwargs:
                 update_data[field] = kwargs[field]
 
@@ -588,6 +589,8 @@ class SupabaseService:
                 "fixed_version": v.get("fixed_version"),
                 "cve_id": v.get("cve_id"),
                 "pattern_id": v.get("pattern_id"),
+                "matched_locations": v.get("matched_locations"),
+                "location_count": v.get("location_count", 1),
                 "ai_analyzed": False,
                 "is_fixed": False,
                 "created_at": datetime.utcnow().isoformat(),
@@ -614,6 +617,48 @@ class SupabaseService:
         )
 
         return result.data or []
+
+    async def update_repo_vulnerability_analysis(self, vuln_id: str, analysis: dict) -> dict:
+        """Update repo vulnerability with AI analysis results.
+
+        Since repo_vulnerabilities does not have separate before_code/after_code columns,
+        the rich AI output is stored by enhancing the existing description and fix_suggestion fields.
+        """
+        # Build enhanced description with impact
+        desc_parts = []
+        if analysis.get("description"):
+            desc_parts.append(analysis["description"])
+        if analysis.get("impact"):
+            desc_parts.append(f"Impact: {analysis['impact']}")
+        enhanced_description = " ".join(desc_parts) if desc_parts else None
+
+        # Build enhanced fix suggestion
+        fix_parts = []
+        if analysis.get("before_code"):
+            fix_parts.append(f"Vulnerable code:\n{analysis['before_code']}")
+        if analysis.get("after_code"):
+            fix_parts.append(f"Fixed code:\n{analysis['after_code']}")
+        if analysis.get("fix_steps"):
+            fix_parts.append(
+                "Steps:\n" + "\n".join(f"  {i+1}. {s}" for i, s in enumerate(analysis["fix_steps"]))
+            )
+        enhanced_fix = "\n\n".join(fix_parts) if fix_parts else analysis.get("fix_suggestion")
+
+        update_data = {
+            "ai_analyzed": True,
+            "description": enhanced_description,
+            "fix_suggestion": enhanced_fix,
+        }
+
+        result = await asyncio.to_thread(
+            lambda: self.client.table("repo_vulnerabilities")
+            .update(update_data)
+            .eq("id", vuln_id)
+            .execute()
+        )
+        if result.data:
+            return result.data[0]
+        raise Exception(f"Failed to update repo vulnerability {vuln_id}")
 
     async def mark_repo_vulnerability_fixed(self, vuln_id: str, is_fixed: bool = True) -> dict:
         """Mark a repo vulnerability as fixed or unfixed"""

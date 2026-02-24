@@ -102,11 +102,13 @@ CREATE TABLE IF NOT EXISTS repo_scans (
   score INTEGER,
   grade TEXT,
   summary JSONB,
+  score_breakdown JSONB,
   error_message TEXT,
   files_scanned INTEGER DEFAULT 0,
   started_at TIMESTAMPTZ,
   completed_at TIMESTAMPTZ,
-  created_at TIMESTAMPTZ DEFAULT NOW()
+  created_at TIMESTAMPTZ DEFAULT NOW(),
+  user_id UUID REFERENCES auth.users(id)
 );
 
 -- Indexes for repo_scans
@@ -130,6 +132,8 @@ CREATE TABLE IF NOT EXISTS repo_vulnerabilities (
   fixed_version TEXT,
   cve_id TEXT,
   pattern_id TEXT,
+  matched_locations JSONB,
+  location_count INTEGER DEFAULT 1,
   ai_analyzed BOOLEAN DEFAULT FALSE,
   is_fixed BOOLEAN DEFAULT FALSE,
   created_at TIMESTAMPTZ DEFAULT NOW()

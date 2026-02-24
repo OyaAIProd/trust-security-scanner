@@ -45,6 +45,27 @@ IMPORTANT: Return only valid JSON. Do not include any other text. All text value
 # Cache version — increment to invalidate all cached analyses (e.g. after prompt language change)
 CACHE_VERSION = "v4"
 
+REPO_SYSTEM_PROMPT = """You are a cybersecurity expert. Analyze source code security findings to:
+1. Explain each vulnerability's severity and impact in a way beginners can understand
+2. Provide concrete fix code examples (Before/After) based on the actual code snippet
+3. Offer step-by-step remediation guidance
+
+IMPORTANT: You MUST always respond in English, regardless of the repository content.
+
+You MUST respond ONLY in the following JSON format:
+{
+  "description": "Vulnerability description (2-3 sentences)",
+  "impact": "Impact scope and potential damage",
+  "category": "api_leak | exposure | misconfig | cve | privacy_risk",
+  "before_code": "The vulnerable code (from the snippet)",
+  "after_code": "Fixed version of the code",
+  "fix_steps": ["Step 1", "Step 2", "Step 3"],
+  "fix_complexity": "simple | moderate | complex",
+  "references": ["Reference links"]
+}
+
+IMPORTANT: Return only valid JSON. Do not include any other text. All text values MUST be in English."""
+
 
 class ClaudeAnalyzer:
     """Service for AI-powered vulnerability analysis"""
@@ -536,6 +557,186 @@ class ClaudeAnalyzer:
             ],
             "fix_complexity": "moderate",
             "references": [],
+        }
+
+
+    async def analyze_repo_vulnerability(
+        self,
+        vulnerability: dict,
+        use_cache: bool = True,
+    ) -> dict:
+        """
+        Analyze a single repo vulnerability with Claude.
+
+        Args:
+            vulnerability: Repo vulnerability data (vuln_type, name, severity,
+                           file_path, line_number, code_snippet, description, etc.)
+            use_cache: Whether to use cached results
+
+        Returns:
+            Analysis result with description, impact, before_code, after_code, etc.
+        """
+        # Build cache key from pattern_id or name
+        cache_id = vulnerability.get("pattern_id") or vulnerability.get("name", "unknown")
+        cache_key = f"repo:{CACHE_VERSION}:{cache_id}"
+
+        # Check cache first
+        if use_cache:
+            cached = await self.supabase.get_cached_analysis(cache_key)
+            if cached:
+                logger.info("repo_cache_hit", cache_key=cache_key)
+                return cached
+
+        # Build prompt
+        user_prompt = self._build_repo_analysis_prompt(vulnerability)
+
+        try:
+            message = await asyncio.to_thread(
+                lambda: self.client.messages.create(
+                    model=self.model,
+                    max_tokens=1500,
+                    system=REPO_SYSTEM_PROMPT,
+                    messages=[{"role": "user", "content": user_prompt}],
+                )
+            )
+
+            response_text = message.content[0].text
+            logger.info(
+                "repo_claude_api_success",
+                name=vulnerability.get("name"),
+                response_length=len(response_text),
+            )
+            analysis = self._parse_analysis_response(response_text)
+
+            # Cache the result
+            if use_cache and analysis:
+                await self.supabase.save_cached_analysis(cache_key, analysis)
+
+            return analysis
+
+        except Exception as e:
+            logger.error(
+                "repo_claude_api_failed",
+                name=vulnerability.get("name"),
+                error=str(e),
+                error_type=type(e).__name__,
+            )
+            return self._get_default_repo_analysis(vulnerability, str(e))
+
+    async def analyze_repo_batch(
+        self,
+        vulnerabilities: list[dict],
+        use_cache: bool = True,
+    ) -> list[dict]:
+        """
+        Analyze multiple repo vulnerabilities concurrently.
+
+        Args:
+            vulnerabilities: List of repo vulnerability dicts
+            use_cache: Whether to use cached results
+
+        Returns:
+            List of analysis results (order matches input)
+        """
+        semaphore = asyncio.Semaphore(5)
+
+        async def _analyze_one(vuln: dict) -> dict:
+            async with semaphore:
+                try:
+                    analysis = await self.analyze_repo_vulnerability(vuln, use_cache)
+                except Exception as e:
+                    analysis = self._get_default_repo_analysis(vuln, str(e))
+                analysis["vulnerability_id"] = vuln.get("id")
+                return analysis
+
+        results = await asyncio.gather(*[_analyze_one(v) for v in vulnerabilities])
+        return list(results)
+
+    def _build_repo_analysis_prompt(self, vulnerability: dict) -> str:
+        """Build the analysis prompt for a repo vulnerability."""
+        parts = [
+            "Analyze the following source code security finding:",
+            "",
+            f"**Vulnerability Type**: {vulnerability.get('vuln_type', 'unknown')}",
+            f"**Name**: {vulnerability.get('name', 'unknown')}",
+            f"**Severity**: {vulnerability.get('severity', 'unknown')}",
+        ]
+
+        file_path = vulnerability.get("file_path")
+        if file_path:
+            parts.append(f"**File**: {file_path}")
+
+        line_number = vulnerability.get("line_number")
+        if line_number:
+            parts.append(f"**Line**: {line_number}")
+
+        code_snippet = vulnerability.get("code_snippet")
+        if code_snippet:
+            parts.append(f"**Code Snippet**:\n```\n{code_snippet}\n```")
+
+        description = vulnerability.get("description")
+        if description:
+            parts.append(f"**Scanner Description**: {description}")
+
+        # SCA-specific fields
+        package_name = vulnerability.get("package_name")
+        if package_name:
+            parts.append(f"**Package**: {package_name}")
+        installed_version = vulnerability.get("installed_version")
+        if installed_version:
+            parts.append(f"**Installed Version**: {installed_version}")
+        fixed_version = vulnerability.get("fixed_version")
+        if fixed_version:
+            parts.append(f"**Fixed Version**: {fixed_version}")
+        cve_id = vulnerability.get("cve_id")
+        if cve_id:
+            parts.append(f"**CVE**: {cve_id}")
+
+        fix_suggestion = vulnerability.get("fix_suggestion")
+        if fix_suggestion:
+            parts.append(f"**Existing Fix Suggestion**: {fix_suggestion}")
+
+        parts.extend([
+            "",
+            "Provide the analysis result for the above finding in JSON format.",
+        ])
+
+        return "\n".join(parts)
+
+    def _get_default_repo_analysis(self, vulnerability: dict, error: str = "") -> dict:
+        """Return fallback analysis for a repo vulnerability when Claude API is unavailable."""
+        severity = vulnerability.get("severity", "info").lower()
+        name = vulnerability.get("name", "unknown")
+        vuln_type = vulnerability.get("vuln_type", "sast")
+        code_snippet = vulnerability.get("code_snippet", "")
+
+        # Determine category
+        name_lower = name.lower()
+        if "api" in name_lower or "key" in name_lower or "secret" in name_lower or "token" in name_lower:
+            category = "api_leak"
+        elif "config" in name_lower or "misconfig" in name_lower:
+            category = "misconfig"
+        elif vulnerability.get("cve_id"):
+            category = "cve"
+        elif "privacy" in name_lower or "pii" in name_lower:
+            category = "privacy_risk"
+        else:
+            category = "exposure"
+
+        return {
+            "description": vulnerability.get("description") or f"A {name} vulnerability was detected in the source code. Severity: {severity}.",
+            "impact": "An attacker could potentially exploit this vulnerability to compromise application security.",
+            "category": category,
+            "before_code": code_snippet or "",
+            "after_code": vulnerability.get("fix_suggestion", ""),
+            "fix_steps": [
+                "Review the flagged code in the identified file",
+                "Apply the recommended fix from the code example",
+                "Re-scan the repository to confirm remediation",
+            ],
+            "fix_complexity": "moderate",
+            "references": [],
+            "_error": error,
         }
 
 

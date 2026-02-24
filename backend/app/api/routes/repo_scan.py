@@ -225,6 +225,8 @@ async def get_repo_scan_status(scan_id: str):
                 cve_id=v.get("cve_id"),
                 pattern_id=v.get("pattern_id"),
                 ai_analyzed=v.get("ai_analyzed", False),
+                matched_locations=v.get("matched_locations"),
+                location_count=v.get("location_count"),
                 is_fixed=v.get("is_fixed", False),
             )
             for v in vuln_records
@@ -250,6 +252,8 @@ async def get_repo_scan_status(scan_id: str):
         progress = 100
         current_stage = "complete"
 
+    # Extract score_breakdown from scan record
+    score_breakdown = scan.get("score_breakdown")
     return RepoScanStatusResponse(
         scan_id=scan_id,
         status=ScanStatus(scan["status"]),
@@ -262,6 +266,7 @@ async def get_repo_scan_status(scan_id: str):
         scan_type=scan.get("scan_type", "full"),
         score=scan.get("score"),
         grade=scan.get("grade"),
+        score_breakdown=score_breakdown,
         summary=summary,
         vulnerabilities=vulnerabilities,
         files_scanned=scan.get("files_scanned", 0),
@@ -315,6 +320,36 @@ async def run_repo_scan_background(
         if results["vulnerabilities"]:
             await supabase.create_repo_vulnerabilities_batch(scan_id, results["vulnerabilities"])
 
+
+        # AI Analysis for repo vulnerabilities (analyze non-info findings)
+        try:
+            from app.services.claude_analyzer import get_claude_analyzer
+
+            analyzer = get_claude_analyzer()
+
+            # Fetch saved vulnerabilities (they now have DB-assigned IDs)
+            vuln_records = await supabase.get_repo_vulnerabilities_by_scan(scan_id)
+            vulns_to_analyze = [v for v in vuln_records if v.get("severity", "info") != "info"]
+
+            if vulns_to_analyze:
+                # Limit to top 20 most severe to control API costs
+                severity_order = {"critical": 0, "high": 1, "medium": 2, "low": 3}
+                vulns_to_analyze.sort(key=lambda v: severity_order.get(v.get("severity", "low"), 4))
+                vulns_to_analyze = vulns_to_analyze[:20]
+
+                analyses = await analyzer.analyze_repo_batch(vulns_to_analyze)
+
+                # Update each vulnerability with AI analysis
+                for analysis in analyses:
+                    vuln_id = analysis.get("vulnerability_id")
+                    if vuln_id:
+                        await supabase.update_repo_vulnerability_analysis(vuln_id, analysis)
+
+                logger.info("repo_ai_analysis_complete", scan_id=scan_id, analyzed=len(analyses))
+        except Exception as e:
+            logger.warning("repo_ai_analysis_failed", scan_id=scan_id, error=str(e))
+            # AI analysis failure should not fail the scan
+
         # Update scan as completed (include detected branch if it was auto-resolved)
         await supabase.update_repo_scan_status(
             scan_id,
@@ -322,6 +357,7 @@ async def run_repo_scan_background(
             score=results["score"],
             grade=results["grade"],
             summary=results["summary"],
+            score_breakdown=results.get("score_breakdown"),
             files_scanned=results["files_scanned"],
             commit_hash=results.get("commit_hash"),
             branch=results.get("branch"),

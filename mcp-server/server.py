@@ -380,7 +380,11 @@ def _format_repo_scan_result(data: dict, repo_url: str = "") -> str:
             vuln_type = v.get("vuln_type", "").upper()
             type_tag = f"[{vuln_type}]" if vuln_type else ""
 
-            lines.append(f"{i}. [{sev}] {type_tag} {name}")
+            # Show location count if deduped
+            loc_count = v.get("location_count", 1)
+            loc_suffix = f" ({loc_count} files)" if loc_count and loc_count > 1 else ""
+
+            lines.append(f"{i}. [{sev}] {type_tag} {name}{loc_suffix}")
 
             if v.get("file_path"):
                 loc = v["file_path"]
@@ -388,12 +392,26 @@ def _format_repo_scan_result(data: dict, repo_url: str = "") -> str:
                     loc += f":{v['line_number']}"
                 lines.append(f"   File: {loc}")
 
-            if v.get("code_snippet"):
-                snippet = v["code_snippet"][:120]
-                lines.append(f"   Code: {snippet}")
+            # Show AI analysis if available (similar to URL scan format)
+            if v.get("ai_analyzed"):
+                if v.get("description"):
+                    lines.append(f"   Description: {v['description'][:200]}")
 
-            if v.get("fix_suggestion"):
-                lines.append(f"   Fix: {v['fix_suggestion']}")
+                if v.get("fix_suggestion") and "\n" in str(v.get("fix_suggestion", "")):
+                    # Rich fix suggestion from AI analysis
+                    fix_lines = v["fix_suggestion"].split("\n")
+                    for fix_line in fix_lines[:6]:
+                        lines.append(f"   {fix_line}")
+                elif v.get("fix_suggestion"):
+                    lines.append(f"   Fix: {v['fix_suggestion']}")
+            else:
+                # Fallback to basic fields
+                if v.get("code_snippet"):
+                    snippet = v["code_snippet"][:120]
+                    lines.append(f"   Code: {snippet}")
+
+                if v.get("fix_suggestion"):
+                    lines.append(f"   Fix: {v['fix_suggestion']}")
 
             if v.get("package_name"):
                 pkg = v["package_name"]
@@ -407,6 +425,18 @@ def _format_repo_scan_result(data: dict, repo_url: str = "") -> str:
 
         if len(vulns) > max_display:
             lines.append(f"...and {len(vulns) - max_display} more vulnerabilities")
+
+    # Score breakdown summary
+    breakdown = data.get("score_breakdown", [])
+    if breakdown:
+        lines.append("\nScore Breakdown:")
+        for item in breakdown:
+            if item.get("template_id", "").startswith("_cap_"):
+                lines.append(f"  {item['name']}")
+            else:
+                actual = item.get("actual_deduction", 0)
+                if actual > 0:
+                    lines.append(f"  -{actual}pts: {item.get('name', '?')} [{item.get('severity', '?')}]")
 
     if scan_id:
         lines.append(f"\nScan ID: {scan_id}")

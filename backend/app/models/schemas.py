@@ -126,9 +126,9 @@ class ScanStatusResponse(BaseModel):
     current_stage: Optional[str] = None
     score: Optional[int] = None
     grade: Optional[str] = None
+    score_breakdown: Optional[list[dict]] = None
     summary: Optional[VulnerabilitySummary] = None
     vulnerabilities: list[VulnerabilityWithAnalysis] = []
-    score_breakdown: Optional[list[dict]] = None
     error_message: Optional[str] = None
     started_at: Optional[datetime] = None
     completed_at: Optional[datetime] = None
@@ -292,6 +292,9 @@ class RepoVulnerabilityBase(BaseModel):
     cve_id: Optional[str] = None
     pattern_id: Optional[str] = None
     ai_analyzed: bool = False
+    # Dedup support
+    matched_locations: Optional[list[str]] = None
+    location_count: Optional[int] = None
     is_fixed: bool = False
 
 
@@ -318,6 +321,7 @@ class RepoScanStatusResponse(BaseModel):
     scan_type: str = "full"
     score: Optional[int] = None
     grade: Optional[str] = None
+    score_breakdown: Optional[list[dict]] = None
     summary: Optional[RepoVulnerabilitySummary] = None
     vulnerabilities: list[RepoVulnerabilityBase] = []
     files_scanned: int = 0
@@ -333,6 +337,7 @@ class RecentRepoScanItem(BaseModel):
     repo_name: str
     score: Optional[int] = None
     grade: Optional[str] = None
+    score_breakdown: Optional[list[dict]] = None
     summary: Optional[RepoVulnerabilitySummary] = None
     scan_type: Optional[str] = None
     created_at: datetime

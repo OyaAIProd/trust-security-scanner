@@ -487,22 +487,85 @@ DEPENDENCY_PARSERS = {
 
 # ==================== SCORE CALCULATION ====================
 
-SEVERITY_DEDUCTIONS = {
-    "critical": 15,
-    "high": 8,
-    "medium": 3,
-    "low": 1,
+REPO_SEVERITY_CONFIG = {
+    "critical": {"base": 25, "cap": 50},
+    "high":     {"base": 15, "cap": 30},
+    "medium":   {"base": 5,  "cap": 15},
+    "low":      {"base": 2,  "cap": 6},
+}
+
+INFO_PATTERN_DEDUCTIONS = {
+    "debug-mode": 3,
+    "insecure-http": 2,
 }
 
 
-def calculate_repo_score(vulnerabilities: list[dict]) -> tuple[int, str]:
-    """Calculate security score and grade from vulnerabilities."""
-    score = 100
+def _location_weight(num_locations: int) -> float:
+    """1 loc = 1.0x, +0.2x per additional location, max 2.0x"""
+    return min(1.0 + 0.2 * (num_locations - 1), 2.0)
+
+
+def calculate_repo_score(vulnerabilities: list[dict]) -> tuple[int, str, list[dict]]:
+    """Calculate security score, grade, and score breakdown from vulnerabilities.
+
+    Uses weighted deductions with location multiplier and per-severity caps,
+    aligned with the URL Scan scoring in nuclei_scanner.py.
+    """
+    score = 100.0
+    severity_totals: dict[str, float] = {s: 0.0 for s in REPO_SEVERITY_CONFIG}
+    score_breakdown: list[dict] = []
+
     for vuln in vulnerabilities:
         severity = vuln.get("severity", "info").lower()
-        score -= SEVERITY_DEDUCTIONS.get(severity, 0)
+        pattern_id = vuln.get("pattern_id", "")
+        location_count = vuln.get("location_count", 1)
 
-    score = max(0, score)
+        if severity == "info":
+            deduction = float(INFO_PATTERN_DEDUCTIONS.get(pattern_id, 0))
+            if deduction > 0:
+                score -= deduction
+                score_breakdown.append({
+                    "name": vuln.get("name", ""),
+                    "pattern_id": pattern_id,
+                    "severity": severity,
+                    "base_deduction": deduction,
+                    "location_weight": 1.0,
+                    "raw_deduction": deduction,
+                    "capped_deduction": deduction,
+                    "location_count": location_count,
+                })
+            continue
+
+        config = REPO_SEVERITY_CONFIG.get(severity)
+        if not config:
+            continue
+
+        weight = _location_weight(location_count)
+        raw_deduction = config["base"] * weight
+        cap = config["cap"]
+
+        # Apply per-severity cap
+        remaining_cap = cap - severity_totals[severity]
+        if remaining_cap <= 0:
+            capped_deduction = 0.0
+        else:
+            capped_deduction = min(raw_deduction, remaining_cap)
+
+        severity_totals[severity] += capped_deduction
+        score -= capped_deduction
+
+        score_breakdown.append({
+            "name": vuln.get("name", ""),
+            "pattern_id": pattern_id,
+            "severity": severity,
+            "base_deduction": config["base"],
+            "location_weight": round(weight, 2),
+            "raw_deduction": round(raw_deduction, 2),
+            "capped_deduction": round(capped_deduction, 2),
+            "location_count": location_count,
+        })
+
+    score = max(0, int(round(score)))
 
     if score >= 90:
         grade = "A"
@@ -512,14 +575,14 @@ def calculate_repo_score(vulnerabilities: list[dict]) -> tuple[int, str]:
         grade = "B"
     elif score >= 60:
         grade = "B-"
-    elif score >= 40:
+    elif score >= 50:
         grade = "C"
-    elif score >= 20:
+    elif score >= 40:
         grade = "D"
     else:
         grade = "F"
 
-    return score, grade
+    return score, grade, score_breakdown
 
 
 # ==================== UTILITY ====================
@@ -653,8 +716,11 @@ class RepoScanner:
             if self.scan_type in ("full", "sca"):
                 await self._scan_sca()
 
+            # Deduplicate vulnerabilities
+            self._deduplicate_vulnerabilities()
+
             # Calculate score
-            score, grade = calculate_repo_score(self.vulnerabilities)
+            score, grade, score_breakdown = calculate_repo_score(self.vulnerabilities)
 
             # Build summary
             summary = self._build_summary()
@@ -663,6 +729,7 @@ class RepoScanner:
                 "vulnerabilities": self.vulnerabilities,
                 "score": score,
                 "grade": grade,
+                "score_breakdown": score_breakdown,
                 "summary": summary,
                 "files_scanned": self.files_scanned,
                 "commit_hash": self.commit_hash,
@@ -1199,6 +1266,56 @@ class RepoScanner:
                     logger.warning(f"OSV API timeout for {pkg['name']}")
                 except Exception as e:
                     logger.warning(f"OSV API error for {pkg['name']}: {e}")
+
+    def _deduplicate_vulnerabilities(self) -> None:
+        """Deduplicate vulnerabilities by pattern_id (secret/sast) or cve_id/name (sca).
+
+        Groups findings, keeps highest severity, aggregates file locations.
+        """
+        SEVERITY_ORDER = {"critical": 4, "high": 3, "medium": 2, "low": 1, "info": 0}
+        groups: dict[str, list[dict]] = {}
+
+        for vuln in self.vulnerabilities:
+            vuln_type = vuln.get("vuln_type", "")
+            if vuln_type in ("secret", "sast"):
+                dedup_key = f"{vuln_type}:{vuln.get('pattern_id', '')}"
+            elif vuln_type == "sca":
+                cve_id = vuln.get("cve_id")
+                dedup_key = f"sca:{cve_id}" if cve_id else f"sca:name:{vuln.get('name', '')}"
+            else:
+                dedup_key = f"other:{id(vuln)}"
+
+            groups.setdefault(dedup_key, []).append(vuln)
+
+        deduped: list[dict] = []
+        for _key, vulns in groups.items():
+            # Use first finding as base
+            base = dict(vulns[0])
+
+            # Keep highest severity
+            best_severity = max(
+                (v.get("severity", "info").lower() for v in vulns),
+                key=lambda s: SEVERITY_ORDER.get(s, 0),
+            )
+            base["severity"] = best_severity
+
+            # Aggregate locations
+            locations: list[str] = []
+            seen_locations: set[str] = set()
+            for v in vulns:
+                file_path = v.get("file_path", "")
+                line_number = v.get("line_number", "")
+                loc = f"{file_path}:{line_number}" if line_number else file_path
+                if loc not in seen_locations:
+                    seen_locations.add(loc)
+                    locations.append(loc)
+
+            base["matched_locations"] = locations
+            base["location_count"] = len(locations)
+
+            deduped.append(base)
+
+        self.vulnerabilities = deduped
 
     def _build_summary(self) -> dict:
         """Build vulnerability summary counts."""
