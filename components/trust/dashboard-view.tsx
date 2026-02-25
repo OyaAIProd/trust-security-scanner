@@ -16,6 +16,7 @@ import {
   RotateCcw,
   Trophy,
   Wand2,
+  GitBranch,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { AuthButton } from "@/components/trust/AuthButton";
@@ -48,6 +49,7 @@ import {
   BadgeSection,
   ScheduleSection,
   FixPromptModal,
+  CreateFixPRModal,
   ReportFAB,
 } from "@/components/trust/dashboard";
 import { UpgradeModal } from "@/components/trust/UpgradeModal";
@@ -102,6 +104,7 @@ export function DashboardView({ scanResult, isRepoScan, repoScanResult, onNaviga
   const [isCreatingSchedule, setIsCreatingSchedule] = useState(false);
   const [deletingScheduleId, setDeletingScheduleId] = useState<string | null>(null);
   const [fixPromptOpen, setFixPromptOpen] = useState(false);
+  const [fixPROpen, setFixPROpen] = useState(false);
   const [upgradeOpen, setUpgradeOpen] = useState(false);
   const [showCelebration, setShowCelebration] = useState(false);
   const [freeAnalysisCount, setFreeAnalysisCount] = useState(0);
@@ -628,6 +631,20 @@ export function DashboardView({ scanResult, isRepoScan, repoScanResult, onNaviga
               <span className="hidden md:inline">Fix with AI</span>
             </Button>
           )}
+          {isRepoScan && repoVulns.some((v) => v.before_code && v.after_code) && (
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => {
+                if (subscription.plan !== "pro") { setUpgradeOpen(true); return; }
+                setFixPROpen(true);
+              }}
+              className="border-neon-cyan/30 text-neon-cyan hover:bg-neon-cyan/10 font-semibold"
+            >
+              <GitBranch className="w-3.5 h-3.5 md:mr-1.5" />
+              <span className="hidden md:inline">Fix PR</span>
+            </Button>
+          )}
           <AuthButton />
           <Button
             variant="outline"
@@ -907,6 +924,15 @@ export function DashboardView({ scanResult, isRepoScan, repoScanResult, onNaviga
         isRepo={!!isRepoScan}
         authToken={subscription.accessToken || undefined}
       />
+      {isRepoScan && (
+        <CreateFixPRModal
+          open={fixPROpen}
+          onClose={() => setFixPROpen(false)}
+          scanId={scanId || ""}
+          authToken={subscription.accessToken || undefined}
+          repoUrl={repoScanResult?.repo_url}
+        />
+      )}
       <UpgradeModal open={upgradeOpen} onClose={() => setUpgradeOpen(false)} />
     </div>
   );

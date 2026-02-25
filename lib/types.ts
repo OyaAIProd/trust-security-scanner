@@ -349,3 +349,21 @@ export const VULN_TYPE_CONFIGS: Record<RepoVulnType, { label: string; color: str
   sast: { label: "Code", color: "text-yellow-400", bgColor: "bg-yellow-400/20" },
   sca: { label: "Dependency", color: "text-blue-400", bgColor: "bg-blue-400/20" },
 };
+
+// ==================== GITHUB CONNECTION TYPES ====================
+
+export interface GitHubConnection {
+  id: string;
+  github_username: string;
+  github_avatar_url?: string;
+  scopes: string;
+  created_at: string;
+}
+
+export interface CreateFixPRResponse {
+  pr_url: string;
+  pr_number: number;
+  branch: string;
+  files_changed: number;
+  vulnerabilities_fixed: number;
+}

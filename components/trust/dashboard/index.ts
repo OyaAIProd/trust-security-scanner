@@ -8,4 +8,5 @@ export { ExportPanel } from "./ExportPanel";
 export { BadgeSection } from "./BadgeSection";
 export { ScheduleSection } from "./ScheduleSection";
 export { FixPromptModal } from "./FixPromptModal";
+export { CreateFixPRModal } from "./CreateFixPRModal";
 export { ReportFAB } from "./ReportFAB";

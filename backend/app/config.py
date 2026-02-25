@@ -48,6 +48,10 @@ class Settings(BaseSettings):
     # GitHub (for private repo scanning)
     github_token: Optional[str] = None
 
+    # GitHub OAuth App (for PR Auto-Fix)
+    github_app_client_id: str = ""
+    github_app_client_secret: str = ""
+
     # Repo scan
     repo_scan_timeout: int = 600
 

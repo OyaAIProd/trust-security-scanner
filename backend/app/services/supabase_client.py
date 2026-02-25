@@ -700,6 +700,62 @@ class SupabaseService:
         result = await asyncio.to_thread(_query)
         return result.data or []
 
+    # ==================== GITHUB CONNECTIONS ====================
+
+    async def get_github_connection(self, user_id: str) -> Optional[dict]:
+        """Get GitHub connection for a user."""
+        result = await asyncio.to_thread(
+            lambda: self.client.table("github_connections")
+            .select("id, github_username, github_avatar_url, scopes, created_at")
+            .eq("user_id", user_id)
+            .maybe_single()
+            .execute()
+        )
+        return result.data
+
+    async def upsert_github_connection(
+        self, user_id: str, access_token: str,
+        username: str = None, avatar_url: str = None, scopes: str = ""
+    ) -> dict:
+        """Create or update GitHub connection."""
+        data = {
+            "user_id": user_id,
+            "github_access_token": access_token,
+            "github_username": username,
+            "github_avatar_url": avatar_url,
+            "scopes": scopes,
+            "updated_at": "now()",
+        }
+        result = await asyncio.to_thread(
+            lambda: self.client.table("github_connections")
+            .upsert(data, on_conflict="user_id")
+            .execute()
+        )
+        return result.data[0] if result.data else {}
+
+    async def get_github_access_token(self, user_id: str) -> Optional[str]:
+        """Get raw GitHub access token for API calls."""
+        result = await asyncio.to_thread(
+            lambda: self.client.table("github_connections")
+            .select("github_access_token")
+            .eq("user_id", user_id)
+            .maybe_single()
+            .execute()
+        )
+        if result.data:
+            return result.data["github_access_token"]
+        return None
+
+    async def delete_github_connection(self, user_id: str) -> bool:
+        """Remove GitHub connection."""
+        await asyncio.to_thread(
+            lambda: self.client.table("github_connections")
+            .delete()
+            .eq("user_id", user_id)
+            .execute()
+        )
+        return True
+
     # ==================== UTILITY ====================
 
     def calculate_summary(self, vulnerabilities: list[dict]) -> VulnerabilitySummary:

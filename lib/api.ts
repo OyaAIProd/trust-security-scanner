@@ -446,6 +446,74 @@ export async function getFixPrompt(
   );
 }
 
+// ==================== GITHUB CONNECTION API ====================
+
+/**
+ * Check GitHub connection status
+ */
+export async function getGitHubConnection(
+  authToken: string
+): Promise<{ connected: boolean; github_username?: string; github_avatar_url?: string }> {
+  return apiFetch("/api/github/connection", {
+    headers: { Authorization: `Bearer ${authToken}` },
+  });
+}
+
+/**
+ * Connect GitHub by exchanging OAuth code
+ */
+export async function connectGitHub(
+  code: string,
+  authToken: string
+): Promise<{ connected: boolean; github_username: string; github_avatar_url?: string }> {
+  return apiFetch("/api/github/connect", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${authToken}` },
+    body: JSON.stringify({ code }),
+  });
+}
+
+/**
+ * Disconnect GitHub
+ */
+export async function disconnectGitHub(
+  authToken: string
+): Promise<{ connected: boolean }> {
+  return apiFetch("/api/github/connection", {
+    method: "DELETE",
+    headers: { Authorization: `Bearer ${authToken}` },
+  });
+}
+
+/**
+ * Create a fix PR for repo scan vulnerabilities
+ */
+export async function createFixPR(
+  scanId: string,
+  options: {
+    vulnerabilityIds?: string[];
+    targetBranch?: string;
+    authToken: string;
+  }
+): Promise<{
+  pr_url: string;
+  pr_number: number;
+  branch: string;
+  files_changed: number;
+  vulnerabilities_fixed: number;
+}> {
+  const body: Record<string, unknown> = { scan_id: scanId };
+  if (options.vulnerabilityIds?.length) body.vulnerability_ids = options.vulnerabilityIds;
+  if (options.targetBranch) body.target_branch = options.targetBranch;
+
+  return apiFetch("/api/github/create-fix-pr", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${options.authToken}` },
+    body: JSON.stringify(body),
+    retries: 0,
+  });
+}
+
 // ==================== BILLING API ====================
 
 /**

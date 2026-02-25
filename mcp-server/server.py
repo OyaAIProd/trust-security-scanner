@@ -741,6 +741,137 @@ async def get_repo_scan_result(scan_id: str) -> str:
 
 
 # ============================================================================
+# MCP Tools — Fix Plan
+# ============================================================================
+
+def _format_fix_plan(data: dict, is_repo: bool) -> str:
+    """Format scan data into a structured fix plan for AI agents."""
+    vulns = data.get("vulnerabilities", [])
+    score = data.get("score", 0)
+    grade = data.get("grade", "N/A")
+    scan_id = data.get("scan_id", "")
+
+    if is_repo:
+        repo_name = data.get("repo_name", data.get("repo_url", "unknown"))
+        branch = data.get("branch", "main")
+        header = f"## Fix Plan for {repo_name} (branch: {branch})\n## Score: {score}/100 (Grade {grade})"
+    else:
+        target_url = data.get("target_url", "unknown")
+        header = f"## Fix Plan for {target_url}\n## Score: {score}/100 (Grade {grade})"
+
+    if not vulns:
+        return f"{header}\n\nNo vulnerabilities found. The target appears secure."
+
+    vulns.sort(key=lambda v: SEVERITY_ORDER.get(v.get("severity", "info"), 5))
+
+    max_display = 20
+    lines = [header, ""]
+
+    for i, v in enumerate(vulns[:max_display], 1):
+        sev = v.get("severity", "info").upper()
+        name = v.get("name", "Unknown")
+
+        if is_repo:
+            file_path = v.get("file_path", "")
+            line_number = v.get("line_number")
+            loc = f"{file_path}:{line_number}" if file_path and line_number else file_path or "N/A"
+            vuln_type = (v.get("vuln_type") or "unknown").upper()
+            lines.append(f"### Fix {i}: {loc}")
+            lines.append(f"Type: {vuln_type} | Severity: {sev} | {name}")
+        else:
+            matched_at = v.get("matched_at", "N/A")
+            template_id = v.get("template_id", "")
+            lines.append(f"### Fix {i}: {matched_at}")
+            tmpl = f"Template: {template_id} | " if template_id else ""
+            lines.append(f"{tmpl}Severity: {sev} | {name}")
+
+        desc = v.get("description") or v.get("fix_suggestion") or ""
+        if desc:
+            lines.append(desc[:300])
+
+        if v.get("package_name"):
+            pkg = v["package_name"]
+            if v.get("installed_version"):
+                pkg += f"@{v['installed_version']}"
+            if v.get("fixed_version"):
+                pkg += f" -> {v['fixed_version']}"
+            lines.append(f"Package: {pkg}")
+            if v.get("cve_id"):
+                lines.append(f"CVE: {v['cve_id']}")
+
+        before = v.get("before_code") or v.get("code_snippet") or ""
+        after = v.get("after_code") or ""
+        if before:
+            lines.append("Replace:")
+            for bl in before.split("\n")[:5]:
+                lines.append(f"  {bl}")
+        if after:
+            lines.append("With:")
+            for al in after.split("\n")[:5]:
+                lines.append(f"  {al}")
+
+        fix_steps = v.get("fix_steps") or []
+        if fix_steps:
+            lines.append("Steps:")
+            for si, step in enumerate(fix_steps[:5], 1):
+                lines.append(f"  {si}. {step}")
+
+        lines.append("")
+
+    if len(vulns) > max_display:
+        lines.append(f"...and {len(vulns) - max_display} more vulnerabilities")
+
+    if scan_id:
+        lines.append(f"\nScan ID: {scan_id}")
+
+    return "\n".join(lines)
+
+
+@mcp.tool()
+async def get_fix_plan(scan_id: str, severity: str = "critical,high") -> str:
+    """
+    Get a structured fix plan for vulnerabilities found in a scan.
+
+    Returns file paths, line numbers, before/after code, and fix steps for each vulnerability.
+    Use this data to apply fixes directly to the codebase with your AI coding tool.
+
+    Works with both URL scans and repo scans — auto-detects the scan type.
+
+    Args:
+        scan_id: The scan ID from any scan tool (scan_and_wait, scan_repo_and_wait, etc.)
+        severity: Comma-separated severity filter (default: "critical,high"). Use "all" for everything.
+
+    Returns:
+        Structured fix plan with exact file locations and code changes for AI agents to apply
+    """
+    ok, data = await _api_get(f"/api/repo-scan/{scan_id}")
+    is_repo = True
+    if not ok:
+        ok, data = await _api_get(f"/api/scan/{scan_id}")
+        is_repo = False
+
+    if not ok:
+        return f"Error: Could not find scan with ID '{scan_id}'. {data}"
+
+    status = data.get("status")
+    if status in ("pending", "processing"):
+        return "Scan is still in progress. Check again shortly."
+    if status == "failed":
+        return f"Scan failed: {data.get('error_message', 'Unknown error')}"
+    if status != "completed":
+        return f"Unknown scan status: {status}"
+
+    if severity and severity != "all":
+        allowed = {s.strip().lower() for s in severity.split(",")}
+        vulns = data.get("vulnerabilities", [])
+        data["vulnerabilities"] = [
+            v for v in vulns if v.get("severity", "info").lower() in allowed
+        ]
+
+    return _format_fix_plan(data, is_repo)
+
+
+# ============================================================================
 # MCP Tools — Local Code Analysis
 # ============================================================================
 
@@ -845,5 +976,5 @@ if __name__ == "__main__":
     print(f"Backend: {API_BASE_URL}")
     print(f"Tools: scan_and_wait, scan_url, get_scan_result, "
           f"scan_repo_and_wait, scan_repo, get_repo_scan_result, "
-          f"analyze_code_security, check_secrets")
+          f"get_fix_plan, analyze_code_security, check_secrets")
     mcp.run(transport="streamable-http")
