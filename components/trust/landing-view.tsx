@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button";
 import { validateUrl, validateGitHubUrl } from "@/lib/validators";
 import { AuthButton } from "@/components/trust/AuthButton";
 import { UpgradeModal } from "@/components/trust/UpgradeModal";
-import { useSubscription } from "@/lib/subscription";
+import type { SubscriptionState } from "@/lib/subscription";
 import { GridScan } from "@/components/trust/GridScan";
 import ShinyText from "@/components/ui/ShinyText";
 
@@ -35,13 +35,13 @@ interface LandingViewProps {
   onStartRepoScan?: (repoUrl: string, branch?: string) => void | Promise<void>;
   onViewReport?: (scanId: string) => void;
   onViewRepoReport?: (scanId: string) => void;
+  subscription: SubscriptionState;
 }
 
-export function LandingView({ onStartScan, onStartRepoScan }: LandingViewProps) {
+export function LandingView({ onStartScan, onStartRepoScan, subscription }: LandingViewProps) {
   const [inputValue, setInputValue] = useState("");
   const [isFocused, setIsFocused] = useState(false);
   const [upgradeOpen, setUpgradeOpen] = useState(false);
-  const subscription = useSubscription();
   const [urlError, setUrlError] = useState<string | null>(null);
   const [scanTab, setScanTab] = useState<"url" | "github">("url");
   const [branchValue, setBranchValue] = useState("");
@@ -128,7 +128,7 @@ export function LandingView({ onStartScan, onStartRepoScan }: LandingViewProps) 
           transition={{ duration: 0.3, delay: 0.05 }}
           className="flex items-center gap-4"
         >
-          <AuthButton />
+          <AuthButton initialUser={subscription.user} initialPlan={subscription.plan} />
           {subscription.plan !== "pro" && subscription.user && (
             <Button
               size="sm"

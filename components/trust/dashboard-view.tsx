@@ -54,7 +54,7 @@ import {
 } from "@/components/trust/dashboard";
 import { UpgradeModal } from "@/components/trust/UpgradeModal";
 import { NoiseBackground } from "@/components/ui/noise-background";
-import { useSubscription } from "@/lib/subscription";
+import type { SubscriptionState } from "@/lib/subscription";
 import { createClient } from "@/lib/supabase";
 
 const BenchmarkChart = dynamic(
@@ -79,9 +79,10 @@ interface DashboardViewProps {
   repoScanResult?: RepoScanResult | null;
   onNavigate: (state: AppState) => void;
   onNewScan: () => void;
+  subscription: SubscriptionState;
 }
 
-export function DashboardView({ scanResult, isRepoScan, repoScanResult, onNavigate, onNewScan }: DashboardViewProps) {
+export function DashboardView({ scanResult, isRepoScan, repoScanResult, onNavigate, onNewScan, subscription }: DashboardViewProps) {
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [vulns, setVulns] = useState<UIVulnerability[]>(
     scanResult?.vulnerabilities?.map((v) => ({ ...v, fixed: v.is_fixed || false })) || []
@@ -111,7 +112,6 @@ export function DashboardView({ scanResult, isRepoScan, repoScanResult, onNaviga
   const [repoAnalyzingIds, setRepoAnalyzingIds] = useState<Set<string>>(new Set());
   const [isAnalyzingAllRepo, setIsAnalyzingAllRepo] = useState(false);
   const [freeRepoAnalysisCount, setFreeRepoAnalysisCount] = useState(0);
-  const subscription = useSubscription();
   const FREE_ANALYSIS_LIMIT = 2;
 
   // Repo scan vulnerability state

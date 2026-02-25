@@ -196,7 +196,7 @@ export function ClientApp() {
               exit={{ opacity: 0, y: -20 }}
               transition={{ duration: 0.4 }}
             >
-              <LandingView onStartScan={handleStartScan} onStartRepoScan={handleStartRepoScan} onViewReport={handleViewReport} onViewRepoReport={handleViewRepoReport} />
+              <LandingView onStartScan={handleStartScan} onStartRepoScan={handleStartRepoScan} onViewReport={handleViewReport} onViewRepoReport={handleViewRepoReport} subscription={subscription} />
             </m.div>
           )}
 
@@ -234,6 +234,7 @@ export function ClientApp() {
                 repoScanResult={repoScanResult}
                 onNavigate={handleNavigate}
                 onNewScan={handleNewScan}
+                subscription={subscription}
               />
             </m.div>
           )}

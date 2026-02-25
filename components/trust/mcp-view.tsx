@@ -21,6 +21,7 @@ import {
   Globe,
   FolderGit2,
   Search,
+  Wrench,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
@@ -150,6 +151,18 @@ const toolCategories = [
       },
     ],
   },
+  {
+    title: "Fix Planning",
+    icon: Wrench,
+    tools: [
+      {
+        name: "get_fix_plan",
+        description: "Get a structured fix plan with before/after code for scan vulnerabilities",
+        example: '"Get fix plan for scan abc-123"',
+        badge: "New",
+      },
+    ],
+  },
 ];
 
 export function MCPView({ onNavigate }: MCPViewProps) {
@@ -234,7 +247,7 @@ export function MCPView({ onNavigate }: MCPViewProps) {
               </div>
               <div>
                 <h2 className="text-lg font-semibold text-foreground">No Installation Required</h2>
-                <p className="text-sm text-muted-foreground">HTTP transport - just add the URL to your config. 8 tools available instantly.</p>
+                <p className="text-sm text-muted-foreground">HTTP transport - just add the URL to your config. 9 tools available instantly.</p>
               </div>
             </div>
           </div>
@@ -328,7 +341,7 @@ export function MCPView({ onNavigate }: MCPViewProps) {
             <h2 className="text-lg font-semibold text-foreground mb-6 flex items-center gap-2">
               <Sparkles className="w-5 h-5 text-neon-cyan" />
               Available Tools
-              <span className="text-xs text-muted-foreground font-normal ml-2">8 tools</span>
+              <span className="text-xs text-muted-foreground font-normal ml-2">9 tools</span>
             </h2>
 
             <div className="space-y-8">

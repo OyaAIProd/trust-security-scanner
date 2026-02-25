@@ -7,6 +7,7 @@ import { DashboardView } from "@/components/trust/dashboard-view";
 import { Shield, Loader2 } from "lucide-react";
 import type { ScanResult, RepoScanResult } from "@/lib/types";
 import type { AppState } from "@/components/trust/client-app";
+import { useSubscription } from "@/lib/subscription";
 
 interface ReportClientProps {
   scanId: string;
@@ -16,6 +17,7 @@ export function ReportClient({ scanId }: ReportClientProps) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const isRepoScan = searchParams.get("type") === "repo";
+  const subscription = useSubscription();
 
   const [scanResult, setScanResult] = useState<ScanResult | null>(null);
   const [repoScanResult, setRepoScanResult] = useState<RepoScanResult | null>(null);
@@ -101,6 +103,7 @@ export function ReportClient({ scanId }: ReportClientProps) {
         repoScanResult={isRepoScan ? repoScanResult : undefined}
         onNavigate={handleNavigate}
         onNewScan={handleNewScan}
+        subscription={subscription}
       />
     </main>
   );
