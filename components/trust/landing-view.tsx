@@ -200,10 +200,10 @@ export function LandingView({ onStartScan, onStartRepoScan }: LandingViewProps) 
             transition={{ duration: 0.3, delay: 0.15 }}
             className="text-base sm:text-lg max-w-xl mx-auto mb-6 leading-relaxed"
           >
-            <span className="text-foreground/60">Scan any URL or repo.</span>
+            <span className="text-foreground/70 font-medium tracking-wide">Only need URL</span>
             <br />
             <ShinyText
-              text="Find every vulnerability — fix it with AI."
+              text="10,000+ vulnerabilities checked in 1 minute."
               speed={5}
               delay={3.5}
               color="#7dd3d8"
