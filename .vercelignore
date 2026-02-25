@@ -1,0 +1,6 @@
+*.png
+*.jpg
+*.jpeg
+tests/
+backend/
+repo-snapshot.md
