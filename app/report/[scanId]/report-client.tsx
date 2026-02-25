@@ -16,23 +16,42 @@ interface ReportClientProps {
 export function ReportClient({ scanId }: ReportClientProps) {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const isRepoScan = searchParams.get("type") === "repo";
+  const typeParam = searchParams.get("type");
   const subscription = useSubscription();
 
   const [scanResult, setScanResult] = useState<ScanResult | null>(null);
   const [repoScanResult, setRepoScanResult] = useState<RepoScanResult | null>(null);
+  const [isRepoScan, setIsRepoScan] = useState(typeParam === "repo");
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     async function fetchScan() {
       try {
-        if (isRepoScan) {
+        if (typeParam === "repo") {
+          // Explicit repo type
           const result = await getRepoScanStatus(scanId);
           setRepoScanResult(result);
-        } else {
+          setIsRepoScan(true);
+        } else if (typeParam) {
+          // Explicit URL type
           const result = await getScanStatus(scanId);
           setScanResult(result);
+          setIsRepoScan(false);
+        } else {
+          // No type param — auto-detect by trying repo first, then URL
+          try {
+            const repoResult = await getRepoScanStatus(scanId);
+            setRepoScanResult(repoResult);
+            setIsRepoScan(true);
+            // Update URL to include ?type=repo for future refreshes
+            window.history.replaceState(null, "", `/report/${scanId}?type=repo`);
+          } catch {
+            // Not a repo scan — try URL scan
+            const urlResult = await getScanStatus(scanId);
+            setScanResult(urlResult);
+            setIsRepoScan(false);
+          }
         }
       } catch (err) {
         setError(err instanceof Error ? err.message : "Failed to load report");
@@ -41,7 +60,7 @@ export function ReportClient({ scanId }: ReportClientProps) {
       }
     }
     fetchScan();
-  }, [scanId, isRepoScan]);
+  }, [scanId, typeParam]);
 
   const handleNewScan = () => {
     router.push("/");

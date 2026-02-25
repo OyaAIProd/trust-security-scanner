@@ -325,7 +325,8 @@ export function DashboardView({ scanResult, isRepoScan, repoScanResult, onNaviga
   const getShareUrl = () => {
     const currentScanId = isRepoScan ? repoScanResult?.scan_id : scanResult?.scan_id;
     if (!currentScanId) return "";
-    return `${window.location.origin}/report/${currentScanId}`;
+    const typeQuery = isRepoScan ? "?type=repo" : "";
+    return `${window.location.origin}/report/${currentScanId}${typeQuery}`;
   };
 
   const handleShareReport = async () => {
@@ -631,18 +632,33 @@ export function DashboardView({ scanResult, isRepoScan, repoScanResult, onNaviga
               <span className="hidden md:inline">Fix with AI</span>
             </Button>
           )}
-          {isRepoScan && repoVulns.some((v) => v.before_code && v.after_code) && (
+          {isRepoScan && repoVulns.length > 0 && (
             <Button
               size="sm"
               variant="outline"
-              onClick={() => {
+              disabled={isAnalyzingAllRepo}
+              onClick={async () => {
                 if (subscription.plan !== "pro") { setUpgradeOpen(true); return; }
+                // If no AI-analyzed fixes yet, run analysis first
+                const hasCodeFixes = repoVulns.some((v) => v.before_code && v.after_code);
+                if (!hasCodeFixes) {
+                  await handleAnalyzeAllRepo();
+                }
                 setFixPROpen(true);
               }}
               className="border-neon-cyan/30 text-neon-cyan hover:bg-neon-cyan/10 font-semibold"
             >
-              <GitBranch className="w-3.5 h-3.5 md:mr-1.5" />
-              <span className="hidden md:inline">Fix PR</span>
+              {isAnalyzingAllRepo ? (
+                <>
+                  <Loader2 className="w-3.5 h-3.5 md:mr-1.5 animate-spin" />
+                  <span className="hidden md:inline">Analyzing...</span>
+                </>
+              ) : (
+                <>
+                  <GitBranch className="w-3.5 h-3.5 md:mr-1.5" />
+                  <span className="hidden md:inline">Fix PR</span>
+                </>
+              )}
             </Button>
           )}
           <AuthButton initialUser={subscription.user} initialPlan={subscription.plan} />
