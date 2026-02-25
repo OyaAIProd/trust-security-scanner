@@ -10,6 +10,7 @@ import {
   Check,
   AlertCircle,
   Github,
+  Sparkles,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -24,9 +25,11 @@ interface CreateFixPRModalProps {
   scanId: string;
   authToken?: string;
   repoUrl?: string;
+  needsAnalysis?: boolean;
+  onAnalyze?: () => Promise<void>;
 }
 
-type Step = "check" | "connect" | "create" | "success" | "error";
+type Step = "analyze" | "check" | "connect" | "create" | "success" | "error";
 
 export function CreateFixPRModal({
   open,
@@ -34,8 +37,10 @@ export function CreateFixPRModal({
   scanId,
   authToken,
   repoUrl,
+  needsAnalysis,
+  onAnalyze,
 }: CreateFixPRModalProps) {
-  const [step, setStep] = useState<Step>("check");
+  const [step, setStep] = useState<Step>(needsAnalysis ? "analyze" : "check");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [ghUsername, setGhUsername] = useState<string | null>(null);
@@ -46,15 +51,26 @@ export function CreateFixPRModal({
     branch: string;
   } | null>(null);
 
-  // Check GitHub connection on open
+  // Run AI analysis first if needed, then check GitHub connection
   useEffect(() => {
     if (!open || !authToken) return;
-    setStep("check");
     setError(null);
     setPrUrl(null);
     setPrResult(null);
 
     (async () => {
+      // Step 1: Run AI analysis if needed
+      if (needsAnalysis && onAnalyze) {
+        setStep("analyze");
+        try {
+          await onAnalyze();
+        } catch {
+          // Analysis failed — continue to check connection anyway
+        }
+      }
+
+      // Step 2: Check GitHub connection
+      setStep("check");
       try {
         const conn = await getGitHubConnection(authToken);
         if (conn.connected) {
@@ -205,6 +221,23 @@ export function CreateFixPRModal({
                 <X className="w-5 h-5" />
               </button>
             </div>
+
+            {/* Step: AI Analysis */}
+            {step === "analyze" && (
+              <div className="text-center py-8">
+                <div className="w-16 h-16 mx-auto mb-4 rounded-full bg-neon-cyan/10 flex items-center justify-center">
+                  <Sparkles className="w-8 h-8 text-neon-cyan animate-pulse" />
+                </div>
+                <h3 className="text-lg font-semibold mb-2">Analyzing Vulnerabilities</h3>
+                <p className="text-sm text-muted-foreground mb-4">
+                  Running AI analysis to generate fix code...<br />
+                  This may take a moment.
+                </p>
+                <div className="flex items-center justify-center">
+                  <Loader2 className="w-5 h-5 text-neon-cyan animate-spin" />
+                </div>
+              </div>
+            )}
 
             {/* Step: Checking connection */}
             {step === "check" && (

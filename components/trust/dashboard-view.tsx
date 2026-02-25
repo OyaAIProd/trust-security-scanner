@@ -636,29 +636,14 @@ export function DashboardView({ scanResult, isRepoScan, repoScanResult, onNaviga
             <Button
               size="sm"
               variant="outline"
-              disabled={isAnalyzingAllRepo}
-              onClick={async () => {
+              onClick={() => {
                 if (subscription.plan !== "pro") { setUpgradeOpen(true); return; }
-                // If no AI-analyzed fixes yet, run analysis first
-                const hasCodeFixes = repoVulns.some((v) => v.before_code && v.after_code);
-                if (!hasCodeFixes) {
-                  await handleAnalyzeAllRepo();
-                }
                 setFixPROpen(true);
               }}
               className="border-neon-cyan/30 text-neon-cyan hover:bg-neon-cyan/10 font-semibold"
             >
-              {isAnalyzingAllRepo ? (
-                <>
-                  <Loader2 className="w-3.5 h-3.5 md:mr-1.5 animate-spin" />
-                  <span className="hidden md:inline">Analyzing...</span>
-                </>
-              ) : (
-                <>
-                  <GitBranch className="w-3.5 h-3.5 md:mr-1.5" />
-                  <span className="hidden md:inline">Fix PR</span>
-                </>
-              )}
+              <GitBranch className="w-3.5 h-3.5 md:mr-1.5" />
+              <span className="hidden md:inline">Fix PR</span>
             </Button>
           )}
           <AuthButton initialUser={subscription.user} initialPlan={subscription.plan} />
@@ -947,6 +932,8 @@ export function DashboardView({ scanResult, isRepoScan, repoScanResult, onNaviga
           scanId={scanId || ""}
           authToken={subscription.accessToken || undefined}
           repoUrl={repoScanResult?.repo_url}
+          needsAnalysis={!repoVulns.some((v) => v.before_code && v.after_code)}
+          onAnalyze={handleAnalyzeAllRepo}
         />
       )}
       <UpgradeModal open={upgradeOpen} onClose={() => setUpgradeOpen(false)} />
