@@ -15,13 +15,31 @@ function clearSupabaseCookies() {
   });
 }
 
-export function AuthButton() {
-  const [user, setUser] = useState<SupabaseUser | null>(null);
-  const [plan, setPlan] = useState<string | null>(null);
+interface AuthButtonProps {
+  /** Pre-loaded user from parent — skips independent fetch when provided */
+  initialUser?: SupabaseUser | null;
+  /** Pre-loaded plan from parent */
+  initialPlan?: string | null;
+}
+
+export function AuthButton({ initialUser, initialPlan }: AuthButtonProps = {}) {
+  const [user, setUser] = useState<SupabaseUser | null>(initialUser ?? null);
+  const [plan, setPlan] = useState<string | null>(initialPlan ?? null);
   const [open, setOpen] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
 
+  // Sync with parent props when they change
   useEffect(() => {
+    if (initialUser !== undefined) setUser(initialUser);
+  }, [initialUser]);
+  useEffect(() => {
+    if (initialPlan !== undefined) setPlan(initialPlan);
+  }, [initialPlan]);
+
+  useEffect(() => {
+    // If parent already provided user, skip independent fetch
+    if (initialUser !== undefined) return;
+
     const supabase = createClient();
 
     async function loadPlan(session: Session) {
@@ -42,9 +60,6 @@ export function AuthButton() {
       }
     }
 
-    // Use getUser() instead of getSession() — it validates the JWT server-side
-    // and triggers a token refresh if expired, while getSession() only reads
-    // from local storage and may return a stale/expired session as null.
     supabase.auth.getUser().then(({ data: { user: freshUser } }: { data: { user: SupabaseUser | null } }) => {
       setUser(freshUser ?? null);
       if (freshUser) {
@@ -63,7 +78,7 @@ export function AuthButton() {
     });
 
     return () => subscription.unsubscribe();
-  }, []);
+  }, [initialUser]);
 
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
@@ -77,19 +92,19 @@ export function AuthButton() {
 
   const handleSignIn = async () => {
     const supabase = createClient();
-    // Pass current path so the callback redirects back here after login
+    // Save current path in cookie so callback can redirect back after login.
+    // Cookie is more reliable than query params through the OAuth redirect chain.
     const currentPath = window.location.pathname + window.location.search;
+    document.cookie = `auth_redirect=${encodeURIComponent(currentPath)}; path=/; max-age=600; SameSite=Lax`;
     await supabase.auth.signInWithOAuth({
       provider: "github",
       options: {
-        redirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(currentPath)}`,
+        redirectTo: `${window.location.origin}/auth/callback`,
       },
     });
   };
 
   const handleSignOut = () => {
-    // signOut() hangs due to Web Locks — skip it entirely.
-    // Manual cookie cleanup + reload is sufficient and instant.
     clearSupabaseCookies();
     window.location.reload();
   };

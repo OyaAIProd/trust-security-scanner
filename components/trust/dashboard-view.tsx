@@ -645,7 +645,7 @@ export function DashboardView({ scanResult, isRepoScan, repoScanResult, onNaviga
               <span className="hidden md:inline">Fix PR</span>
             </Button>
           )}
-          <AuthButton />
+          <AuthButton initialUser={subscription.user} initialPlan={subscription.plan} />
           <Button
             variant="outline"
             size="icon"
