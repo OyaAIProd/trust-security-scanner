@@ -50,6 +50,49 @@ class GitHubService:
         """Get authenticated user info (username, avatar)."""
         return await self._request("GET", "/user")
 
+    async def has_push_access(self, repo: str) -> bool:
+        """Check if the authenticated user has push (write) access to the repo."""
+        try:
+            data = await self._request("GET", f"/repos/{repo}")
+            return data.get("permissions", {}).get("push", False)
+        except GitHubAPIError:
+            return False
+
+    async def fork_repo(self, repo: str) -> str:
+        """Fork a repo to the authenticated user's account.
+
+        Returns the full_name of the fork (e.g. 'username/repo').
+        If the fork already exists, GitHub returns it immediately.
+        """
+        import asyncio
+
+        data = await self._request("POST", f"/repos/{repo}/forks", json={})
+        fork_full_name = data.get("full_name", "")
+
+        # GitHub forks are async — poll until ready (up to 30s)
+        for _ in range(6):
+            try:
+                fork_data = await self._request("GET", f"/repos/{fork_full_name}")
+                # A fork that isn't ready yet may still return 200 but no default_branch ref.
+                # Try to access the default branch ref to confirm it's usable.
+                default_branch = fork_data.get("default_branch", "main")
+                await self._request("GET", f"/repos/{fork_full_name}/git/ref/heads/{default_branch}")
+                return fork_full_name
+            except GitHubAPIError:
+                await asyncio.sleep(5)
+
+        # Return anyway — caller will get a clear error if the fork isn't ready
+        return fork_full_name
+
+    async def sync_fork(self, fork_repo: str, branch: str) -> None:
+        """Sync a fork's branch with its upstream to ensure it's up-to-date."""
+        try:
+            await self._request("POST", f"/repos/{fork_repo}/merge-upstream", json={
+                "branch": branch,
+            })
+        except GitHubAPIError:
+            pass  # Best-effort; if it fails the PR will still work
+
     async def create_branch(self, repo: str, base_branch: str, new_branch: str) -> bool:
         """Create a new branch from base_branch."""
         # Get base branch SHA
@@ -85,7 +128,10 @@ class GitHubService:
     async def create_pull_request(
         self, repo: str, title: str, body: str, head: str, base: str
     ) -> dict:
-        """Create a pull request. Returns PR data including html_url."""
+        """Create a pull request. Returns PR data including html_url.
+
+        For cross-repo PRs (from a fork), head should be 'username:branch'.
+        """
         return await self._request("POST", f"/repos/{repo}/pulls", json={
             "title": title,
             "body": body,

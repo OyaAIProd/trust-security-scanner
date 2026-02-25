@@ -298,9 +298,29 @@ async def create_fix_pr(body: dict, current_user=Depends(require_auth)):
         short_id = scan_id[:8]
         fix_branch = f"trust-security/fix-{short_id}"
 
-        # Create branch
+        # Check if user has push access to the repo
+        has_push = await gh.has_push_access(repo)
+
+        if has_push:
+            # User owns or has write access → work directly on the repo
+            work_repo = repo
+            pr_head = fix_branch
+            logger.info(f"User has push access to {repo}, creating branch directly")
+        else:
+            # No write access → fork first, then create cross-repo PR
+            logger.info(f"User lacks push access to {repo}, forking...")
+            user_info = await gh.get_user_info()
+            username = user_info["login"]
+            work_repo = await gh.fork_repo(repo)
+            pr_head = f"{username}:{fix_branch}"
+            logger.info(f"Forked to {work_repo}, will create PR with head={pr_head}")
+
+            # Sync fork's base branch with upstream to avoid conflicts
+            await gh.sync_fork(work_repo, base_branch)
+
+        # Create branch on the work repo (original or fork)
         try:
-            await gh.create_branch(repo, base_branch, fix_branch)
+            await gh.create_branch(work_repo, base_branch, fix_branch)
         except GitHubAPIError as e:
             if e.status_code == 422:
                 pass  # Branch already exists
@@ -317,9 +337,9 @@ async def create_fix_pr(body: dict, current_user=Depends(require_auth)):
         skipped_files = []
         for file_path, file_vulns in files_to_fix.items():
             try:
-                content, sha = await gh.get_file_content(repo, file_path, fix_branch)
+                content, sha = await gh.get_file_content(work_repo, file_path, fix_branch)
             except GitHubAPIError:
-                logger.warning(f"Could not read {file_path} from {repo}, skipping")
+                logger.warning(f"Could not read {file_path} from {work_repo}, skipping")
                 skipped_files.append(file_path)
                 continue
 
@@ -337,7 +357,7 @@ async def create_fix_pr(body: dict, current_user=Depends(require_auth)):
             if modified != content:
                 vuln_names = ", ".join(v["name"][:60] for v in file_vulns)
                 await gh.update_file(
-                    repo, file_path, modified,
+                    work_repo, file_path, modified,
                     f"fix: {vuln_names}",
                     fix_branch, sha,
                 )
@@ -349,7 +369,7 @@ async def create_fix_pr(body: dict, current_user=Depends(require_auth)):
                 detail += f" Skipped files (not found): {', '.join(skipped_files)}"
             raise HTTPException(status_code=400, detail=detail)
 
-        # Create PR
+        # Create PR (always on the ORIGINAL repo, head differs for forks)
         vuln_lines = []
         for v in fixable:
             sev = (v.get("severity") or "info").upper()
@@ -366,10 +386,10 @@ async def create_fix_pr(body: dict, current_user=Depends(require_auth)):
         )
 
         pr = await gh.create_pull_request(
-            repo,
+            repo,  # PR is always created on the ORIGINAL repo
             title=f"fix: security vulnerabilities (Trust scan {short_id})",
             body=pr_body,
-            head=fix_branch,
+            head=pr_head,  # 'branch' for direct, 'username:branch' for fork
             base=base_branch,
         )
 
