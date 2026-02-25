@@ -70,10 +70,12 @@ export function AuthButton() {
 
   const handleSignIn = async () => {
     const supabase = createClient();
+    // Pass current path so the callback redirects back here after login
+    const currentPath = window.location.pathname + window.location.search;
     await supabase.auth.signInWithOAuth({
       provider: "github",
       options: {
-        redirectTo: `${window.location.origin}/auth/callback`,
+        redirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(currentPath)}`,
       },
     });
   };
