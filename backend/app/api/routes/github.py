@@ -133,12 +133,18 @@ def _apply_package_json_fix(content: str, before_code: str, after_code: str) -> 
             new_ver = new_deps.get(pkg_name)
             if not new_ver or old_ver == new_ver:
                 continue
-            # Replace "pkg": "old_ver" → "pkg": "new_ver" in actual file
+            # Replace "pkg": "^old_ver" → "pkg": "^new_ver" in actual file
+            # Handle version prefixes like ^, ~, >=, etc.
             import re as _re
             pattern = _re.compile(
-                rf'("{_re.escape(pkg_name)}"\s*:\s*)"{_re.escape(old_ver)}"'
+                rf'("{_re.escape(pkg_name)}"\s*:\s*")([\^~>=<]*)({_re.escape(old_ver)})"'
             )
-            modified = pattern.sub(rf'\1"{new_ver}"', modified, count=1)
+            def _ver_repl(m):
+                prefix = m.group(2)  # preserve existing ^, ~, etc.
+                # Strip prefix from new_ver if AI included one
+                clean_new = _re.sub(r'^[\^~>=<]+', '', new_ver)
+                return f'{m.group(1)}{prefix}{clean_new}"'
+            modified = pattern.sub(_ver_repl, modified, count=1)
 
     return modified
 
