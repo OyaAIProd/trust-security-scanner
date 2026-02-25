@@ -1,10 +1,11 @@
 "use client";
 
-import { useEffect, Suspense } from "react";
+import { useEffect, useState, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
 
 function GitHubCallbackHandler() {
   const searchParams = useSearchParams();
+  const [status, setStatus] = useState("Connecting to GitHub...");
 
   useEffect(() => {
     const code = searchParams.get("code");
@@ -12,15 +13,31 @@ function GitHubCallbackHandler() {
     const error = searchParams.get("error");
 
     if (window.opener) {
+      // Popup mode: send message back to parent and close
       window.opener.postMessage(
         { type: "github-oauth-callback", code, state, error },
         window.location.origin
       );
       setTimeout(() => window.close(), 500);
+    } else {
+      // Fallback: popup was blocked or opened as a new tab.
+      // Store the OAuth result and redirect back to dashboard.
+      if (code && state) {
+        sessionStorage.setItem(
+          "github_oauth_result",
+          JSON.stringify({ code, state, error })
+        );
+        setStatus("Redirecting back...");
+        // Redirect back to the page that initiated the OAuth flow
+        const returnUrl = sessionStorage.getItem("github_oauth_return_url") || "/";
+        window.location.href = returnUrl;
+      } else {
+        setStatus(error || "GitHub connection failed. Please close this tab and try again.");
+      }
     }
   }, [searchParams]);
 
-  return <p className="text-muted-foreground text-sm">Connecting to GitHub...</p>;
+  return <p className="text-muted-foreground text-sm">{status}</p>;
 }
 
 export default function GitHubCallbackPage() {

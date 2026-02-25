@@ -69,6 +69,39 @@ export function CreateFixPRModal({
     })();
   }, [open, authToken]);
 
+  // Handle OAuth result from sessionStorage (fallback when popup was blocked)
+  useEffect(() => {
+    if (!open || !authToken) return;
+    const stored = sessionStorage.getItem("github_oauth_result");
+    if (!stored) return;
+
+    sessionStorage.removeItem("github_oauth_result");
+    sessionStorage.removeItem("github_oauth_return_url");
+
+    try {
+      const { code, state: returnedState } = JSON.parse(stored);
+      const savedState = sessionStorage.getItem("github_oauth_state");
+      if (returnedState !== savedState) {
+        setError("OAuth state mismatch");
+        return;
+      }
+
+      setLoading(true);
+      connectGitHub(code, authToken)
+        .then((result) => {
+          setGhUsername(result.github_username);
+          setStep("create");
+        })
+        .catch((err) => {
+          setError(err instanceof Error ? err.message : "Failed to connect GitHub");
+          setStep("error");
+        })
+        .finally(() => setLoading(false));
+    } catch {
+      // ignore malformed data
+    }
+  }, [open, authToken]);
+
   const handleGitHubConnect = () => {
     // Open GitHub OAuth in popup
     const clientId = process.env.NEXT_PUBLIC_GITHUB_APP_CLIENT_ID;
@@ -80,6 +113,8 @@ export function CreateFixPRModal({
     const scope = "repo";
     const state = crypto.randomUUID();
     sessionStorage.setItem("github_oauth_state", state);
+    // Store current URL for fallback redirect
+    sessionStorage.setItem("github_oauth_return_url", window.location.href);
 
     const url = `https://github.com/login/oauth/authorize?client_id=${clientId}&redirect_uri=${encodeURIComponent(redirectUri)}&scope=${scope}&state=${state}`;
     const popup = window.open(url, "github-oauth", "width=600,height=700");

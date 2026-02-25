@@ -5,9 +5,10 @@ import { createServerClient } from "@supabase/ssr";
 export async function middleware(request: NextRequest) {
   const { pathname, searchParams } = request.nextUrl;
 
-  // 1) Forward OAuth ?code= to the callback route
+  // 1) Forward OAuth ?code= to the callback route (skip GitHub OAuth callback)
   if (
     pathname !== "/auth/callback" &&
+    pathname !== "/auth/github-callback" &&
     searchParams.has("code") &&
     !searchParams.has("error")
   ) {
