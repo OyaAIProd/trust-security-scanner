@@ -24,6 +24,7 @@ import {
   Github,
   Bot,
   ChevronRight,
+  GitBranch,
 } from "lucide-react";
 
 /* ------------------------------------------------------------------ */
@@ -59,6 +60,13 @@ const DETECTION_CARDS = [
     color: "text-blue-400",
     bg: "bg-blue-400/10",
   },
+  {
+    icon: Github,
+    title: "GitHub Repo Scan",
+    items: ["SAST (Semgrep)", "Secret Detection", "Dependency CVEs", "Auto-Fix PR"],
+    color: "text-green-400",
+    bg: "bg-green-400/10",
+  },
 ];
 
 type Check = "yes" | "partial" | "no";
@@ -76,16 +84,17 @@ const COMPARISON: CompRow[] = [
   { feature: "OWASP Top 10 Detection",          trust: "yes",     copilot: "partial", cursor: "partial", vercel: "no",      snyk: "yes" },
   { feature: "Exposed API Key / Secret Scan",    trust: "yes",     copilot: "no",      cursor: "no",      vercel: "no",      snyk: "yes" },
   { feature: "Dependency Vulnerability (SCA)",   trust: "yes",     copilot: "no",      cursor: "no",      vercel: "no",      snyk: "yes" },
-  { feature: "AI Root-Cause + Fix Suggestion",   trust: "yes",     copilot: "partial", cursor: "partial", vercel: "no",      snyk: "no" },
-  { feature: "One-Click AI Fix Prompt",           trust: "yes",     copilot: "no",      cursor: "no",      vercel: "no",      snyk: "no" },
+  { feature: "GitHub Repo Scan (SAST)",          trust: "yes",     copilot: "no",      cursor: "no",      vercel: "no",      snyk: "yes" },
+  { feature: "AI Root-Cause + Fix Code",         trust: "yes",     copilot: "partial", cursor: "partial", vercel: "no",      snyk: "no" },
+  { feature: "One-Click Auto-Fix PR",            trust: "yes",     copilot: "no",      cursor: "no",      vercel: "no",      snyk: "no" },
+  { feature: "One-Click AI Fix Prompt",          trust: "yes",     copilot: "no",      cursor: "no",      vercel: "no",      snyk: "no" },
   { feature: "Runtime Header / SSL Check",       trust: "yes",     copilot: "no",      cursor: "no",      vercel: "partial", snyk: "no" },
   { feature: "No Install Required",              trust: "yes",     copilot: "no",      cursor: "no",      vercel: "yes",     snyk: "no" },
-  { feature: "Scan in < 30 Seconds",             trust: "yes",     copilot: "no",      cursor: "no",      vercel: "no",      snyk: "no" },
   { feature: "Free Tier Available",              trust: "yes",     copilot: "no",      cursor: "no",      vercel: "yes",     snyk: "yes" },
 ];
 
 const COST_ROWS = [
-  { name: "Trust Pro",      cost: "$9.9/mo",           note: "Unlimited scans + AI fix" },
+  { name: "Trust Pro",      cost: "$9.9/mo",           note: "Unlimited scans + AI fix + Auto PR" },
   { name: "Snyk Team",      cost: "$25+/dev/mo",       note: "Min 5 devs = $125/mo" },
   { name: "Checkmarx",      cost: "$59,000+/yr",       note: "Enterprise sales only" },
   { name: "Veracode",       cost: "$15,000+/yr",       note: "Per-app pricing" },
@@ -208,10 +217,10 @@ export default function WhyTrustPage() {
         >
           <h2 className="text-xl font-semibold text-center mb-2">What We Detect</h2>
           <p className="text-sm text-muted-foreground text-center mb-8">
-            One scan covers what used to take 4+ separate tools.
+            One scan covers what used to take 5+ separate tools.
           </p>
           <motion.div
-            className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4"
+            className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4"
             variants={staggerContainer}
             initial="hidden"
             whileInView="visible"
@@ -464,7 +473,8 @@ export default function WhyTrustPage() {
               Copilot generates code &mdash; <span className="text-neon-cyan">29.8% of which contains security weaknesses.</span><br />
               Vercel deploys your app &mdash; but doesn&apos;t scan it.<br /><br />
               <span className="text-foreground font-medium">
-                Trust is the minimum viable security for developers who ship with AI.
+                Trust scans your URL or GitHub repo, finds vulnerabilities with AI,
+                and creates a Fix PR &mdash; all in one click.
               </span>
             </p>
             <div className="flex flex-col sm:flex-row gap-3 justify-center">

@@ -12,6 +12,7 @@ import {
   X,
   ArrowLeft,
   Wand2,
+  GitBranch,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase";
 import { createCheckoutSession } from "@/lib/api";
@@ -40,8 +41,9 @@ const FREE_FEATURES = [
 
 const PRO_FEATURES = [
   { icon: Shield, text: "Unlimited URL + GitHub repo scans" },
-  { icon: Zap, text: "Unlimited AI root-cause analysis + fix code" },
-  { icon: Wand2, text: "Fix with AI — full fix prompt for all vulnerabilities" },
+  { icon: Zap, text: "Unlimited AI analysis — root cause + fix code" },
+  { icon: GitBranch, text: "Auto-Fix PR — one-click GitHub PR with security fixes" },
+  { icon: Wand2, text: "Fix with AI — full fix prompt for your IDE" },
   { icon: Clock, text: "Scheduled scans — daily / weekly auto-check" },
   { icon: FileDown, text: "PDF / CSV report export" },
 ];

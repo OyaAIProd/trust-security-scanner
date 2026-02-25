@@ -89,11 +89,38 @@ f938f89 V1.7: i18n Hardening - enforce English AI responses + cache invalidation
 - MCP 가이드 페이지 개편 (카테고리별 도구 분류, v2.0 배지, 8 tools 안내)
 **기대효과**: MCP 기반 보안 스캐닝 퍼스트무버 포지셔닝. URL+Repo 양축 스캔 지원으로 AI IDE 생태계 완전 커버
 
+## V2.1 - Repo Scan V2 ✅
+**작업**: Repo 스캔 고도화 — 중복 제거, 가중 점수, AI 분석 (before/after 코드), 스코어 브레이크다운
+**파일**: `backend/app/api/routes/repo_scan.py`, `backend/app/services/`, `components/trust/dashboard-view.tsx`
+**주요 변경**:
+- Semgrep + Gitleaks + npm audit 통합 스캔
+- 취약점별 AI 분석: 근본 원인 + before_code / after_code / fix_steps
+- 가중 점수 시스템 (Critical: -15, High: -10, Medium: -5, Low: -2)
+- Score Breakdown UI (Secrets, SAST, SCA 카테고리별)
+**기대효과**: 리포 스캔의 실질적 가치 제공. AI 수정 코드로 개발자 액션 유도
+
+## V2.2 - Auto-Fix PR ✅
+**작업**: AI 분석된 취약점을 원클릭으로 GitHub Fix PR 생성
+**파일**: `backend/app/api/routes/github.py`, `backend/app/services/github_service.py`, `components/trust/dashboard/CreateFixPRModal.tsx`
+**주요 변경**:
+- GitHub OAuth 연동 (repo scope)
+- Fix PR 모달: AI 분석 → GitHub 연결 확인 → PR 생성 플로우
+- 스마트 코드 매칭: exact → whitespace-normalized → line-based
+- package.json 버전 업데이트 (semver prefix 보존)
+- Pro-only 기능 게이팅
+**기대효과**: 취약점 발견 → 수정까지 원스톱. 개발자 워크플로우에 완벽 통합
+
+## V2.3 - Report Share & Auto-Detect ✅
+**작업**: 리포트 URL 공유 시 scan type 자동 감지 + Share URL에 type=repo 포함
+**파일**: `app/report/[scanId]/report-client.tsx`, `components/trust/dashboard-view.tsx`
+**기대효과**: 공유 URL 새로고침 시 "Report Not Found" 문제 해결
+
 ---
 
 ## Next Steps (Future)
-- V2.1: MCP Resources (scan history, project security posture)
-- V2.2: Server-side scan history + email digest notifications
-- V2.3: GitHub Action for CI/CD auto-scan
-- V2.4: Trust-Verified public directory (SEO page generator)
+- V2.4: MCP Resources (scan history, project security posture)
+- V2.5: 완료 알림(지금 스캔이 오래걸리니까, 다 되면 알림 -> 어떻게 알림 제공하는게 가장 좋을지.)
+- V2.6: Server-side scan history + email digest notifications
+- V2.7: GitHub Action for CI/CD auto-scan
+- V2.8: Scheduled scans (daily/weekly auto-check)
 - V3.0: Team Plan ($29/seat) for startup teams

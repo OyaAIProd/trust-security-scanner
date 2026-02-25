@@ -75,6 +75,11 @@ security_scan/
 nuclei_scan_results/
 nuclei_test_results/
 
+# Screenshots & images (dev artifacts)
+*.png
+*.jpg
+*.jpeg
+
 # Temporary files
 *.tmp
 *.temp
@@ -89,6 +94,11 @@ logs/
 
 # Ignore folder
 ignore/
+
+# Development scripts & snapshots
+nuclei_test.py
+vibe_security_scanner_fixed.py
+repo-snapshot.md
 
 # Documents & media (non-development files)
 *.pdf
