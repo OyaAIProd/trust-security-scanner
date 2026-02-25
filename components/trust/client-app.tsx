@@ -3,7 +3,7 @@
 import { useState, useEffect, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
 import { LazyMotion, domAnimation, m, AnimatePresence } from "framer-motion";
-import { LandingView, saveScanToHistory } from "@/components/trust/landing-view";
+import { LandingView } from "@/components/trust/landing-view";
 import { ScanningView } from "@/components/trust/scanning-view";
 import { DashboardView } from "@/components/trust/dashboard-view";
 import { MCPView } from "@/components/trust/mcp-view";
@@ -68,10 +68,9 @@ export function ClientApp() {
     setAppState("scanning");
 
     try {
-      // Start the scan via API
-      const response = await startScan(target, "quick");
+      // Start the scan via API (pass auth token so user_id is saved)
+      const response = await startScan(target, "quick", subscription.accessToken);
       setScanId(response.scan_id);
-      saveScanToHistory(response.scan_id);
     } catch (error) {
       console.error("Failed to start scan:", error);
       setScanError(error instanceof Error ? error.message : "Failed to start scan");
@@ -92,9 +91,8 @@ export function ClientApp() {
     setAppState("scanning");
 
     try {
-      const response = await startRepoScan(repoUrl, branch || undefined);
+      const response = await startRepoScan(repoUrl, branch || undefined, "full", subscription.accessToken);
       setScanId(response.scan_id);
-      saveScanToHistory(response.scan_id);
     } catch (error) {
       console.error("Failed to start repo scan:", error);
       setScanError(error instanceof Error ? error.message : "Failed to start repo scan");

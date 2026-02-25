@@ -14,21 +14,7 @@ import type { SubscriptionState } from "@/lib/subscription";
 import { GridScan } from "@/components/trust/GridScan";
 import ShinyText from "@/components/ui/ShinyText";
 
-const SCAN_HISTORY_KEY = "trust_scan_ids";
-
-export function saveScanToHistory(scanId: string) {
-  try {
-    const stored = localStorage.getItem(SCAN_HISTORY_KEY);
-    const ids: string[] = stored ? JSON.parse(stored) : [];
-    if (!ids.includes(scanId)) {
-      ids.unshift(scanId);
-      if (ids.length > 20) ids.pop();
-      localStorage.setItem(SCAN_HISTORY_KEY, JSON.stringify(ids));
-    }
-  } catch {
-    // localStorage unavailable
-  }
-}
+// Scan history is now stored server-side (DB) via user_id.
 
 interface LandingViewProps {
   onStartScan: (target: string) => void | Promise<void>;
@@ -385,9 +371,9 @@ export function LandingView({ onStartScan, onStartRepoScan, subscription }: Land
             },
             {
               icon: Sparkles,
-              title: "AI Fix Assistant",
+              title: "AI Fix + Auto PR",
               description:
-                "Get instant, AI-generated fixes with explanations tailored for developers.",
+                "AI analyzes root cause, generates fix code, and creates a GitHub PR — all in one click.",
               cta: null,
             },
             {

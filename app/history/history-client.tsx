@@ -4,12 +4,11 @@ import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import dynamic from "next/dynamic";
 import { LazyMotion, domAnimation, m } from "framer-motion";
-import { Shield, ArrowLeft, TrendingUp, ExternalLink } from "lucide-react";
-import { getScanStatus } from "@/lib/api";
+import { Shield, ArrowLeft, TrendingUp, ExternalLink, Globe, Github, LogIn } from "lucide-react";
+import { getScanHistory } from "@/lib/api";
+import type { ScanHistoryItem } from "@/lib/api";
 import { GRADE_CONFIGS } from "@/lib/types";
-import type { ScanResult } from "@/lib/types";
-
-const SCAN_HISTORY_KEY = "trust_scan_ids";
+import { useSubscription } from "@/lib/subscription";
 
 const TrendChart = dynamic(() => import("./trend-chart").then((mod) => mod.TrendChart), {
   ssr: false,
@@ -20,17 +19,13 @@ const TrendChart = dynamic(() => import("./trend-chart").then((mod) => mod.Trend
   ),
 });
 
-interface HistoryScan extends ScanResult {
-  created_at?: string;
-}
-
-function formatShortDate(dateStr?: string): string {
+function formatShortDate(dateStr?: string | null): string {
   if (!dateStr) return "";
   const d = new Date(dateStr);
   return `${d.getMonth() + 1}/${d.getDate()}`;
 }
 
-function formatFullDate(dateStr?: string): string {
+function formatFullDate(dateStr?: string | null): string {
   if (!dateStr) return "-";
   return new Date(dateStr).toLocaleDateString("en-US", {
     year: "numeric",
@@ -39,41 +34,32 @@ function formatFullDate(dateStr?: string): string {
   });
 }
 
+function displayTarget(item: ScanHistoryItem): string {
+  if (item.type === "repo") {
+    // "https://github.com/owner/repo" → "owner/repo"
+    return item.target.replace(/^https?:\/\/github\.com\//, "");
+  }
+  return item.target.replace(/^https?:\/\//, "");
+}
+
 export function HistoryClient() {
   const router = useRouter();
-  const [scans, setScans] = useState<HistoryScan[]>([]);
+  const subscription = useSubscription();
+  const [scans, setScans] = useState<ScanHistoryItem[]>([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
+    if (subscription.loading) return;
+
+    if (!subscription.accessToken) {
+      setLoading(false);
+      return;
+    }
+
     async function loadHistory() {
       try {
-        const stored = localStorage.getItem(SCAN_HISTORY_KEY);
-        const ids: string[] = stored ? JSON.parse(stored) : [];
-
-        if (ids.length === 0) {
-          setLoading(false);
-          return;
-        }
-
-        const results = await Promise.allSettled(
-          ids.map((id) => getScanStatus(id))
-        );
-
-        const completed: HistoryScan[] = [];
-        for (const result of results) {
-          if (result.status === "fulfilled" && result.value.status === "completed") {
-            completed.push(result.value);
-          }
-        }
-
-        // Sort by completed_at descending
-        completed.sort((a, b) => {
-          const dateA = a.completed_at || a.started_at || "";
-          const dateB = b.completed_at || b.started_at || "";
-          return dateB.localeCompare(dateA);
-        });
-
-        setScans(completed);
+        const data = await getScanHistory(subscription.accessToken!);
+        setScans(data.items);
       } catch {
         // ignore
       } finally {
@@ -82,16 +68,19 @@ export function HistoryClient() {
     }
 
     loadHistory();
-  }, []);
+  }, [subscription.loading, subscription.accessToken]);
 
   const trendData = scans
     .filter((s) => s.score !== undefined && s.score !== null)
+    .slice()
     .reverse()
     .map((s) => ({
-      date: formatShortDate(s.completed_at || s.started_at),
+      date: formatShortDate(s.completed_at || s.created_at),
       score: s.score!,
-      url: s.target_url,
+      url: s.target,
     }));
+
+  const isLoggedIn = !!subscription.user;
 
   return (
     <LazyMotion features={domAnimation}>
@@ -131,8 +120,29 @@ export function HistoryClient() {
             <h1 className="text-2xl font-bold text-foreground">Scan History</h1>
           </m.div>
 
-          {loading ? (
+          {loading || subscription.loading ? (
             <SkeletonUI />
+          ) : !isLoggedIn ? (
+            <m.div
+              initial={{ opacity: 0, y: 20 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.4 }}
+              className="glass rounded-2xl p-12 text-center"
+            >
+              <LogIn className="w-16 h-16 text-muted-foreground/30 mx-auto mb-4" />
+              <p className="text-lg text-muted-foreground mb-2">
+                Sign in to view your scan history
+              </p>
+              <p className="text-sm text-muted-foreground mb-6">
+                Your scans are automatically saved when you&apos;re logged in.
+              </p>
+              <button
+                onClick={() => router.push("/")}
+                className="px-6 py-2.5 rounded-xl bg-neon-cyan text-background font-semibold hover:bg-neon-cyan/90 transition-colors"
+              >
+                Go to Home
+              </button>
+            </m.div>
           ) : scans.length === 0 ? (
             <m.div
               initial={{ opacity: 0, y: 20 }}
@@ -186,7 +196,8 @@ export function HistoryClient() {
                   <table className="w-full text-sm">
                     <thead>
                       <tr className="border-b border-white/10">
-                        <th className="text-left px-6 py-4 text-muted-foreground font-medium">URL</th>
+                        <th className="text-left px-6 py-4 text-muted-foreground font-medium">Target</th>
+                        <th className="text-center px-4 py-4 text-muted-foreground font-medium">Type</th>
                         <th className="text-center px-4 py-4 text-muted-foreground font-medium">Score</th>
                         <th className="text-center px-4 py-4 text-muted-foreground font-medium">Grade</th>
                         <th className="text-center px-4 py-4 text-muted-foreground font-medium">Date</th>
@@ -196,18 +207,32 @@ export function HistoryClient() {
                     <tbody>
                       {scans.map((scan, index) => {
                         const gradeConfig = scan.grade ? GRADE_CONFIGS[scan.grade] : null;
+                        const reportUrl = scan.type === "repo"
+                          ? `/report/${scan.scan_id}?type=repo`
+                          : `/report/${scan.scan_id}`;
                         return (
                           <m.tr
                             key={scan.scan_id}
                             initial={{ opacity: 0, x: -10 }}
                             animate={{ opacity: 1, x: 0 }}
-                            transition={{ duration: 0.3, delay: 0.05 * index }}
+                            transition={{ duration: 0.3, delay: 0.05 * Math.min(index, 10) }}
                             className="border-b border-white/5 hover:bg-white/[0.02] transition-colors"
                           >
                             <td className="px-6 py-4">
-                              <span className="text-foreground truncate block max-w-[300px]" title={scan.target_url}>
-                                {scan.target_url.replace(/^https?:\/\//, "")}
+                              <span className="text-foreground truncate block max-w-[300px]" title={scan.target}>
+                                {displayTarget(scan)}
                               </span>
+                            </td>
+                            <td className="px-4 py-4 text-center">
+                              {scan.type === "repo" ? (
+                                <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
+                                  <Github className="w-3 h-3" /> Repo
+                                </span>
+                              ) : (
+                                <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
+                                  <Globe className="w-3 h-3" /> URL
+                                </span>
+                              )}
                             </td>
                             <td className="px-4 py-4 text-center">
                               <span className="text-foreground font-medium">
@@ -224,11 +249,11 @@ export function HistoryClient() {
                               )}
                             </td>
                             <td className="px-4 py-4 text-center text-muted-foreground">
-                              {formatFullDate(scan.completed_at || scan.started_at)}
+                              {formatFullDate(scan.completed_at || scan.created_at)}
                             </td>
                             <td className="px-4 py-4 text-center">
                               <button
-                                onClick={() => router.push(`/report/${scan.scan_id}`)}
+                                onClick={() => router.push(reportUrl)}
                                 className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium text-neon-cyan hover:bg-neon-cyan/10 transition-colors"
                               >
                                 <ExternalLink className="w-3.5 h-3.5" />

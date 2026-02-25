@@ -98,6 +98,19 @@ class SupabaseService:
             return result.data[0]
         return None
 
+    async def get_user_scans(self, user_id: str, limit: int = 50) -> list[dict]:
+        """Get completed scans for a user, newest first."""
+        result = await asyncio.to_thread(
+            lambda: self.client.table("scans")
+                .select("id,target_url,score,grade,status,created_at,completed_at,started_at")
+                .eq("user_id", user_id)
+                .eq("status", "completed")
+                .order("created_at", desc=True)
+                .limit(limit)
+                .execute()
+        )
+        return result.data or []
+
     async def update_scan_status(
         self,
         scan_id: str,
@@ -540,6 +553,19 @@ class SupabaseService:
         if result.data:
             return result.data[0]
         return None
+
+    async def get_user_repo_scans(self, user_id: str, limit: int = 50) -> list[dict]:
+        """Get completed repo scans for a user, newest first."""
+        result = await asyncio.to_thread(
+            lambda: self.client.table("repo_scans")
+                .select("id,repo_url,repo_name,branch,score,grade,status,created_at,completed_at,started_at")
+                .eq("user_id", user_id)
+                .eq("status", "completed")
+                .order("created_at", desc=True)
+                .limit(limit)
+                .execute()
+        )
+        return result.data or []
 
     async def update_repo_scan_status(
         self,

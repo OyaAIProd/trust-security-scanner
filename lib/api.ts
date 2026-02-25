@@ -99,7 +99,8 @@ async function apiFetch<T>(
  */
 export async function startScan(
   targetUrl: string,
-  mode: ScanRequest["scan_mode"] = "quick"
+  mode: ScanRequest["scan_mode"] = "quick",
+  authToken?: string | null
 ): Promise<ScanStartResponse> {
   return apiFetch<ScanStartResponse>("/api/scan", {
     method: "POST",
@@ -107,6 +108,7 @@ export async function startScan(
       target_url: targetUrl,
       scan_mode: mode,
     }),
+    ...(authToken && { headers: { Authorization: `Bearer ${authToken}` } }),
   });
 }
 
@@ -369,13 +371,37 @@ export async function deleteScheduledScan(id: string): Promise<void> {
 export async function startRepoScan(
   repoUrl: string,
   branch?: string,
-  scanType: string = "full"
+  scanType: string = "full",
+  authToken?: string | null
 ): Promise<RepoScanStartResponse> {
   const body: Record<string, string> = { repo_url: repoUrl, scan_type: scanType };
   if (branch) body.branch = branch;
   return apiFetch<RepoScanStartResponse>("/api/repo-scan", {
     method: "POST",
     body: JSON.stringify(body),
+    ...(authToken && { headers: { Authorization: `Bearer ${authToken}` } }),
+  });
+}
+
+/**
+ * Get authenticated user's scan history (URL + repo scans)
+ */
+export interface ScanHistoryItem {
+  scan_id: string;
+  type: "url" | "repo";
+  target: string;
+  score: number | null;
+  grade: string | null;
+  created_at: string | null;
+  completed_at: string | null;
+}
+
+export async function getScanHistory(
+  authToken: string
+): Promise<{ items: ScanHistoryItem[] }> {
+  return apiFetch<{ items: ScanHistoryItem[] }>("/api/scans/history", {
+    headers: { Authorization: `Bearer ${authToken}` },
+    retries: 1,
   });
 }
 

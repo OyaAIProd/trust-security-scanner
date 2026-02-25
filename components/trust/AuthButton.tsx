@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useRef } from "react";
 import { createClient } from "@/lib/supabase";
-import { Github, LogOut, User } from "lucide-react";
+import { Github, LogOut, User, History } from "lucide-react";
 import type { User as SupabaseUser, Session } from "@supabase/supabase-js";
 
 /** Delete all Supabase auth cookies from the browser. */
@@ -161,6 +161,13 @@ export function AuthButton({ initialUser, initialPlan }: AuthButtonProps = {}) {
               <p className="text-xs text-neon-cyan font-semibold mt-1">Pro Plan</p>
             )}
           </div>
+          <a
+            href="/history"
+            className="w-full flex items-center gap-2 px-3 py-2.5 text-sm text-foreground/80 hover:text-foreground hover:bg-white/5 transition-colors cursor-pointer"
+          >
+            <History className="w-3.5 h-3.5" />
+            Scan History
+          </a>
           <button
             onClick={handleSignOut}
             className="w-full flex items-center gap-2 px-3 py-2.5 text-sm text-red-400 hover:text-red-300 hover:bg-white/5 transition-colors cursor-pointer"

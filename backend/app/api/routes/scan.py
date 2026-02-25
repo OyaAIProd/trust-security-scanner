@@ -46,7 +46,7 @@ from app.models.schemas import (
 )
 from app.config import get_settings
 from app.services.supabase_client import get_supabase_service
-from app.api.auth import get_current_user
+from app.api.auth import get_current_user, require_auth
 from app.services.nuclei_scanner import NucleiScanner, calculate_score, diagnose_nuclei_environment, INFO_SEVERITY_OVERRIDE
 
 # SSRF protection: blocked hostnames (cloud metadata endpoints)
@@ -113,6 +113,40 @@ SCAN_EXPECTED_TIMES = {
     ScanMode.FULL: 540,    # 타임아웃 600초
     ScanMode.CRITICAL: 270,
 }
+
+
+@router.get("/scans/history")
+async def get_scan_history(current_user=Depends(require_auth)):
+    """Return the authenticated user's completed scans (URL + repo), newest first."""
+    supabase = get_supabase_service()
+    url_scans = await supabase.get_user_scans(current_user.id)
+    repo_scans = await supabase.get_user_repo_scans(current_user.id)
+
+    items = []
+    for s in url_scans:
+        items.append({
+            "scan_id": s["id"],
+            "type": "url",
+            "target": s.get("target_url", ""),
+            "score": s.get("score"),
+            "grade": s.get("grade"),
+            "created_at": s.get("created_at"),
+            "completed_at": s.get("completed_at"),
+        })
+    for s in repo_scans:
+        items.append({
+            "scan_id": s["id"],
+            "type": "repo",
+            "target": s.get("repo_url") or s.get("repo_name", ""),
+            "score": s.get("score"),
+            "grade": s.get("grade"),
+            "created_at": s.get("created_at"),
+            "completed_at": s.get("completed_at"),
+        })
+
+    # Sort by created_at descending
+    items.sort(key=lambda x: x.get("created_at") or "", reverse=True)
+    return {"items": items}
 
 
 @router.post("/scan", response_model=ScanStartResponse)
