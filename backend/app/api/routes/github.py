@@ -101,6 +101,122 @@ async def disconnect_github(current_user=Depends(require_auth)):
     return {"connected": False}
 
 
+def _normalize_file_path(file_path: str) -> str:
+    """Strip temp directory prefixes from file paths stored during scan."""
+    import re as _re
+    # Pattern: /tmp/trust_repo_XXXXX/actual/path → actual/path
+    cleaned = _re.sub(r"^/tmp/trust_repo_[^/]+/", "", file_path)
+    return cleaned.lstrip("/")
+
+
+def _apply_package_json_fix(content: str, before_code: str, after_code: str) -> str:
+    """Smart package.json version update.
+
+    The AI stores simplified snippets like:
+        before: {"dependencies": {"next": "15.5.9"}}
+        after:  {"dependencies": {"next": "16.1.5"}}
+
+    We extract the package name + old/new versions and do a targeted replacement.
+    """
+    import json as _json
+    try:
+        before_obj = _json.loads(before_code)
+        after_obj = _json.loads(after_code)
+    except _json.JSONDecodeError:
+        return content  # fallback: return unmodified
+
+    modified = content
+    for section in ("dependencies", "devDependencies", "peerDependencies", "optionalDependencies"):
+        old_deps = before_obj.get(section, {})
+        new_deps = after_obj.get(section, {})
+        for pkg_name, old_ver in old_deps.items():
+            new_ver = new_deps.get(pkg_name)
+            if not new_ver or old_ver == new_ver:
+                continue
+            # Replace "pkg": "old_ver" → "pkg": "new_ver" in actual file
+            import re as _re
+            pattern = _re.compile(
+                rf'("{_re.escape(pkg_name)}"\s*:\s*)"{_re.escape(old_ver)}"'
+            )
+            modified = pattern.sub(rf'\1"{new_ver}"', modified, count=1)
+
+    return modified
+
+
+def _apply_code_fix(content: str, before_code: str, after_code: str) -> str:
+    """Apply code fix with flexible matching.
+
+    Strategy:
+    1. Exact match (stripped)
+    2. Whitespace-normalized match
+    3. Line-by-line core pattern match
+    """
+    before = before_code.strip()
+    after = after_code.strip()
+
+    # 1) Exact match
+    if before in content:
+        return content.replace(before, after, 1)
+
+    # 2) Try matching with normalized whitespace (collapse multiple spaces/tabs)
+    import re as _re
+
+    def normalize_ws(s: str) -> str:
+        return _re.sub(r'[ \t]+', ' ', s)
+
+    norm_before = normalize_ws(before)
+    norm_content = normalize_ws(content)
+    if norm_before in norm_content:
+        # Find position in normalized content, then map back
+        idx = norm_content.index(norm_before)
+        # Count characters to find start in original
+        orig_pos = 0
+        norm_pos = 0
+        while norm_pos < idx and orig_pos < len(content):
+            if content[orig_pos] in ' \t' and (orig_pos + 1 < len(content)) and content[orig_pos + 1] in ' \t':
+                # Skip extra whitespace in original
+                while orig_pos < len(content) and content[orig_pos] in ' \t':
+                    orig_pos += 1
+                norm_pos += 1
+            else:
+                orig_pos += 1
+                norm_pos += 1
+        # Find end position
+        end_orig = orig_pos
+        end_norm = norm_pos
+        while end_norm < norm_pos + len(norm_before) and end_orig < len(content):
+            if content[end_orig] in ' \t' and (end_orig + 1 < len(content)) and content[end_orig + 1] in ' \t':
+                while end_orig < len(content) and content[end_orig] in ' \t':
+                    end_orig += 1
+                end_norm += 1
+            else:
+                end_orig += 1
+                end_norm += 1
+        return content[:orig_pos] + after + content[end_orig:]
+
+    # 3) Line-by-line: find the first distinctive line of before_code in content
+    before_lines = [l.strip() for l in before.splitlines() if l.strip()]
+    if before_lines:
+        # Find the most distinctive line (longest non-trivial line)
+        key_line = max(before_lines, key=lambda l: len(l) if len(l) > 5 else 0)
+        if key_line and len(key_line) > 10:
+            content_lines = content.splitlines(keepends=True)
+            for i, cl in enumerate(content_lines):
+                if key_line in cl.strip():
+                    # Found a matching line — replace the surrounding block
+                    # Determine indent from the matched line
+                    indent = cl[: len(cl) - len(cl.lstrip())]
+                    after_indented = "\n".join(
+                        (indent + al if al.strip() else al)
+                        for al in after.splitlines()
+                    )
+                    # Replace from this line, spanning len(before_lines) lines
+                    end_i = min(i + len(before_lines), len(content_lines))
+                    return "".join(content_lines[:i]) + after_indented + "\n" + "".join(content_lines[end_i:])
+
+    return content  # no match found
+
+
 @router.post("/github/create-fix-pr")
 async def create_fix_pr(body: dict, current_user=Depends(require_auth)):
     """
@@ -111,6 +227,8 @@ async def create_fix_pr(body: dict, current_user=Depends(require_auth)):
     - vulnerability_ids: list of vulnerability UUIDs to fix (optional, defaults to all)
     - target_branch: base branch for PR (optional, defaults to scan's branch)
     """
+    import re
+
     # Pro-only feature
     supabase = get_supabase_service()
     user_data = await supabase.get_user(current_user.id)
@@ -140,7 +258,6 @@ async def create_fix_pr(body: dict, current_user=Depends(require_auth)):
     repo_url = scan.get("repo_url", "")
 
     # Extract owner/repo from URL
-    import re
     match = re.search(r"github\.com/([A-Za-z0-9_.\-]+/[A-Za-z0-9_.\-]+)", repo_url)
     if not match:
         raise HTTPException(status_code=400, detail="Could not extract repo from scan URL")
@@ -158,6 +275,17 @@ async def create_fix_pr(body: dict, current_user=Depends(require_auth)):
     if not fixable:
         raise HTTPException(status_code=400, detail="No fixable vulnerabilities found (need AI analysis with before/after code)")
 
+    # Normalize file paths — strip temp dir prefixes
+    for v in fixable:
+        v["file_path"] = _normalize_file_path(v["file_path"])
+
+    # Skip vulns pointing to build artifacts / cache
+    fixable = [v for v in fixable if not any(
+        seg in v["file_path"] for seg in (".next/", "node_modules/", ".cache/", "dist/", "build/")
+    )]
+    if not fixable:
+        raise HTTPException(status_code=400, detail="No fixable vulnerabilities in source files (all are in build artifacts)")
+
     # Create fix PR
     gh = GitHubService(gh_token)
     try:
@@ -169,8 +297,7 @@ async def create_fix_pr(body: dict, current_user=Depends(require_auth)):
             await gh.create_branch(repo, base_branch, fix_branch)
         except GitHubAPIError as e:
             if e.status_code == 422:
-                # Branch already exists — that's ok
-                pass
+                pass  # Branch already exists
             else:
                 raise
 
@@ -181,22 +308,28 @@ async def create_fix_pr(body: dict, current_user=Depends(require_auth)):
             files_to_fix.setdefault(fp, []).append(v)
 
         files_changed = 0
+        skipped_files = []
         for file_path, file_vulns in files_to_fix.items():
             try:
                 content, sha = await gh.get_file_content(repo, file_path, fix_branch)
             except GitHubAPIError:
                 logger.warning(f"Could not read {file_path} from {repo}, skipping")
+                skipped_files.append(file_path)
                 continue
 
             modified = content
+            is_package_json = file_path.endswith("package.json")
+
             for v in file_vulns:
-                before = v["before_code"].strip()
-                after = v["after_code"].strip()
-                if before in modified:
-                    modified = modified.replace(before, after, 1)
+                before = v["before_code"]
+                after = v["after_code"]
+                if is_package_json:
+                    modified = _apply_package_json_fix(modified, before, after)
+                else:
+                    modified = _apply_code_fix(modified, before, after)
 
             if modified != content:
-                vuln_names = ", ".join(v["name"] for v in file_vulns)
+                vuln_names = ", ".join(v["name"][:60] for v in file_vulns)
                 await gh.update_file(
                     repo, file_path, modified,
                     f"fix: {vuln_names}",
@@ -205,7 +338,10 @@ async def create_fix_pr(body: dict, current_user=Depends(require_auth)):
                 files_changed += 1
 
         if files_changed == 0:
-            raise HTTPException(status_code=400, detail="No files were modified. The before_code may not match the current source.")
+            detail = "No files were modified. The before_code may not match the current source."
+            if skipped_files:
+                detail += f" Skipped files (not found): {', '.join(skipped_files)}"
+            raise HTTPException(status_code=400, detail=detail)
 
         # Create PR
         vuln_lines = []
