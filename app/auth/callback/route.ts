@@ -18,6 +18,12 @@ export async function GET(request: Request) {
       next = decodeURIComponent(redirectCookie.value);
     }
 
+    // Create the redirect response FIRST so setAll writes cookies directly
+    // onto it. Using cookieStore.set() + separate NextResponse.redirect()
+    // can lose Set-Cookie headers in Next.js 16.
+    const response = NextResponse.redirect(`${origin}${next}`);
+    response.cookies.set("auth_redirect", "", { path: "/", maxAge: 0 });
+
     const supabase = createServerClient(
       process.env.NEXT_PUBLIC_SUPABASE_URL!,
       process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
@@ -27,13 +33,9 @@ export async function GET(request: Request) {
             return cookieStore.getAll();
           },
           setAll(cookiesToSet) {
-            try {
-              cookiesToSet.forEach(({ name, value, options }) =>
-                cookieStore.set(name, value, options)
-              );
-            } catch {
-              // Server component context — ignore
-            }
+            cookiesToSet.forEach(({ name, value, options }) =>
+              response.cookies.set(name, value, options)
+            );
           },
         },
       }
@@ -41,9 +43,6 @@ export async function GET(request: Request) {
 
     const { error } = await supabase.auth.exchangeCodeForSession(code);
     if (!error) {
-      // Clear the redirect cookie
-      const response = NextResponse.redirect(`${origin}${next}`);
-      response.cookies.set("auth_redirect", "", { path: "/", maxAge: 0 });
       return response;
     }
   }
