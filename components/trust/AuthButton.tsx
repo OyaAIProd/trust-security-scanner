@@ -45,7 +45,7 @@ export function AuthButton() {
     // Use getUser() instead of getSession() — it validates the JWT server-side
     // and triggers a token refresh if expired, while getSession() only reads
     // from local storage and may return a stale/expired session as null.
-    supabase.auth.getUser().then(({ data: { user: freshUser } }) => {
+    supabase.auth.getUser().then(({ data: { user: freshUser } }: { data: { user: SupabaseUser | null } }) => {
       setUser(freshUser ?? null);
       if (freshUser) {
         supabase.auth.getSession().then(({ data: { session } }: { data: { session: Session | null } }) => {

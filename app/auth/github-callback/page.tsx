@@ -1,13 +1,9 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
 
-/**
- * GitHub OAuth callback page.
- * Opened as a popup — sends the code back to the parent window and closes.
- */
-export default function GitHubCallbackPage() {
+function GitHubCallbackHandler() {
   const searchParams = useSearchParams();
 
   useEffect(() => {
@@ -20,14 +16,19 @@ export default function GitHubCallbackPage() {
         { type: "github-oauth-callback", code, state, error },
         window.location.origin
       );
-      // Close after a short delay to ensure message is sent
       setTimeout(() => window.close(), 500);
     }
   }, [searchParams]);
 
+  return <p className="text-muted-foreground text-sm">Connecting to GitHub...</p>;
+}
+
+export default function GitHubCallbackPage() {
   return (
     <div className="min-h-screen flex items-center justify-center bg-background">
-      <p className="text-muted-foreground text-sm">Connecting to GitHub...</p>
+      <Suspense fallback={<p className="text-muted-foreground text-sm">Loading...</p>}>
+        <GitHubCallbackHandler />
+      </Suspense>
     </div>
   );
 }
