@@ -105,7 +105,7 @@ export function LandingView({ onStartScan, onStartRepoScan, subscription, notifi
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           transition={{ duration: 0.3 }}
-          className="flex items-center gap-3"
+          className="flex items-center gap-2"
         >
           <div className="relative">
             <Shield className="w-8 h-8 text-neon-cyan" />
@@ -153,7 +153,7 @@ export function LandingView({ onStartScan, onStartRepoScan, subscription, notifi
           {/* Why Trust chip */}
           <Link
             href="/why-trust"
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-full border border-neon-cyan/30 bg-neon-cyan/5 text-neon-cyan text-xs font-medium mb-6 hover:bg-neon-cyan/10 transition-colors group min-h-[44px]"
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-full border border-neon-cyan/30 bg-neon-cyan/5 text-neon-cyan text-xs font-medium mb-8 hover:bg-neon-cyan/10 transition-colors group min-h-[44px]"
           >
             <ShieldCheck className="w-3 h-3" />
             Why Trust?
@@ -161,7 +161,7 @@ export function LandingView({ onStartScan, onStartRepoScan, subscription, notifi
           </Link>
 
           {/* Headline */}
-          <h1 className="text-3xl sm:text-4xl md:text-6xl lg:text-7xl font-bold tracking-tight text-foreground mb-8 text-balance">
+          <h1 className="text-3xl sm:text-4xl md:text-6xl lg:text-7xl font-bold tracking-tight text-foreground mb-6 text-balance">
             <ShinyText
               text="AI-Native"
               speed={3}
@@ -199,7 +199,7 @@ export function LandingView({ onStartScan, onStartRepoScan, subscription, notifi
             initial={{ opacity: 0, y: 10 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.3, delay: 0.15 }}
-            className="text-base sm:text-lg max-w-xl mx-auto mb-6 leading-relaxed"
+            className="text-base sm:text-lg max-w-xl mx-auto mb-8 leading-relaxed"
           >
             <span className="text-foreground/70 font-medium tracking-wide">Only need URL</span>
             <br />
@@ -228,7 +228,7 @@ export function LandingView({ onStartScan, onStartRepoScan, subscription, notifi
               role="tab"
               aria-selected={scanTab === "url"}
               aria-controls="scan-input-panel"
-              className={`flex items-center gap-1.5 px-3 sm:px-4 py-1.5 sm:py-2.5 rounded-md text-xs sm:text-sm font-medium transition-colors min-h-[36px] sm:min-h-[44px] ${
+              className={`flex items-center gap-2 px-4 py-2 rounded-md text-xs sm:text-sm font-medium transition-colors min-h-[36px] sm:min-h-[44px] ${
                 scanTab === "url"
                   ? "bg-neon-cyan/20 text-neon-cyan"
                   : "text-muted-foreground hover:text-foreground"
@@ -242,7 +242,7 @@ export function LandingView({ onStartScan, onStartRepoScan, subscription, notifi
               role="tab"
               aria-selected={scanTab === "github"}
               aria-controls="scan-input-panel"
-              className={`flex items-center gap-1.5 px-3 sm:px-4 py-1.5 sm:py-2.5 rounded-md text-xs sm:text-sm font-medium transition-colors min-h-[36px] sm:min-h-[44px] ${
+              className={`flex items-center gap-2 px-4 py-2 rounded-md text-xs sm:text-sm font-medium transition-colors min-h-[36px] sm:min-h-[44px] ${
                 scanTab === "github"
                   ? "bg-neon-cyan/20 text-neon-cyan"
                   : "text-muted-foreground hover:text-foreground"
@@ -259,13 +259,13 @@ export function LandingView({ onStartScan, onStartRepoScan, subscription, notifi
               initial={{ opacity: 0, y: 10 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.3, delay: 0.25 }}
-              className={`relative glass-strong rounded-xl sm:rounded-2xl p-1.5 sm:p-2 transition-all duration-300 ${
+              className={`relative glass-strong rounded-xl sm:rounded-2xl p-2 transition-all duration-300 ${
                 isFocused ? "neon-border neon-glow" : "scan-input-idle"
               }`}
             >
-              <div className="flex flex-col sm:flex-row sm:items-center gap-1.5 sm:gap-3">
+              <div className="flex flex-col sm:flex-row sm:items-center gap-2">
                 <div className="flex items-center gap-2 flex-1 min-w-0">
-                  <div className="flex items-center gap-2 px-2.5 sm:px-4 py-2 sm:py-3 text-muted-foreground shrink-0">
+                  <div className="flex items-center gap-2 px-4 py-2 text-muted-foreground shrink-0">
                     {scanTab === "github" ? (
                       <Github className="w-4 h-4 sm:w-5 sm:h-5" />
                     ) : (
@@ -284,14 +284,14 @@ export function LandingView({ onStartScan, onStartRepoScan, subscription, notifi
                         : "Enter URL to scan..."
                     }
                     aria-label={scanTab === "github" ? "GitHub repository URL or owner/repo" : "URL to scan"}
-                    className="flex-1 min-w-0 bg-transparent border-none outline-none text-foreground placeholder:text-muted-foreground text-sm sm:text-lg py-2 sm:py-3"
+                    className="flex-1 min-w-0 bg-transparent border-none outline-none text-foreground placeholder:text-muted-foreground text-sm sm:text-lg py-2"
                   />
                 </div>
                 <Button
                   type="submit"
                   disabled={!inputValue.trim() || !isInputValid}
                   aria-label="Start security scan"
-                  className="bg-neon-cyan text-background hover:bg-neon-cyan/90 font-semibold px-5 sm:px-6 py-2.5 sm:py-6 rounded-lg sm:rounded-xl text-sm sm:text-base disabled:opacity-50 disabled:cursor-not-allowed w-full sm:w-auto shrink-0 min-h-[40px] sm:min-h-[44px]"
+                  className="bg-neon-cyan text-background hover:bg-neon-cyan/90 font-semibold px-6 py-2 sm:py-4 rounded-lg sm:rounded-xl text-sm sm:text-base disabled:opacity-50 disabled:cursor-not-allowed w-full sm:w-auto shrink-0 min-h-[40px] sm:min-h-[48px]"
                 >
                   <Zap className="w-5 h-5 mr-2" />
                   Start Free Scan
@@ -318,7 +318,7 @@ export function LandingView({ onStartScan, onStartRepoScan, subscription, notifi
                       onChange={(e) => setBranchValue(e.target.value)}
                       placeholder="default branch"
                       aria-label="Git branch name"
-                      className="glass rounded-lg px-3 py-1.5 text-sm bg-transparent border border-white/10 outline-none text-foreground placeholder:text-muted-foreground focus:border-neon-cyan/30 transition-colors w-full"
+                      className="glass rounded-lg px-4 py-2 text-sm bg-transparent border border-white/10 outline-none text-foreground placeholder:text-muted-foreground focus:border-neon-cyan/30 transition-colors w-full"
                     />
                   </div>
                 </motion.div>
@@ -335,7 +335,7 @@ export function LandingView({ onStartScan, onStartRepoScan, subscription, notifi
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             transition={{ duration: 0.3, delay: 0.3 }}
-            className="flex flex-wrap items-center justify-center gap-2 sm:gap-3 mt-2 sm:mt-6"
+            className="flex flex-wrap items-center justify-center gap-2 sm:gap-4 mt-4 sm:mt-8"
           >
             <span className="text-xs sm:text-sm text-muted-foreground">Try:</span>
             {(scanTab === "github"
@@ -367,7 +367,7 @@ export function LandingView({ onStartScan, onStartRepoScan, subscription, notifi
           initial={{ opacity: 0, y: 16 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.4, delay: 0.35 }}
-          className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6 max-w-5xl mx-auto mt-6 sm:mt-20 w-full"
+          className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6 max-w-5xl mx-auto mt-8 sm:mt-16 w-full"
         >
           {[
             {
@@ -415,7 +415,7 @@ export function LandingView({ onStartScan, onStartRepoScan, subscription, notifi
               {feature.cta && (
                 <Link
                   href={feature.cta.href}
-                  className="mt-3 text-xs text-neon-cyan hover:underline underline-offset-2 text-left transition-colors py-2 min-h-[44px] inline-flex items-center"
+                  className="mt-4 text-xs text-neon-cyan hover:underline underline-offset-2 text-left transition-colors py-2 min-h-[44px] inline-flex items-center"
                 >
                   {feature.cta.label}
                 </Link>
@@ -430,10 +430,10 @@ export function LandingView({ onStartScan, onStartRepoScan, subscription, notifi
       <footer className="border-t border-white/8 mt-16 py-4 sm:py-6 px-4 sm:px-6">
         <div className="max-w-5xl mx-auto flex flex-wrap items-center justify-between gap-4 text-xs text-muted-foreground">
           <span>© 2026 Trust Security</span>
-          <div className="flex gap-1 sm:gap-5">
-            <Link href="/pricing" className="hover:text-foreground transition-colors py-2 px-2 min-h-[44px] inline-flex items-center">Pricing</Link>
-            <Link href="/terms" className="hover:text-foreground transition-colors py-2 px-2 min-h-[44px] inline-flex items-center">Terms</Link>
-            <Link href="/privacy" className="hover:text-foreground transition-colors py-2 px-2 min-h-[44px] inline-flex items-center">Privacy</Link>
+          <div className="flex gap-2 sm:gap-4">
+            <Link href="/pricing" className="hover:text-foreground transition-colors py-2 px-4 min-h-[44px] inline-flex items-center">Pricing</Link>
+            <Link href="/terms" className="hover:text-foreground transition-colors py-2 px-4 min-h-[44px] inline-flex items-center">Terms</Link>
+            <Link href="/privacy" className="hover:text-foreground transition-colors py-2 px-4 min-h-[44px] inline-flex items-center">Privacy</Link>
           </div>
         </div>
       </footer>
