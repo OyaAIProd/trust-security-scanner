@@ -12,6 +12,7 @@ import type { ScanResult, RepoScanResult } from "@/lib/types";
 import { startScan, getScanStatus, startRepoScan, getRepoScanStatus } from "@/lib/api";
 import { OnboardingTour } from "@/components/trust/OnboardingTour";
 import { useSubscription } from "@/lib/subscription";
+import { useNotifications } from "@/components/trust/NotificationToggle";
 
 export type AppState = "landing" | "scanning" | "dashboard" | "mcp";
 
@@ -56,6 +57,7 @@ export function ClientApp() {
   const [upgradeOpen, setUpgradeOpen] = useState(false);
   const [skipTransition, setSkipTransition] = useState(false);
   const subscription = useSubscription();
+  const { permission, enabled, requestPermission, sendNotification } = useNotifications();
 
   const handleStartScan = async (target: string) => {
     if (subscription.plan === "free" && subscription.firstScanUsed) {
@@ -110,6 +112,11 @@ export function ClientApp() {
     if (result.scan_id) {
       window.history.pushState(null, "", `/report/${result.scan_id}`);
     }
+    const score = "score" in result ? result.score : undefined;
+    const grade = "grade" in result ? result.grade : undefined;
+    sendNotification("Trust Security — Scan Complete", {
+      body: `${scanTarget} — Score: ${score ?? "N/A"} (${grade ?? "-"})`,
+    });
   };
 
   const handleScanError = (error: string) => {
@@ -196,7 +203,7 @@ export function ClientApp() {
               exit={skipTransition ? { opacity: 0 } : { opacity: 0, y: -20 }}
               transition={{ duration: skipTransition ? 0 : 0.4 }}
             >
-              <LandingView onStartScan={handleStartScan} onStartRepoScan={handleStartRepoScan} onViewReport={handleViewReport} onViewRepoReport={handleViewRepoReport} subscription={subscription} />
+              <LandingView onStartScan={handleStartScan} onStartRepoScan={handleStartRepoScan} onViewReport={handleViewReport} onViewRepoReport={handleViewRepoReport} subscription={subscription} notificationProps={{ permission, enabled, onToggle: requestPermission }} />
             </m.div>
           )}
 

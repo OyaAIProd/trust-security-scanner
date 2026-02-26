@@ -117,10 +117,40 @@ f938f89 V1.7: i18n Hardening - enforce English AI responses + cache invalidation
 
 ---
 
+## V2.6 - Server-side Scan History ✅
+**작업**: 서버 사이드 스캔 히스토리 저장/조회 + 기본 이메일 알림
+**주요 변경**:
+- `GET /api/scans/history` 엔드포인트 (user_id 기반 필터링)
+- 프론트 히스토리 페이지 (트렌드 차트 + 테이블 뷰)
+- Resend API 기반 개별 스캔 이메일 알림
+- Slack incoming webhook 알림
+**참고**: 주간 다이제스트 집계 및 사용자 알림 설정 UI는 미완성
+
+## V2.7 - GitHub Action for CI/CD ✅
+**작업**: CI/CD 파이프라인에서 자동 보안 스캔을 위한 GitHub Action 구현
+**파일**: `.github/actions/trust-scan/action.yml`
+**주요 변경**:
+- Composite GitHub Action (scan mode: tech/quick/full/critical)
+- PR 코멘트 자동 포스팅 (점수, 등급, 취약점 테이블)
+- Critical/High 취약점 발견 시 CI 실패 옵션 (`fail-on-critical`)
+- 최대 15분 폴링, 상위 20개 취약점 리포트
+**기대효과**: CI/CD 통합으로 배포 전 자동 보안 검증. DevSecOps 워크플로우 완성
+
+## V2.8 - Scheduled Scans ✅
+**작업**: 크론 기반 정기 보안 스캔 (Hourly/Daily/Weekly)
+**파일**: `backend/app/services/scheduler.py`, `backend/app/services/notifier.py`, `components/trust/dashboard/ScheduleSection.tsx`
+**주요 변경**:
+- 백그라운드 스케줄러 루프 (60초 간격 체크, croniter 기반)
+- Hourly / Daily (9AM) / Weekly (Monday 9AM) 프리셋
+- 스캔 완료 시 이메일 + Slack 알림 자동 발송
+- Cloud Scheduler 연동 엔드포인트 (`POST /api/cron/run-schedules`)
+- 프론트 스케줄 관리 UI (생성/목록/삭제)
+**기대효과**: 상시 보안 모니터링. 취약점 조기 탐지로 사고 예방
+
+---
+
 ## Next Steps (Future)
-- V2.4: MCP Resources (scan history, project security posture)
-- V2.5: 완료 알림(지금 스캔이 오래걸리니까, 다 되면 알림 -> 어떻게 알림 제공하는게 가장 좋을지.)
-- V2.6: Server-side scan history + email digest notifications
-- V2.7: GitHub Action for CI/CD auto-scan
-- V2.8: Scheduled scans (daily/weekly auto-check)
+- V2.4: MCP Resources (scan history, project security posture를 MCP 리소스로 노출)
+- V2.5: 스캔 완료 알림 (브라우저 Notification API, Service Worker push, 모바일 앱 알림 검토)
+- V2.6.1: Email digest 고도화 (주간 다이제스트 집계, 사용자별 알림 주기 설정 UI)
 - V3.0: Team Plan ($29/seat) for startup teams

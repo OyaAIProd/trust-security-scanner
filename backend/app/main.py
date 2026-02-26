@@ -11,7 +11,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.config import get_settings
 from app.logging_config import setup_logging, get_logger
 from app.limiter import RateLimitMiddleware
-from app.api.routes import scan, analyze, badge, repo_scan, billing, billing_webhook, github
+from app.api.routes import scan, analyze, badge, repo_scan, billing, billing_webhook, github, notifications
 from app.api.error_handlers import register_error_handlers
 
 logger = get_logger(__name__)
@@ -162,6 +162,7 @@ _legacy_router.include_router(badge.router)
 _legacy_router.include_router(repo_scan.router)
 _legacy_router.include_router(billing.router)
 _legacy_router.include_router(github.router)
+_legacy_router.include_router(notifications.router)
 app.include_router(_legacy_router)
 
 # Canonical /api/v1/* routes
@@ -172,6 +173,7 @@ _v1_router.include_router(badge.router)
 _v1_router.include_router(repo_scan.router)
 _v1_router.include_router(billing.router)
 _v1_router.include_router(github.router)
+_v1_router.include_router(notifications.router)
 app.include_router(_v1_router)
 
 # Webhook routes (no /api prefix — Stripe sends to /webhooks/stripe)

@@ -52,6 +52,7 @@ import {
   CreateFixPRModal,
   ReportFAB,
 } from "@/components/trust/dashboard";
+import { DigestSection } from "@/components/trust/dashboard/DigestSection";
 import { UpgradeModal } from "@/components/trust/UpgradeModal";
 import { NoiseBackground } from "@/components/ui/noise-background";
 import type { SubscriptionState } from "@/lib/subscription";
@@ -852,6 +853,9 @@ export function DashboardView({ scanResult, isRepoScan, repoScanResult, onNaviga
             onDeleteSchedule={handleDeleteSchedule}
           />
         )}
+
+        {/* Weekly Digest Settings */}
+        <DigestSection authToken={subscription.accessToken} />
       </div>
 
       {/* A-Grade Celebration Modal */}

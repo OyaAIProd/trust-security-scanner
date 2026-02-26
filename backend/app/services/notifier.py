@@ -94,6 +94,141 @@ async def send_email_notification(email: str, scan_result: dict) -> None:
         logger.error("email_notification_error", error=str(e))
 
 
+async def send_weekly_digest(email: str, user_id: str) -> None:
+    """Send a weekly digest email summarizing the user's scan activity."""
+    settings = get_settings()
+    resend_key = getattr(settings, "resend_api_key", "")
+    if not resend_key:
+        logger.info("weekly_digest_skipped", reason="RESEND_API_KEY not configured")
+        return
+
+    from datetime import datetime, timedelta
+    from app.services.supabase_client import get_supabase_service
+    import asyncio
+
+    supabase = get_supabase_service()
+    seven_days_ago = (datetime.utcnow() - timedelta(days=7)).isoformat()
+    fourteen_days_ago = (datetime.utcnow() - timedelta(days=14)).isoformat()
+
+    # Fetch this week's scans
+    this_week = await asyncio.to_thread(
+        lambda: supabase.client.table("scans")
+        .select("id, target_url, score, grade, summary, completed_at")
+        .eq("user_id", user_id)
+        .eq("status", "completed")
+        .gte("completed_at", seven_days_ago)
+        .order("completed_at", desc=True)
+        .execute()
+    )
+    scans = this_week.data or []
+
+    # Fetch previous week for trend comparison
+    prev_week = await asyncio.to_thread(
+        lambda: supabase.client.table("scans")
+        .select("score")
+        .eq("user_id", user_id)
+        .eq("status", "completed")
+        .gte("completed_at", fourteen_days_ago)
+        .lt("completed_at", seven_days_ago)
+        .execute()
+    )
+    prev_scans = prev_week.data or []
+
+    if not scans:
+        logger.info("weekly_digest_no_scans", user_id=user_id)
+        return
+
+    # Calculate stats
+    scores = [s["score"] for s in scans if s.get("score") is not None]
+    avg_score = round(sum(scores) / len(scores)) if scores else 0
+    prev_scores = [s["score"] for s in prev_scans if s.get("score") is not None]
+    prev_avg = round(sum(prev_scores) / len(prev_scores)) if prev_scores else None
+
+    if prev_avg is not None:
+        diff = avg_score - prev_avg
+        trend_arrow = "&#8593;" if diff > 0 else "&#8595;" if diff < 0 else "&#8594;"
+        trend_color = "#22c55e" if diff > 0 else "#ef4444" if diff < 0 else "#6b7280"
+        trend_text = f'<span style="color:{trend_color};font-size:18px;">{trend_arrow}</span> {abs(diff)} pts vs last week'
+    else:
+        trend_text = "First week of data"
+
+    # Top vulnerability types
+    vuln_counts: dict[str, int] = {}
+    for s in scans:
+        summary = s.get("summary") or {}
+        for sev in ("critical", "high", "medium", "low"):
+            count = summary.get(sev, 0)
+            if count > 0:
+                vuln_counts[sev] = vuln_counts.get(sev, 0) + count
+
+    vuln_rows = ""
+    for sev in ("critical", "high", "medium", "low"):
+        count = vuln_counts.get(sev, 0)
+        if count > 0:
+            sev_colors = {"critical": "#dc2626", "high": "#ea580c", "medium": "#d97706", "low": "#2563eb"}
+            vuln_rows += f'<tr><td style="padding:6px 12px;color:{sev_colors.get(sev, "#6b7280")};">{sev.capitalize()}</td><td style="padding:6px 12px;text-align:right;">{count}</td></tr>'
+
+    # Scan list rows
+    scan_rows = ""
+    for s in scans[:5]:
+        g = s.get("grade", "?")
+        grade_colors = {"A": "#22c55e", "B": "#84cc16", "C": "#eab308", "D": "#f97316", "F": "#ef4444"}
+        gc = grade_colors.get(str(g)[:1], "#6b7280")
+        scan_rows += f'<tr><td style="padding:6px 12px;">{s["target_url"]}</td><td style="padding:6px 12px;text-align:center;">{s.get("score", "N/A")}</td><td style="padding:6px 12px;text-align:center;color:{gc};font-weight:bold;">{g}</td></tr>'
+
+    subject = f"Trust Security Weekly Digest — Avg Score: {avg_score}/100"
+
+    html_body = f"""
+    <div style="font-family:sans-serif;max-width:600px;margin:0 auto;background:#0d1117;color:#e6edf3;padding:24px;border-radius:12px;">
+        <h2 style="color:#00f3ff;margin-top:0;">Weekly Security Digest</h2>
+        <div style="display:flex;gap:24px;margin:16px 0;">
+            <div style="background:#161b22;padding:16px 20px;border-radius:8px;flex:1;text-align:center;">
+                <div style="font-size:28px;font-weight:bold;color:#00f3ff;">{avg_score}</div>
+                <div style="font-size:12px;color:#8b949e;">Avg Score</div>
+            </div>
+            <div style="background:#161b22;padding:16px 20px;border-radius:8px;flex:1;text-align:center;">
+                <div style="font-size:28px;font-weight:bold;color:#e6edf3;">{len(scans)}</div>
+                <div style="font-size:12px;color:#8b949e;">Scans This Week</div>
+            </div>
+        </div>
+        <p style="color:#8b949e;font-size:13px;">{trend_text}</p>
+
+        {f'<h3 style="color:#e6edf3;font-size:14px;margin-top:20px;">Vulnerability Summary</h3><table style="width:100%;border-collapse:collapse;background:#161b22;border-radius:8px;">{vuln_rows}</table>' if vuln_rows else ''}
+
+        <h3 style="color:#e6edf3;font-size:14px;margin-top:20px;">Recent Scans</h3>
+        <table style="width:100%;border-collapse:collapse;background:#161b22;border-radius:8px;">
+            <tr style="color:#8b949e;font-size:12px;"><th style="padding:8px 12px;text-align:left;">Target</th><th style="padding:8px 12px;">Score</th><th style="padding:8px 12px;">Grade</th></tr>
+            {scan_rows}
+        </table>
+
+        <p style="margin-top:20px;"><a href="https://www.trust-scan.me" style="display:inline-block;padding:10px 20px;background:#00f3ff;color:#0d1117;text-decoration:none;border-radius:6px;font-weight:600;">View Dashboard</a></p>
+        <p style="color:#484f58;font-size:11px;margin-top:24px;">You're receiving this because you enabled weekly digest. Manage settings on your dashboard.</p>
+    </div>
+    """
+
+    try:
+        async with httpx.AsyncClient(timeout=10) as client:
+            resp = await client.post(
+                "https://api.resend.com/emails",
+                headers={
+                    "Authorization": f"Bearer {resend_key}",
+                    "Content-Type": "application/json",
+                },
+                json={
+                    "from": "Trust Scanner <noreply@trust-scanner.dev>",
+                    "to": [email],
+                    "subject": subject,
+                    "html": html_body,
+                },
+            )
+            if resp.status_code < 300:
+                logger.info("weekly_digest_sent", recipient=email, user_id=user_id)
+            else:
+                logger.warning("weekly_digest_failed", status_code=resp.status_code, response=resp.text)
+    except Exception as e:
+        logger.error("weekly_digest_error", error=str(e))
+
+
 async def send_slack_notification(webhook_url: str, scan_result: dict) -> None:
     """Send Slack notification via incoming webhook."""
     scan_id = scan_result["scan_id"]

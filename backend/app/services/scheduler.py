@@ -130,14 +130,46 @@ async def check_and_run_due_scans() -> int:
     return count
 
 
+async def check_and_send_digests() -> int:
+    """Send weekly digests to users who have digest enabled. Should run Monday ~9 AM UTC."""
+    from app.services.notifier import send_weekly_digest
+
+    supabase = get_supabase_service()
+    users = await supabase.get_digest_enabled_users()
+
+    if not users:
+        return 0
+
+    count = 0
+    for user in users:
+        try:
+            await send_weekly_digest(user["digest_email"], user["id"])
+            count += 1
+        except Exception as e:
+            logger.error("digest_send_failed", user_id=user["id"], error=str(e))
+
+    return count
+
+
 async def scheduler_loop() -> None:
     """Background loop that checks for due scans every 60 seconds."""
     logger.info("scheduler_loop_started")
+    _last_digest_date: str | None = None
     while True:
         try:
             triggered = await check_and_run_due_scans()
             if triggered > 0:
                 logger.info("scheduler_triggered", count=triggered)
+
+            # Weekly digest: Monday between 9:00-9:01 UTC
+            now = datetime.utcnow()
+            today_str = now.strftime("%Y-%m-%d")
+            if now.weekday() == 0 and now.hour == 9 and now.minute == 0 and _last_digest_date != today_str:
+                _last_digest_date = today_str
+                sent = await check_and_send_digests()
+                if sent > 0:
+                    logger.info("weekly_digests_sent", count=sent)
+
         except Exception as e:
             logger.error("scheduler_loop_error", error=str(e))
         await asyncio.sleep(60)

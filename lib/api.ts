@@ -540,6 +540,33 @@ export async function createFixPR(
   });
 }
 
+// ==================== NOTIFICATION SETTINGS API ====================
+
+export interface NotificationSettings {
+  digest_enabled: boolean;
+  digest_email: string | null;
+  digest_frequency: string;
+}
+
+export async function getNotificationSettings(
+  authToken: string
+): Promise<NotificationSettings> {
+  return apiFetch<NotificationSettings>("/api/notifications/settings", {
+    headers: { Authorization: `Bearer ${authToken}` },
+  });
+}
+
+export async function updateNotificationSettings(
+  authToken: string,
+  settings: Partial<NotificationSettings>
+): Promise<NotificationSettings> {
+  return apiFetch<NotificationSettings>("/api/notifications/settings", {
+    method: "PUT",
+    headers: { Authorization: `Bearer ${authToken}` },
+    body: JSON.stringify(settings),
+  });
+}
+
 // ==================== BILLING API ====================
 
 /**

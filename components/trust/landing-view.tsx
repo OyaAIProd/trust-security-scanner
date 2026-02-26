@@ -10,11 +10,18 @@ import { Button } from "@/components/ui/button";
 import { validateUrl, validateGitHubUrl } from "@/lib/validators";
 import { AuthButton } from "@/components/trust/AuthButton";
 import { UpgradeModal } from "@/components/trust/UpgradeModal";
+import { NotificationToggle } from "@/components/trust/NotificationToggle";
 import type { SubscriptionState } from "@/lib/subscription";
 import { GridScan } from "@/components/trust/GridScan";
 import ShinyText from "@/components/ui/ShinyText";
 
 // Scan history is now stored server-side (DB) via user_id.
+
+interface NotificationProps {
+  permission: "default" | "granted" | "denied";
+  enabled: boolean;
+  onToggle: () => void;
+}
 
 interface LandingViewProps {
   onStartScan: (target: string) => void | Promise<void>;
@@ -22,9 +29,10 @@ interface LandingViewProps {
   onViewReport?: (scanId: string) => void;
   onViewRepoReport?: (scanId: string) => void;
   subscription: SubscriptionState;
+  notificationProps?: NotificationProps;
 }
 
-export function LandingView({ onStartScan, onStartRepoScan, subscription }: LandingViewProps) {
+export function LandingView({ onStartScan, onStartRepoScan, subscription, notificationProps }: LandingViewProps) {
   const [inputValue, setInputValue] = useState("");
   const [isFocused, setIsFocused] = useState(false);
   const [upgradeOpen, setUpgradeOpen] = useState(false);
@@ -114,6 +122,13 @@ export function LandingView({ onStartScan, onStartRepoScan, subscription }: Land
           transition={{ duration: 0.3, delay: 0.05 }}
           className="flex items-center gap-4"
         >
+          {notificationProps && (
+            <NotificationToggle
+              permission={notificationProps.permission}
+              enabled={notificationProps.enabled}
+              onToggle={notificationProps.onToggle}
+            />
+          )}
           <AuthButton initialUser={subscription.user} initialPlan={subscription.plan} />
           {subscription.plan !== "pro" && subscription.user && (
             <Button

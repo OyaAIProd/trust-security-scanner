@@ -967,6 +967,117 @@ async def check_secrets(code: str, filename: str = "") -> str:
 
 
 # ============================================================================
+# MCP Resources — Security Posture Context
+# ============================================================================
+
+@mcp.resource("trust://scans/latest")
+async def resource_latest_scan() -> str:
+    """Most recent scan result with score, grade, and vulnerability summary."""
+    ok, data = await _api_get("/api/scans/history")
+    if not ok:
+        return f"Unable to fetch scan history: {data}"
+
+    scans = data.get("scans", []) if isinstance(data, dict) else data if isinstance(data, list) else []
+    if not scans:
+        return "No scans found. Run a scan first with scan_and_wait() or scan_repo_and_wait()."
+
+    latest = scans[0]
+    scan_id = latest.get("scan_id", latest.get("id", ""))
+    target = latest.get("target_url", latest.get("repo_url", "unknown"))
+    score = latest.get("score", "N/A")
+    grade = latest.get("grade", "N/A")
+    status = latest.get("status", "unknown")
+    created = latest.get("created_at", "")
+    vuln_count = latest.get("vulnerability_count", latest.get("total_vulnerabilities", 0))
+
+    return (
+        f"Latest Scan\n"
+        f"Target: {target}\n"
+        f"Score: {score}/100 (Grade {grade})\n"
+        f"Vulnerabilities: {vuln_count}\n"
+        f"Status: {status}\n"
+        f"Date: {created}\n"
+        f"Scan ID: {scan_id}"
+    )
+
+
+@mcp.resource("trust://scans/history")
+async def resource_scan_history() -> str:
+    """Recent scan history (last 10 scans) with targets, scores, and grades."""
+    ok, data = await _api_get("/api/scans/history")
+    if not ok:
+        return f"Unable to fetch scan history: {data}"
+
+    scans = data.get("scans", []) if isinstance(data, dict) else data if isinstance(data, list) else []
+    if not scans:
+        return "No scan history found."
+
+    lines = [f"Scan History ({len(scans[:10])} most recent)\n"]
+    for i, s in enumerate(scans[:10], 1):
+        target = s.get("target_url", s.get("repo_url", "unknown"))
+        score = s.get("score", "N/A")
+        grade = s.get("grade", "-")
+        created = s.get("created_at", "")[:10]
+        scan_type = "repo" if s.get("repo_url") else "url"
+        lines.append(f"{i}. [{scan_type}] {target} — {score}/100 ({grade}) — {created}")
+
+    return "\n".join(lines)
+
+
+@mcp.resource("trust://security/posture")
+async def resource_security_posture() -> str:
+    """Aggregated security posture: average score, trend, common vulnerability types."""
+    ok, data = await _api_get("/api/scans/history")
+    if not ok:
+        return f"Unable to compute security posture: {data}"
+
+    scans = data.get("scans", []) if isinstance(data, dict) else data if isinstance(data, list) else []
+    if not scans:
+        return "No scan data available to compute security posture."
+
+    scores = [s["score"] for s in scans if isinstance(s.get("score"), (int, float))]
+    if not scores:
+        return "No scored scans found."
+
+    avg_score = sum(scores) / len(scores)
+
+    # Trend: compare first half vs second half
+    if len(scores) >= 4:
+        recent_half = scores[: len(scores) // 2]
+        older_half = scores[len(scores) // 2 :]
+        recent_avg = sum(recent_half) / len(recent_half)
+        older_avg = sum(older_half) / len(older_half)
+        diff = recent_avg - older_avg
+        if diff > 3:
+            trend = f"Improving (+{diff:.0f})"
+        elif diff < -3:
+            trend = f"Declining ({diff:.0f})"
+        else:
+            trend = "Stable"
+    else:
+        trend = "Not enough data"
+
+    # Grade distribution
+    grade_counts: dict[str, int] = {}
+    for s in scans:
+        g = s.get("grade", "?")
+        grade_counts[g] = grade_counts.get(g, 0) + 1
+    grade_summary = ", ".join(f"{g}: {c}" for g, c in sorted(grade_counts.items()))
+
+    lines = [
+        "Security Posture Summary",
+        f"Total scans: {len(scans)}",
+        f"Average score: {avg_score:.0f}/100",
+        f"Trend: {trend}",
+        f"Grade distribution: {grade_summary}",
+        f"Best score: {max(scores)}/100",
+        f"Worst score: {min(scores)}/100",
+    ]
+
+    return "\n".join(lines)
+
+
+# ============================================================================
 # Entry point
 # ============================================================================
 
@@ -977,4 +1088,5 @@ if __name__ == "__main__":
     print(f"Tools: scan_and_wait, scan_url, get_scan_result, "
           f"scan_repo_and_wait, scan_repo, get_repo_scan_result, "
           f"get_fix_plan, analyze_code_security, check_secrets")
+    print(f"Resources: trust://scans/latest, trust://scans/history, trust://security/posture")
     mcp.run(transport="streamable-http")

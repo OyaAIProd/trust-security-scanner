@@ -782,6 +782,46 @@ class SupabaseService:
         )
         return True
 
+    # ==================== NOTIFICATION SETTINGS ====================
+
+    async def get_notification_settings(self, user_id: str) -> dict:
+        """Get user's notification preferences."""
+        result = await asyncio.to_thread(
+            lambda: self.client.table("users")
+            .select("digest_enabled, digest_email, digest_frequency")
+            .eq("id", user_id)
+            .execute()
+        )
+        if result.data:
+            return result.data[0]
+        return {"digest_enabled": False, "digest_email": None, "digest_frequency": "weekly"}
+
+    async def update_notification_settings(self, user_id: str, settings: dict) -> dict:
+        """Update user's notification preferences."""
+        allowed = {"digest_enabled", "digest_email", "digest_frequency"}
+        update_data = {k: v for k, v in settings.items() if k in allowed}
+        update_data["updated_at"] = datetime.utcnow().isoformat()
+        result = await asyncio.to_thread(
+            lambda: self.client.table("users")
+            .update(update_data)
+            .eq("id", user_id)
+            .execute()
+        )
+        if result.data:
+            return result.data[0]
+        raise Exception(f"Failed to update notification settings for {user_id}")
+
+    async def get_digest_enabled_users(self) -> list[dict]:
+        """Get all users with digest enabled."""
+        result = await asyncio.to_thread(
+            lambda: self.client.table("users")
+            .select("id, digest_email, digest_frequency")
+            .eq("digest_enabled", True)
+            .not_.is_("digest_email", "null")
+            .execute()
+        )
+        return result.data or []
+
     # ==================== UTILITY ====================
 
     def calculate_summary(self, vulnerabilities: list[dict]) -> VulnerabilitySummary:
