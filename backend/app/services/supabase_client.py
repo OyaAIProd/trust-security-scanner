@@ -862,17 +862,28 @@ class SupabaseService:
         )
         return bool(result.data)
 
-    async def get_push_subscriptions(self, user_id: str) -> list[dict]:
+    async def get_push_subscriptions(self, user_id: str | None) -> list[dict]:
         """Get all push subscriptions for a user.
+
+        If user_id is provided, fetches subscriptions linked to that user.
+        If user_id is None, fetches anonymous (unlinked) subscriptions.
 
         Returns list of dicts with endpoint, p256dh, auth_key.
         """
-        result = await asyncio.to_thread(
-            lambda: self.client.table("push_subscriptions")
-            .select("endpoint, p256dh, auth_key")
-            .eq("user_id", user_id)
-            .execute()
-        )
+        if user_id:
+            result = await asyncio.to_thread(
+                lambda: self.client.table("push_subscriptions")
+                .select("endpoint, p256dh, auth_key")
+                .eq("user_id", user_id)
+                .execute()
+            )
+        else:
+            result = await asyncio.to_thread(
+                lambda: self.client.table("push_subscriptions")
+                .select("endpoint, p256dh, auth_key")
+                .is_("user_id", "null")
+                .execute()
+            )
         return result.data or []
 
     async def get_push_subscription_by_endpoint(self, endpoint: str) -> dict | None:

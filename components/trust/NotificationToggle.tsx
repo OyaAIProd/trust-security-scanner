@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useCallback, useRef } from "react";
 import { Bell, BellRing, BellOff } from "lucide-react";
+import { createClient } from "@/lib/supabase";
 
 type PermissionState = "default" | "granted" | "denied";
 
@@ -24,12 +25,27 @@ function urlBase64ToUint8Array(base64String: string): Uint8Array<ArrayBuffer> {
   return outputArray;
 }
 
-/** Send push subscription to backend */
+/** Get Supabase access token if user is logged in */
+async function getAuthToken(): Promise<string | null> {
+  try {
+    const supabase = createClient();
+    const { data: { session } } = await supabase.auth.getSession();
+    return session?.access_token ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/** Send push subscription to backend (with auth if available) */
 async function sendSubscriptionToBackend(subscription: PushSubscription): Promise<void> {
   const keys = subscription.toJSON().keys;
+  const token = await getAuthToken();
+  const headers: Record<string, string> = { "Content-Type": "application/json" };
+  if (token) headers["Authorization"] = `Bearer ${token}`;
+
   await fetch(`${API_URL}/api/push/subscribe`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers,
     body: JSON.stringify({
       endpoint: subscription.endpoint,
       keys: {
@@ -78,6 +94,8 @@ export function useNotifications() {
       .then((existingSubscription) => {
         if (existingSubscription && storedEnabled) {
           setEnabled(true);
+          // Re-sync subscription with backend to ensure user_id is linked
+          sendSubscriptionToBackend(existingSubscription).catch(() => {});
         } else if (!existingSubscription && storedEnabled) {
           // localStorage says enabled, but no subscription exists (user cleared data, etc.)
           // Reset localStorage to match reality
