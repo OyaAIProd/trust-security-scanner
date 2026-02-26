@@ -54,6 +54,7 @@ export function ClientApp() {
   const [repoScanResult, setRepoScanResult] = useState<RepoScanResult | null>(null);
   const [checkoutMessage, setCheckoutMessage] = useState<string | null>(null);
   const [upgradeOpen, setUpgradeOpen] = useState(false);
+  const [skipTransition, setSkipTransition] = useState(false);
   const subscription = useSubscription();
 
   const handleStartScan = async (target: string) => {
@@ -122,6 +123,7 @@ export function ClientApp() {
 
   const handleNewScan = () => {
     // Reset state for new scan
+    setSkipTransition(true);
     setScanId(null);
     setScanResult(null);
     setScanError(null);
@@ -185,14 +187,14 @@ export function ClientApp() {
       <div className="fixed bottom-0 right-1/4 w-[500px] h-[500px] bg-neon-cyan/3 rounded-full blur-[60px] pointer-events-none" style={{ transform: 'translateZ(0)' }} />
 
       <LazyMotion features={domAnimation}>
-        <AnimatePresence mode="wait">
+        <AnimatePresence mode="wait" onExitComplete={() => { if (skipTransition) setSkipTransition(false); }}>
           {appState === "landing" && (
             <m.div
               key="landing"
-              initial={{ opacity: 0 }}
+              initial={skipTransition ? false : { opacity: 0 }}
               animate={{ opacity: 1 }}
-              exit={{ opacity: 0, y: -20 }}
-              transition={{ duration: 0.4 }}
+              exit={skipTransition ? { opacity: 0 } : { opacity: 0, y: -20 }}
+              transition={{ duration: skipTransition ? 0 : 0.4 }}
             >
               <LandingView onStartScan={handleStartScan} onStartRepoScan={handleStartRepoScan} onViewReport={handleViewReport} onViewRepoReport={handleViewRepoReport} subscription={subscription} />
             </m.div>
@@ -203,8 +205,8 @@ export function ClientApp() {
               key="scanning"
               initial={{ opacity: 0, scale: 0.95 }}
               animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 1.05 }}
-              transition={{ duration: 0.4 }}
+              exit={skipTransition ? { opacity: 0 } : { opacity: 0, scale: 1.05 }}
+              transition={{ duration: skipTransition ? 0 : 0.4 }}
             >
               <ScanningView
                 target={scanTarget}
@@ -223,8 +225,8 @@ export function ClientApp() {
               key="dashboard"
               initial={{ opacity: 0, y: 20 }}
               animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -20 }}
-              transition={{ duration: 0.4 }}
+              exit={skipTransition ? { opacity: 0 } : { opacity: 0, y: -20 }}
+              transition={{ duration: skipTransition ? 0 : 0.4 }}
             >
               <DashboardView
                 scanResult={scanResult}
@@ -242,8 +244,8 @@ export function ClientApp() {
               key="mcp"
               initial={{ opacity: 0, x: 20 }}
               animate={{ opacity: 1, x: 0 }}
-              exit={{ opacity: 0, x: -20 }}
-              transition={{ duration: 0.4 }}
+              exit={skipTransition ? { opacity: 0 } : { opacity: 0, x: -20 }}
+              transition={{ duration: skipTransition ? 0 : 0.4 }}
             >
               <MCPView onNavigate={(s) => handleNavigate(s as AppState)} />
             </m.div>
