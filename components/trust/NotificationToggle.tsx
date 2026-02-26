@@ -6,57 +6,153 @@ import { Bell, BellRing, BellOff } from "lucide-react";
 type PermissionState = "default" | "granted" | "denied";
 
 const STORAGE_KEY = "trust-notifications-enabled";
+const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8080";
+const VAPID_PUBLIC_KEY =
+  process.env.NEXT_PUBLIC_VAPID_KEY ||
+  "BK7MUPZL_rNyhIzhuFRh4oox7zEKJqSqvEwV7kFMhyx_Jry6wK-UoRzKuPpMd4Cy3q3LLuvdwhYk92FGOzemQpg";
+
+/** Convert a URL-safe base64 VAPID key to a Uint8Array for pushManager.subscribe */
+function urlBase64ToUint8Array(base64String: string): Uint8Array<ArrayBuffer> {
+  const padding = "=".repeat((4 - (base64String.length % 4)) % 4);
+  const base64 = (base64String + padding).replace(/-/g, "+").replace(/_/g, "/");
+  const rawData = atob(base64);
+  const buffer = new ArrayBuffer(rawData.length);
+  const outputArray = new Uint8Array(buffer);
+  for (let i = 0; i < rawData.length; i++) {
+    outputArray[i] = rawData.charCodeAt(i);
+  }
+  return outputArray;
+}
+
+/** Send push subscription to backend */
+async function sendSubscriptionToBackend(subscription: PushSubscription): Promise<void> {
+  const keys = subscription.toJSON().keys;
+  await fetch(`${API_URL}/api/push/subscribe`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      endpoint: subscription.endpoint,
+      keys: {
+        p256dh: keys?.p256dh || "",
+        auth: keys?.auth || "",
+      },
+    }),
+  });
+}
+
+/** Remove push subscription from backend */
+async function removeSubscriptionFromBackend(endpoint: string): Promise<void> {
+  await fetch(`${API_URL}/api/push/subscribe`, {
+    method: "DELETE",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ endpoint }),
+  });
+}
 
 export function useNotifications() {
   const [permission, setPermission] = useState<PermissionState>("default");
   const [enabled, setEnabled] = useState(false);
+  const swRegistrationRef = useRef<ServiceWorkerRegistration | null>(null);
 
+  // On mount: check support, register SW, sync permission state
   useEffect(() => {
-    if (typeof window === "undefined" || !("Notification" in window)) return;
-    setPermission(Notification.permission as PermissionState);
-    setEnabled(localStorage.getItem(STORAGE_KEY) === "true");
+    if (typeof window === "undefined") return;
+    if (!("serviceWorker" in navigator) || !("PushManager" in window)) return;
+
+    // Sync permission state from Notification API
+    if ("Notification" in window) {
+      setPermission(Notification.permission as PermissionState);
+    }
+
+    // Read localStorage toggle state
+    const storedEnabled = localStorage.getItem(STORAGE_KEY) === "true";
+
+    // Register service worker and check existing subscription
+    navigator.serviceWorker
+      .register("/sw.js")
+      .then((registration) => {
+        swRegistrationRef.current = registration;
+
+        return registration.pushManager.getSubscription();
+      })
+      .then((existingSubscription) => {
+        if (existingSubscription && storedEnabled) {
+          setEnabled(true);
+        } else if (!existingSubscription && storedEnabled) {
+          // localStorage says enabled, but no subscription exists (user cleared data, etc.)
+          // Reset localStorage to match reality
+          localStorage.setItem(STORAGE_KEY, "false");
+          setEnabled(false);
+        } else {
+          setEnabled(false);
+        }
+      })
+      .catch((err) => {
+        console.warn("Service worker registration failed:", err);
+      });
   }, []);
 
   const requestPermission = useCallback(async () => {
-    if (typeof window === "undefined" || !("Notification" in window)) return;
+    if (typeof window === "undefined") return;
+    if (!("serviceWorker" in navigator) || !("PushManager" in window)) return;
+
+    const registration = swRegistrationRef.current;
+    if (!registration) return;
+
+    // If already granted, toggle on/off
     if (Notification.permission === "granted") {
-      const next = !enabled;
-      setEnabled(next);
-      localStorage.setItem(STORAGE_KEY, String(next));
+      if (enabled) {
+        // Disable: unsubscribe from push
+        try {
+          const subscription = await registration.pushManager.getSubscription();
+          if (subscription) {
+            const endpoint = subscription.endpoint;
+            await subscription.unsubscribe();
+            await removeSubscriptionFromBackend(endpoint).catch(() => {});
+          }
+        } catch (err) {
+          console.warn("Failed to unsubscribe:", err);
+        }
+        setEnabled(false);
+        localStorage.setItem(STORAGE_KEY, "false");
+        return;
+      }
+
+      // Enable: subscribe to push
+      try {
+        const subscription = await registration.pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey: urlBase64ToUint8Array(VAPID_PUBLIC_KEY),
+        });
+        await sendSubscriptionToBackend(subscription);
+        setEnabled(true);
+        localStorage.setItem(STORAGE_KEY, "true");
+      } catch (err) {
+        console.warn("Failed to subscribe to push:", err);
+      }
       return;
     }
+
+    // First time: request permission
     const result = await Notification.requestPermission();
     setPermission(result as PermissionState);
+
     if (result === "granted") {
-      setEnabled(true);
-      localStorage.setItem(STORAGE_KEY, "true");
+      try {
+        const subscription = await registration.pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey: urlBase64ToUint8Array(VAPID_PUBLIC_KEY),
+        });
+        await sendSubscriptionToBackend(subscription);
+        setEnabled(true);
+        localStorage.setItem(STORAGE_KEY, "true");
+      } catch (err) {
+        console.warn("Failed to subscribe to push after permission grant:", err);
+      }
     }
   }, [enabled]);
 
-  const sendNotification = useCallback(
-    (title: string, options?: NotificationOptions) => {
-      if (
-        typeof window === "undefined" ||
-        !("Notification" in window) ||
-        !enabled ||
-        Notification.permission !== "granted"
-      )
-        return;
-      if (document.visibilityState !== "hidden") return;
-      const n = new Notification(title, {
-        icon: "/icon.svg",
-        badge: "/icon.svg",
-        ...options,
-      });
-      n.onclick = () => {
-        window.focus();
-        n.close();
-      };
-    },
-    [enabled]
-  );
-
-  return { permission, enabled, requestPermission, sendNotification };
+  return { permission, enabled, requestPermission };
 }
 
 interface NotificationToggleProps {

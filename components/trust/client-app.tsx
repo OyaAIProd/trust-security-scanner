@@ -57,7 +57,7 @@ export function ClientApp() {
   const [upgradeOpen, setUpgradeOpen] = useState(false);
   const [skipTransition, setSkipTransition] = useState(false);
   const subscription = useSubscription();
-  const { permission, enabled, requestPermission, sendNotification } = useNotifications();
+  const { permission, enabled, requestPermission } = useNotifications();
 
   const handleStartScan = async (target: string) => {
     if (subscription.plan === "free" && subscription.firstScanUsed) {
@@ -112,11 +112,7 @@ export function ClientApp() {
     if (result.scan_id) {
       window.history.pushState(null, "", `/report/${result.scan_id}`);
     }
-    const score = "score" in result ? result.score : undefined;
-    const grade = "grade" in result ? result.grade : undefined;
-    sendNotification("Trust Security — Scan Complete", {
-      body: `${scanTarget} — Score: ${score ?? "N/A"} (${grade ?? "-"})`,
-    });
+    // Push notifications are now sent server-side via Web Push
   };
 
   const handleScanError = (error: string) => {

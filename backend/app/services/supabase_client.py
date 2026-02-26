@@ -822,6 +822,70 @@ class SupabaseService:
         )
         return result.data or []
 
+    # ==================== PUSH SUBSCRIPTIONS ====================
+
+    async def save_push_subscription(
+        self,
+        user_id: str | None,
+        endpoint: str,
+        p256dh: str,
+        auth_key: str,
+    ) -> dict:
+        """Upsert a Web Push subscription by endpoint.
+
+        If the endpoint already exists, update keys, user_id, and updated_at.
+        user_id can be None for anonymous (non-logged-in) subscriptions.
+        """
+        data = {
+            "endpoint": endpoint,
+            "p256dh": p256dh,
+            "auth_key": auth_key,
+            "user_id": user_id,
+            "updated_at": datetime.utcnow().isoformat(),
+        }
+        result = await asyncio.to_thread(
+            lambda: self.client.table("push_subscriptions")
+            .upsert(data, on_conflict="endpoint")
+            .execute()
+        )
+        if result.data:
+            return result.data[0]
+        raise Exception("Failed to save push subscription")
+
+    async def delete_push_subscription(self, endpoint: str) -> bool:
+        """Delete a push subscription by endpoint."""
+        result = await asyncio.to_thread(
+            lambda: self.client.table("push_subscriptions")
+            .delete()
+            .eq("endpoint", endpoint)
+            .execute()
+        )
+        return bool(result.data)
+
+    async def get_push_subscriptions(self, user_id: str) -> list[dict]:
+        """Get all push subscriptions for a user.
+
+        Returns list of dicts with endpoint, p256dh, auth_key.
+        """
+        result = await asyncio.to_thread(
+            lambda: self.client.table("push_subscriptions")
+            .select("endpoint, p256dh, auth_key")
+            .eq("user_id", user_id)
+            .execute()
+        )
+        return result.data or []
+
+    async def get_push_subscription_by_endpoint(self, endpoint: str) -> dict | None:
+        """Get a single push subscription by endpoint."""
+        result = await asyncio.to_thread(
+            lambda: self.client.table("push_subscriptions")
+            .select("endpoint, p256dh, auth_key, user_id")
+            .eq("endpoint", endpoint)
+            .maybe_single()
+            .execute()
+        )
+        return result.data
+
     # ==================== UTILITY ====================
 
     def calculate_summary(self, vulnerabilities: list[dict]) -> VulnerabilitySummary:

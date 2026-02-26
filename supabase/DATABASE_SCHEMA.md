@@ -8,7 +8,7 @@
 
 ## Overview
 
-Trust uses 4 main tables to store security scan data, vulnerability analysis, AI cache, and trust badges.
+Trust uses 5 main tables to store security scan data, vulnerability analysis, AI cache, trust badges, and push notification subscriptions.
 
 ```
 ┌─────────────┐       ┌──────────────────┐
@@ -19,6 +19,10 @@ Trust uses 4 main tables to store security scan data, vulnerability analysis, AI
 ┌─────────────┐       ┌──────────────────┐
 │trust_badges │       │    ai_cache      │
 └─────────────┘       └──────────────────┘
+
+┌──────────────────────┐
+│ push_subscriptions   │──── auth.users (optional)
+└──────────────────────┘
 ```
 
 ---
@@ -146,6 +150,32 @@ Trust badges issued for completed scans.
 
 **Foreign Key:**
 - `trust_badges_scan_id_fkey`: `scan_id` → `scans.id` (ON DELETE CASCADE)
+
+---
+
+### 5. `push_subscriptions`
+
+Web Push notification subscriptions for browser push. Supports both authenticated and anonymous users.
+
+| Column | Type | Default | Nullable | Description |
+|--------|------|---------|----------|-------------|
+| `id` | `UUID` | `gen_random_uuid()` | NO | Primary key |
+| `user_id` | `UUID` | - | YES | Foreign key -> `auth.users.id` (NULL for anonymous) |
+| `endpoint` | `TEXT` | - | NO | Push service endpoint URL (unique) |
+| `p256dh` | `TEXT` | - | NO | Client public key for encryption |
+| `auth_key` | `TEXT` | - | NO | Client auth secret |
+| `created_at` | `TIMESTAMPTZ` | `NOW()` | YES | Subscription creation time |
+| `updated_at` | `TIMESTAMPTZ` | `NOW()` | YES | Last update time |
+
+**Indexes:**
+- `idx_push_subscriptions_user_id` on `user_id`
+- `idx_push_subscriptions_endpoint` on `endpoint`
+
+**Foreign Key:**
+- `push_subscriptions_user_id_fkey`: `user_id` -> `auth.users.id` (ON DELETE CASCADE)
+
+**RLS:**
+- Row Level Security enabled. Service role has full access.
 
 ---
 

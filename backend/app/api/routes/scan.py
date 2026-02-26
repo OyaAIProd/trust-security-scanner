@@ -195,7 +195,8 @@ async def start_scan(
         run_scan_background,
         scan["id"],
         target_url,
-        request.scan_mode
+        request.scan_mode,
+        user_id=user_id,
     )
 
     return ScanStartResponse(
@@ -760,7 +761,8 @@ async def get_scan_status(scan_id: str):
 async def run_scan_background(
     scan_id: str,
     target_url: str,
-    scan_mode: ScanMode
+    scan_mode: ScanMode,
+    user_id: str = None,
 ):
     """Background task to run Nuclei scan"""
     supabase = get_supabase_service()
@@ -798,6 +800,16 @@ async def run_scan_background(
             summary=summary_data,
             completed_at=datetime.utcnow().isoformat()
         )
+
+        # Send Web Push notification
+        try:
+            from app.services.notifier import send_scan_complete_push
+            await send_scan_complete_push(
+                scan_id, target_url, score, grade,
+                user_id=user_id,
+            )
+        except Exception as push_err:
+            logger.warning("push_notification_failed", scan_id=scan_id, error=str(push_err))
 
     except Exception as e:
         # Update scan as failed

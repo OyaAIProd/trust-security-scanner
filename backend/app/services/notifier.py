@@ -1,7 +1,9 @@
 """
 Trust Backend - Notification Service
-Sends scan result notifications via email (Resend) and Slack webhook.
+Sends scan result notifications via email (Resend), Slack webhook, and Web Push.
 """
+
+import json
 
 import httpx
 
@@ -11,7 +13,7 @@ from app.logging_config import get_logger
 logger = get_logger(__name__)
 
 # Frontend report URL base
-REPORT_BASE_URL = "https://trust-scanner.vercel.app/report"
+REPORT_BASE_URL = "https://www.trust-scan.me/report"
 
 
 async def send_notifications(schedule: dict, scan_result: dict) -> None:
@@ -292,3 +294,136 @@ async def send_slack_notification(webhook_url: str, scan_result: dict) -> None:
                 logger.warning("slack_send_failed", status_code=resp.status_code, response=resp.text)
     except Exception as e:
         logger.error("slack_notification_error", error=str(e))
+
+
+# ==================== WEB PUSH ====================
+
+
+async def send_push_notification(
+    subscription_info: dict, title: str, body: str, url: str = ""
+) -> bool:
+    """
+    Send a Web Push notification using pywebpush.
+
+    Args:
+        subscription_info: dict with endpoint, keys.p256dh, keys.auth
+        title: Notification title
+        body: Notification body text
+        url: URL to open when notification is clicked
+
+    Returns:
+        True if sent successfully, False otherwise.
+    """
+    settings = get_settings()
+    if not settings.vapid_private_key:
+        logger.info("push_notification_skipped", reason="VAPID_PRIVATE_KEY not configured")
+        return False
+
+    try:
+        from pywebpush import webpush, WebPushException
+
+        payload = json.dumps({
+            "title": title,
+            "body": body,
+            "url": url,
+            "icon": "/icon.svg",
+        })
+
+        webpush(
+            subscription_info=subscription_info,
+            data=payload,
+            vapid_private_key=settings.vapid_private_key,
+            vapid_claims={"sub": settings.vapid_email},
+        )
+        logger.info("push_notification_sent", endpoint=subscription_info.get("endpoint", "")[:60])
+        return True
+
+    except Exception as e:
+        error_str = str(e)
+        # 410 Gone means subscription expired — caller should delete it
+        if "410" in error_str or "Gone" in error_str:
+            logger.info("push_subscription_expired", endpoint=subscription_info.get("endpoint", "")[:60])
+            # Delete expired subscription
+            try:
+                from app.services.supabase_client import get_supabase_service
+                supabase = get_supabase_service()
+                await supabase.delete_push_subscription(
+                    endpoint=subscription_info.get("endpoint", "")
+                )
+            except Exception as del_err:
+                logger.warning("push_subscription_cleanup_failed", error=str(del_err))
+            return False
+
+        # 404 also means the subscription is no longer valid
+        if "404" in error_str:
+            logger.info("push_subscription_not_found", endpoint=subscription_info.get("endpoint", "")[:60])
+            try:
+                from app.services.supabase_client import get_supabase_service
+                supabase = get_supabase_service()
+                await supabase.delete_push_subscription(
+                    endpoint=subscription_info.get("endpoint", "")
+                )
+            except Exception as del_err:
+                logger.warning("push_subscription_cleanup_failed", error=str(del_err))
+            return False
+
+        logger.error("push_notification_error", error=error_str)
+        return False
+
+
+async def send_scan_complete_push(
+    scan_id: str,
+    target_url: str,
+    score: int,
+    grade: str,
+    user_id: str = None,
+) -> int:
+    """
+    Send Web Push notifications for a completed scan.
+
+    Fetches all push subscriptions for the user (or anonymous ones)
+    and sends a notification to each.
+
+    Returns:
+        Number of notifications successfully sent.
+    """
+    from app.services.supabase_client import get_supabase_service
+
+    supabase = get_supabase_service()
+
+    try:
+        subscriptions = await supabase.get_push_subscriptions(user_id=user_id)
+    except Exception as e:
+        logger.error("push_subscriptions_fetch_failed", error=str(e), user_id=user_id)
+        return 0
+
+    if not subscriptions:
+        return 0
+
+    title = "Trust Security \u2014 Scan Complete"
+    body = f"{target_url} \u2014 Score: {score} ({grade})"
+    report_url = f"{REPORT_BASE_URL}/{scan_id}"
+
+    sent_count = 0
+    for sub in subscriptions:
+        subscription_info = {
+            "endpoint": sub["endpoint"],
+            "keys": {
+                "p256dh": sub["p256dh"],
+                "auth": sub["auth_key"],
+            },
+        }
+        success = await send_push_notification(subscription_info, title, body, url=report_url)
+        if success:
+            sent_count += 1
+
+    if sent_count > 0:
+        logger.info(
+            "scan_complete_push_sent",
+            scan_id=scan_id,
+            user_id=user_id,
+            sent=sent_count,
+            total=len(subscriptions),
+        )
+
+    return sent_count

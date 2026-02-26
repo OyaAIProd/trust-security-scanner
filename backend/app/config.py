@@ -62,6 +62,11 @@ class Settings(BaseSettings):
     paddle_price_yearly: str = ""    # pri_xxx
     paddle_discount_id: str = ""     # dsc_xxx (LAUNCH2026 오픈 이벤트 할인 ID)
 
+    # Web Push (VAPID)
+    vapid_private_key: str = ""
+    vapid_public_key: str = ""
+    vapid_email: str = "mailto:contact@trust-scan.me"
+
     # Admin
     admin_secret: str = ""
 
