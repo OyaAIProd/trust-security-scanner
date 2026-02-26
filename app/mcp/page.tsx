@@ -8,7 +8,7 @@ export const metadata: Metadata = {
   openGraph: {
     title: "Trust MCP Server — Security Scanning for AI IDEs",
     description:
-      "8 security tools for Claude, Cursor, and MCP-compatible AI agents. URL scanning, repo scanning, and code analysis — no installation required.",
+      "9 security tools + 3 context resources for Claude, Cursor, and MCP-compatible AI agents. URL scanning, repo scanning, code analysis, and security posture — no installation required.",
     url: "https://trust-scan.me/mcp",
   },
   alternates: {

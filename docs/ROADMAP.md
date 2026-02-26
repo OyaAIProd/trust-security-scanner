@@ -124,7 +124,7 @@ f938f89 V1.7: i18n Hardening - enforce English AI responses + cache invalidation
 - 프론트 히스토리 페이지 (트렌드 차트 + 테이블 뷰)
 - Resend API 기반 개별 스캔 이메일 알림
 - Slack incoming webhook 알림
-**참고**: 주간 다이제스트 집계 및 사용자 알림 설정 UI는 미완성
+**참고**: 주간 다이제스트 집계 및 사용자 알림 설정 UI는 V2.11에서 완성
 
 ## V2.7 - GitHub Action for CI/CD ✅
 **작업**: CI/CD 파이프라인에서 자동 보안 스캔을 위한 GitHub Action 구현
@@ -147,10 +147,37 @@ f938f89 V1.7: i18n Hardening - enforce English AI responses + cache invalidation
 - 프론트 스케줄 관리 UI (생성/목록/삭제)
 **기대효과**: 상시 보안 모니터링. 취약점 조기 탐지로 사고 예방
 
+## V2.9 - MCP Resources ✅
+**작업**: MCP 서버에 리소스 3종 추가 — AI IDE가 보안 상태를 컨텍스트로 자동 읽기
+**파일**: `mcp-server/server.py`, `components/trust/mcp-view.tsx`
+**주요 변경**:
+- `trust://scans/latest` — 최신 스캔 결과 (점수, 등급, 취약점 수)
+- `trust://scans/history` — 최근 10개 스캔 히스토리
+- `trust://security/posture` — 보안 상태 요약 (평균 점수, 트렌드, 등급 분포)
+- MCP 가이드 페이지에 Resources 카테고리 + How to Use 섹션 추가
+**기대효과**: AI 에이전트가 코딩 중 보안 상태를 자동 인지. 컨텍스트 기반 보안 조언 가능
+
+## V2.10 - Browser Notifications ✅
+**작업**: 스캔 완료 시 브라우저 Notification API 알림
+**파일**: `components/trust/NotificationToggle.tsx`, `components/trust/client-app.tsx`, `components/trust/landing-view.tsx`
+**주요 변경**:
+- `useNotifications()` 커스텀 훅 (권한 관리, localStorage 저장, 탭 비활성 시만 발송)
+- 헤더에 벨 아이콘 토글 (granted/denied/default 3상태)
+- 스캔 완료 시 점수/등급/타겟 정보 포함 알림
+**기대효과**: 장시간 스캔 중 다른 작업 가능. 완료 즉시 인지
+
+## V2.11 - Weekly Email Digest ✅
+**작업**: 주간 보안 다이제스트 이메일 + 사용자 알림 설정 UI
+**파일**: `backend/app/services/notifier.py`, `backend/app/services/scheduler.py`, `backend/app/api/routes/notifications.py`, `components/trust/dashboard/DigestSection.tsx`
+**주요 변경**:
+- `send_weekly_digest()` — 7일간 스캔 집계, 점수 트렌드, 취약점 분류, 다크 테마 HTML 이메일
+- 스케줄러에 월요일 9AM UTC 다이제스트 발송 통합
+- `GET/PUT /api/notifications/settings` 엔드포인트
+- 대시보드 DigestSection UI (토글 + 이메일 입력 + 저장)
+- DB 마이그레이션: users 테이블에 digest_enabled, digest_email, digest_frequency 컬럼
+**기대효과**: 주간 보안 현황 자동 리포트. 지속적 보안 인지 유도
+
 ---
 
 ## Next Steps (Future)
-- V2.4: MCP Resources (scan history, project security posture를 MCP 리소스로 노출)
-- V2.5: 스캔 완료 알림 (브라우저 Notification API, Service Worker push, 모바일 앱 알림 검토)
-- V2.6.1: Email digest 고도화 (주간 다이제스트 집계, 사용자별 알림 주기 설정 UI)
 - V3.0: Team Plan ($29/seat) for startup teams

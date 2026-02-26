@@ -22,6 +22,8 @@ import {
   FolderGit2,
   Search,
   Wrench,
+  Database,
+  MessageSquare,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
@@ -159,6 +161,29 @@ const toolCategories = [
         name: "get_fix_plan",
         description: "Get a structured fix plan with before/after code for scan vulnerabilities",
         example: '"Get fix plan for scan abc-123"',
+      },
+    ],
+  },
+  {
+    title: "Resources (Context)",
+    icon: Database,
+    tools: [
+      {
+        name: "trust://scans/latest",
+        description: "Read your most recent scan result — score, grade, vulnerability count",
+        example: "Auto-loaded as context by AI agents",
+        badge: "New",
+      },
+      {
+        name: "trust://scans/history",
+        description: "Last 10 scan results with targets, scores, and dates",
+        example: "Auto-loaded as context by AI agents",
+        badge: "New",
+      },
+      {
+        name: "trust://security/posture",
+        description: "Aggregated security posture — avg score, trend, grade distribution",
+        example: "Auto-loaded as context by AI agents",
         badge: "New",
       },
     ],
@@ -206,7 +231,7 @@ export function MCPView({ onNavigate }: MCPViewProps) {
           <Shield className="w-6 h-6 text-neon-cyan" />
           <span className="font-semibold text-foreground">Trust MCP Server</span>
           <span className="px-2 py-1 text-xs rounded-full bg-neon-cyan/10 text-neon-cyan border border-neon-cyan/30 font-mono">
-            v2.0
+            v2.1
           </span>
           <span className="px-2 py-1 text-xs rounded-full bg-green-400/10 text-green-400 border border-green-400/30">
             Available
@@ -247,7 +272,7 @@ export function MCPView({ onNavigate }: MCPViewProps) {
               </div>
               <div>
                 <h2 className="text-lg font-semibold text-foreground">No Installation Required</h2>
-                <p className="text-sm text-muted-foreground">HTTP transport - just add the URL to your config. 9 tools available instantly.</p>
+                <p className="text-sm text-muted-foreground">HTTP transport - just add the URL to your config. 9 tools + 3 resources available instantly.</p>
               </div>
             </div>
           </div>
@@ -340,8 +365,8 @@ export function MCPView({ onNavigate }: MCPViewProps) {
           <div className="glass rounded-2xl p-6 mb-8">
             <h2 className="text-lg font-semibold text-foreground mb-6 flex items-center gap-2">
               <Sparkles className="w-5 h-5 text-neon-cyan" />
-              Available Tools
-              <span className="text-xs text-muted-foreground font-normal ml-2">9 tools</span>
+              Available Tools & Resources
+              <span className="text-xs text-muted-foreground font-normal ml-2">9 tools + 3 resources</span>
             </h2>
 
             <div className="space-y-8">
@@ -375,6 +400,85 @@ export function MCPView({ onNavigate }: MCPViewProps) {
                   </div>
                 );
               })}
+            </div>
+          </div>
+
+          {/* Usage Examples */}
+          <div className="glass rounded-2xl p-6 mb-8">
+            <h2 className="text-lg font-semibold text-foreground mb-6 flex items-center gap-2">
+              <MessageSquare className="w-5 h-5 text-neon-cyan" />
+              How to Use
+            </h2>
+
+            <div className="space-y-6">
+              {/* Example 1 */}
+              <div className="bg-secondary/30 rounded-xl p-5 border border-border/50">
+                <h3 className="text-sm font-semibold text-neon-cyan mb-2">Scan a live website</h3>
+                <div className="bg-[#0a0a0f] rounded-lg p-3 font-mono text-sm text-foreground/80 mb-3">
+                  &quot;Scan https://my-app.com for security vulnerabilities&quot;
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  Trust sends 5,000+ real HTTP requests to detect live vulnerabilities (SQLi, XSS, misconfigurations). Returns a score, grade, and AI-analyzed fix suggestions.
+                </p>
+              </div>
+
+              {/* Example 2 */}
+              <div className="bg-secondary/30 rounded-xl p-5 border border-border/50">
+                <h3 className="text-sm font-semibold text-neon-cyan mb-2">Scan a GitHub repo</h3>
+                <div className="bg-[#0a0a0f] rounded-lg p-3 font-mono text-sm text-foreground/80 mb-3">
+                  &quot;Check owner/repo for exposed secrets and vulnerable dependencies&quot;
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  Clones the repo and runs SAST + secret detection + SCA across every file. Finds API keys, hardcoded passwords, and known CVEs in packages.
+                </p>
+              </div>
+
+              {/* Example 3 */}
+              <div className="bg-secondary/30 rounded-xl p-5 border border-border/50">
+                <h3 className="text-sm font-semibold text-neon-cyan mb-2">Analyze code inline</h3>
+                <div className="bg-[#0a0a0f] rounded-lg p-3 font-mono text-sm text-foreground/80 mb-3">
+                  &quot;Is this code safe?&quot; (paste or select your code)
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  Runs 37 detection patterns locally — no code leaves your machine. Catches SQL injection, eval(), exposed secrets, weak crypto, and more.
+                </p>
+              </div>
+
+              {/* Example 4 */}
+              <div className="bg-secondary/30 rounded-xl p-5 border border-border/50">
+                <h3 className="text-sm font-semibold text-neon-cyan mb-2">Get a fix plan</h3>
+                <div className="bg-[#0a0a0f] rounded-lg p-3 font-mono text-sm text-foreground/80 mb-3">
+                  &quot;Give me a fix plan for scan abc-123, critical and high only&quot;
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  Returns structured before/after code diffs and step-by-step fix instructions for each vulnerability. Ready to apply directly in your IDE.
+                </p>
+              </div>
+
+              {/* Example 5 - Resources */}
+              <div className="bg-secondary/30 rounded-xl p-5 border border-neon-cyan/20">
+                <div className="flex items-center gap-2 mb-2">
+                  <h3 className="text-sm font-semibold text-neon-cyan">Auto-context with Resources</h3>
+                  <span className="px-1.5 py-0.5 text-[10px] rounded-full bg-neon-cyan/10 text-neon-cyan border border-neon-cyan/20">New</span>
+                </div>
+                <p className="text-xs text-muted-foreground mb-3">
+                  MCP Resources are automatically available as context to AI agents. Your agent can read your latest scan result, full history, and security posture without any action from you.
+                </p>
+                <div className="space-y-2">
+                  <div className="flex items-start gap-2 text-xs">
+                    <code className="text-neon-cyan/80 font-mono shrink-0">trust://scans/latest</code>
+                    <span className="text-muted-foreground">— Latest scan score, grade, and vulnerability count</span>
+                  </div>
+                  <div className="flex items-start gap-2 text-xs">
+                    <code className="text-neon-cyan/80 font-mono shrink-0">trust://scans/history</code>
+                    <span className="text-muted-foreground">— Last 10 scans with targets and scores</span>
+                  </div>
+                  <div className="flex items-start gap-2 text-xs">
+                    <code className="text-neon-cyan/80 font-mono shrink-0">trust://security/posture</code>
+                    <span className="text-muted-foreground">— Avg score, trend direction, grade distribution</span>
+                  </div>
+                </div>
+              </div>
             </div>
           </div>
 

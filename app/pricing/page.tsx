@@ -13,6 +13,8 @@ import {
   ArrowLeft,
   Wand2,
   GitBranch,
+  Mail,
+  Bell,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase";
 import { createCheckoutSession } from "@/lib/api";
@@ -45,6 +47,8 @@ const PRO_FEATURES = [
   { icon: GitBranch, text: "Auto-Fix PR — one-click GitHub PR with security fixes" },
   { icon: Wand2, text: "Fix with AI — full fix prompt for your IDE" },
   { icon: Clock, text: "Scheduled scans — daily / weekly auto-check" },
+  { icon: Mail, text: "Weekly security digest — score trends + top vulnerabilities" },
+  { icon: Bell, text: "Browser notifications — get alerted when scans complete" },
   { icon: FileDown, text: "PDF / CSV report export" },
 ];
 

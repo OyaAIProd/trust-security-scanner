@@ -37,7 +37,10 @@ URL 또는 GitHub 리포지토리를 스캔하여 보안 취약점을 탐지하�
 - **Trust Badge**: 보안 점수 기반 README 배지 발급
 - **벤치마크**: 다른 사이트와 보안 점수 비교
 - **공유 리포트**: 스캔 결과 URL 공유 (로그인 없이 열람)
-- **MCP Server**: Claude Code, Cursor에서 IDE 내 보안 스캔
+- **MCP Server**: Claude Code, Cursor에서 IDE 내 보안 스캔 (9 tools + 3 resources)
+- **정기 스캔**: Hourly / Daily / Weekly 자동 보안 스캔 + 이메일/Slack 알림
+- **주간 다이제스트**: 주간 보안 리포트 이메일 (점수 트렌드, 취약점 요약)
+- **브라우저 알림**: 스캔 완료 시 브라우저 Notification API 알림
 
 ---
 
@@ -66,16 +69,29 @@ claude mcp add --transport http trust-security "https://trust-mcp-knnd76vaqq-du.
 }
 ```
 
-### 사용 가능한 도구
+### 사용 가능한 도구 (9 tools)
 
 | 도구 | 설명 | 사용 예시 |
 |------|------|----------|
-| `scan_url` | 웹사이트 보안 스캔 | "https://my-app.com 스캔해줘" |
-| `scan_repo` | GitHub 리포 스캔 | "이 리포 보안 스캔해줘" |
-| `check_secrets` | API 키/비밀번호 탐지 | "이 코드에 노출된 키 있어?" |
-| `analyze_code_security` | SQL Injection, XSS 등 분석 | "이 코드 보안 문제 확인해줘" |
-| `get_scan_result` | 스캔 결과 조회 | "스캔 결과 보여줘" |
-| `get_fix_suggestion` | 수정 방법 제안 | "SQL Injection 어떻게 고쳐?" |
+| `scan_and_wait` | 웹사이트 스캔 + 결과 대기 (권장) | "https://my-app.com 스캔해줘" |
+| `scan_url` | 웹사이트 스캔 시작 (비동기) | "스캔 시작해줘" |
+| `get_scan_result` | URL 스캔 결과 조회 | "스캔 결과 보여줘" |
+| `scan_repo_and_wait` | GitHub 리포 스캔 + 결과 대기 (권장) | "이 리포 보안 스캔해줘" |
+| `scan_repo` | 리포 스캔 시작 (비동기) | "리포 스캔 시작해줘" |
+| `get_repo_scan_result` | 리포 스캔 결과 조회 | "리포 스캔 결과 보여줘" |
+| `analyze_code_security` | 코드 취약점 + 시크릿 분석 (37+ 패턴) | "이 코드 보안 문제 확인해줘" |
+| `check_secrets` | API 키/비밀번호 탐지 (20+ 패턴) | "이 코드에 노출된 키 있어?" |
+| `get_fix_plan` | 취약점 수정 계획 (before/after 코드) | "수정 방법 알려줘" |
+
+### MCP Resources (3 resources)
+
+AI 에이전트가 자동으로 읽어오는 컨텍스트 리소스입니다.
+
+| 리소스 URI | 설명 |
+|-----------|------|
+| `trust://scans/latest` | 가장 최근 스캔 결과 (점수, 등급, 취약점 수) |
+| `trust://scans/history` | 최근 10개 스캔 히스토리 |
+| `trust://security/posture` | 보안 상태 요약 (평균 점수, 트렌드, 등급 분포) |
 
 ---
 
