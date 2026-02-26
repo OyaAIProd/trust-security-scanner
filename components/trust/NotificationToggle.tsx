@@ -121,18 +121,18 @@ export function useNotifications() {
     if (Notification.permission === "granted") {
       if (enabled) {
         // Disable: unsubscribe from push
+        setEnabled(false);
+        localStorage.setItem(STORAGE_KEY, "false");
         try {
           const subscription = await registration.pushManager.getSubscription();
           if (subscription) {
             const endpoint = subscription.endpoint;
             await subscription.unsubscribe();
-            await removeSubscriptionFromBackend(endpoint).catch(() => {});
+            removeSubscriptionFromBackend(endpoint).catch(() => {});
           }
         } catch (err) {
           console.warn("Failed to unsubscribe:", err);
         }
-        setEnabled(false);
-        localStorage.setItem(STORAGE_KEY, "false");
         return;
       }
 
@@ -142,9 +142,9 @@ export function useNotifications() {
           userVisibleOnly: true,
           applicationServerKey: urlBase64ToUint8Array(VAPID_PUBLIC_KEY),
         });
-        await sendSubscriptionToBackend(subscription);
         setEnabled(true);
         localStorage.setItem(STORAGE_KEY, "true");
+        sendSubscriptionToBackend(subscription).catch(() => {});
       } catch (err) {
         console.warn("Failed to subscribe to push:", err);
       }
@@ -161,9 +161,9 @@ export function useNotifications() {
           userVisibleOnly: true,
           applicationServerKey: urlBase64ToUint8Array(VAPID_PUBLIC_KEY),
         });
-        await sendSubscriptionToBackend(subscription);
         setEnabled(true);
         localStorage.setItem(STORAGE_KEY, "true");
+        sendSubscriptionToBackend(subscription).catch(() => {});
       } catch (err) {
         console.warn("Failed to subscribe to push after permission grant:", err);
       }
