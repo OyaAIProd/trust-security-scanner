@@ -973,29 +973,28 @@ async def check_secrets(code: str, filename: str = "") -> str:
 @mcp.resource("trust://scans/latest")
 async def resource_latest_scan() -> str:
     """Most recent scan result with score, grade, and vulnerability summary."""
-    ok, data = await _api_get("/api/scans/history")
+    ok, data = await _api_get("/api/scans/recent?limit=1")
     if not ok:
         return f"Unable to fetch scan history: {data}"
 
-    scans = data.get("scans", []) if isinstance(data, dict) else data if isinstance(data, list) else []
+    scans = data.get("items", []) if isinstance(data, dict) else []
     if not scans:
         return "No scans found. Run a scan first with scan_and_wait() or scan_repo_and_wait()."
 
     latest = scans[0]
     scan_id = latest.get("scan_id", latest.get("id", ""))
-    target = latest.get("target_url", latest.get("repo_url", "unknown"))
+    target = latest.get("target_url", "unknown")
     score = latest.get("score", "N/A")
     grade = latest.get("grade", "N/A")
-    status = latest.get("status", "unknown")
     created = latest.get("created_at", "")
-    vuln_count = latest.get("vulnerability_count", latest.get("total_vulnerabilities", 0))
+    summary = latest.get("summary", {})
+    total_vulns = sum(summary.get(s, 0) for s in ("critical", "high", "medium", "low", "info"))
 
     return (
         f"Latest Scan\n"
         f"Target: {target}\n"
         f"Score: {score}/100 (Grade {grade})\n"
-        f"Vulnerabilities: {vuln_count}\n"
-        f"Status: {status}\n"
+        f"Vulnerabilities: {total_vulns}\n"
         f"Date: {created}\n"
         f"Scan ID: {scan_id}"
     )
@@ -1004,22 +1003,21 @@ async def resource_latest_scan() -> str:
 @mcp.resource("trust://scans/history")
 async def resource_scan_history() -> str:
     """Recent scan history (last 10 scans) with targets, scores, and grades."""
-    ok, data = await _api_get("/api/scans/history")
+    ok, data = await _api_get("/api/scans/recent?limit=10")
     if not ok:
         return f"Unable to fetch scan history: {data}"
 
-    scans = data.get("scans", []) if isinstance(data, dict) else data if isinstance(data, list) else []
+    scans = data.get("items", []) if isinstance(data, dict) else []
     if not scans:
         return "No scan history found."
 
-    lines = [f"Scan History ({len(scans[:10])} most recent)\n"]
-    for i, s in enumerate(scans[:10], 1):
-        target = s.get("target_url", s.get("repo_url", "unknown"))
+    lines = [f"Scan History ({len(scans)} most recent)\n"]
+    for i, s in enumerate(scans, 1):
+        target = s.get("target_url", "unknown")
         score = s.get("score", "N/A")
         grade = s.get("grade", "-")
         created = s.get("created_at", "")[:10]
-        scan_type = "repo" if s.get("repo_url") else "url"
-        lines.append(f"{i}. [{scan_type}] {target} — {score}/100 ({grade}) — {created}")
+        lines.append(f"{i}. {target} — {score}/100 ({grade}) — {created}")
 
     return "\n".join(lines)
 
@@ -1027,11 +1025,11 @@ async def resource_scan_history() -> str:
 @mcp.resource("trust://security/posture")
 async def resource_security_posture() -> str:
     """Aggregated security posture: average score, trend, common vulnerability types."""
-    ok, data = await _api_get("/api/scans/history")
+    ok, data = await _api_get("/api/scans/recent?limit=20")
     if not ok:
         return f"Unable to compute security posture: {data}"
 
-    scans = data.get("scans", []) if isinstance(data, dict) else data if isinstance(data, list) else []
+    scans = data.get("items", []) if isinstance(data, dict) else []
     if not scans:
         return "No scan data available to compute security posture."
 
