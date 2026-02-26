@@ -109,9 +109,11 @@ curl -s "https://trust-backend-knnd76vaqq-du.a.run.app/api/scans/recent?limit=10
 **방법**: https://www.trust-scan.me 접속
 
 **확인 항목**:
-- [ ] 헤더 nav 영역(AuthButton 왼쪽)에 벨 아이콘 버튼 존재
-- [ ] 기본 상태: 회색 Bell 아이콘
-- [ ] 마우스 호버 시 "Enable notifications" 툴팁 표시
+- [ ] 헤더 nav 영역(Sign in 버튼 왼쪽)에 벨 아이콘 버튼 존재
+- [ ] 기본 상태: `text-white/70` Bell 아이콘 + `border-white/15` 테두리
+- [ ] Sign in 버튼과 동일한 `rounded-lg` 모서리 곡률
+- [ ] 두 버튼 사이 간격이 `gap-2` (8px)
+- [ ] 마우스 호버 시 설명 팝오버 표시 ("Scan notifications" 제목 + 기능 설명)
 
 ---
 
@@ -124,8 +126,9 @@ curl -s "https://trust-backend-knnd76vaqq-du.a.run.app/api/scans/recent?limit=10
 1. 브라우저 알림 권한 팝업 표시
 2. "허용" 클릭 후:
    - 아이콘이 neon-cyan BellRing으로 변경
-   - 아이콘에 cyan glow 효과
-   - 툴팁 "Notifications on"
+   - `border-neon-cyan/40` + `bg-neon-cyan/10` 배경 (glow 없음)
+   - 버튼 우상단에 작은 cyan dot indicator 표시
+   - 호버 시 팝오버 제목이 "Notifications enabled"로 변경
    - `localStorage`에 `trust-notifications-enabled: "true"` 저장됨
 
 **검증**: DevTools > Application > Local Storage에서 확인
@@ -138,9 +141,9 @@ curl -s "https://trust-backend-knnd76vaqq-du.a.run.app/api/scans/recent?limit=10
 **사전 조건**: 브라우저 설정에서 알림을 "차단"으로 설정
 
 **기대 결과**:
-- 아이콘이 빨간색 BellOff로 변경
+- 아이콘이 빨간색 BellOff + `border-red-400/20` 테두리
 - 클릭 불가 (cursor-not-allowed)
-- 툴팁 "Notifications blocked"
+- 호버 시 팝오버 제목 "Notifications blocked" + 브라우저 설정 안내 메시지
 
 ---
 
@@ -152,7 +155,7 @@ curl -s "https://trust-backend-knnd76vaqq-du.a.run.app/api/scans/recent?limit=10
 **방법**: 벨 아이콘 다시 클릭
 
 **기대 결과**:
-- 아이콘이 회색 Bell로 복귀
+- 아이콘이 `text-white/70` Bell로 복귀, cyan dot 사라짐
 - `localStorage`의 `trust-notifications-enabled`가 `"false"`
 
 ---
@@ -164,14 +167,19 @@ curl -s "https://trust-backend-knnd76vaqq-du.a.run.app/api/scans/recent?limit=10
 
 **방법**:
 1. URL 스캔 시작 (예: `http://testphp.vulnweb.com`)
-2. 스캔 진행 중 **다른 탭으로 이동** (Trust 탭을 비활성화)
+2. 스캔 진행 중 **다른 탭으로 이동** 또는 **다른 윈도우/Space로 전환** (macOS 전체화면 포함)
 3. 스캔 완료까지 대기 (~1-2분)
 
 **기대 결과**:
-- 브라우저 알림 표시:
+- 데스크톱 알림 표시:
   - 제목: "Trust Security — Scan Complete"
   - 본문: `{target} — Score: {점수} ({등급})`
 - 알림 클릭 시 Trust 탭으로 포커스 이동
+
+**동작 원리 참고**:
+- 탭이 hidden이면 `requestAnimationFrame` 대신 즉시 `onComplete` 호출
+- `setTimeout` 폴링은 hidden 탭에서 ~1초 간격으로 throttle되지만 계속 동작
+- `visibilitychange` 리스너로 탭 복귀 시 즉시 폴링 재개 (5분+ 장기 스캔 대응)
 
 ---
 
@@ -184,7 +192,8 @@ curl -s "https://trust-backend-knnd76vaqq-du.a.run.app/api/scans/recent?limit=10
 2. Trust 탭에 **머물러 있으면서** 스캔 완료 대기
 
 **기대 결과**:
-- 브라우저 알림이 **뜨지 않음** (document.visibilityState !== "hidden" 조건)
+- 브라우저 알림이 **뜨지 않음** (`document.visibilityState !== "hidden"` 조건)
+- 대신 진행률 100% 애니메이션 → 대시보드 전환이 화면에 보임
 
 ---
 
@@ -195,8 +204,20 @@ curl -s "https://trust-backend-knnd76vaqq-du.a.run.app/api/scans/recent?limit=10
 **방법**: 알림 활성화 후 페이지 새로고침
 
 **기대 결과**:
-- 새로고침 후에도 벨 아이콘이 neon-cyan BellRing 상태 유지
+- 새로고침 후에도 벨 아이콘이 neon-cyan BellRing + cyan dot 상태 유지
 - 별도 권한 재요청 없음
+
+---
+
+### TC-NOTIF-08: 호버 팝오버 UX
+
+**목적**: 알림 설명 팝오버가 자연스럽게 동작하는지 확인
+
+**확인 항목**:
+- [ ] 벨 버튼 호버 시 우측 정렬 팝오버 표시
+- [ ] 팝오버 위로 마우스를 옮겨도 팝오버 유지 (150ms delay)
+- [ ] 마우스가 벨 + 팝오버 영역을 완전히 벗어나면 닫힘
+- [ ] 팝오버 내용: 기능 설명 + "Desktop browsers only" 안내
 
 ---
 
