@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { Bell, BellRing, BellOff } from "lucide-react";
 
 type PermissionState = "default" | "granted" | "denied";
@@ -71,40 +71,82 @@ export function NotificationToggle({
   onToggle,
 }: NotificationToggleProps) {
   const [showTooltip, setShowTooltip] = useState(false);
+  const hideTimeout = useRef<NodeJS.Timeout>(undefined);
+  const containerRef = useRef<HTMLDivElement>(null);
+
+  // Close tooltip on outside click (mobile)
+  useEffect(() => {
+    if (!showTooltip) return;
+    const handleClick = (e: MouseEvent) => {
+      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
+        setShowTooltip(false);
+      }
+    };
+    document.addEventListener("mousedown", handleClick);
+    return () => document.removeEventListener("mousedown", handleClick);
+  }, [showTooltip]);
 
   if (typeof window !== "undefined" && !("Notification" in window)) return null;
 
   const isDenied = permission === "denied";
   const isActive = enabled && permission === "granted";
 
-  const label = isDenied
-    ? "Notifications blocked"
-    : isActive
-      ? "Notifications on"
-      : "Enable notifications";
-
   const Icon = isDenied ? BellOff : isActive ? BellRing : Bell;
 
+  const handleMouseEnter = () => {
+    clearTimeout(hideTimeout.current);
+    setShowTooltip(true);
+  };
+
+  const handleMouseLeave = () => {
+    hideTimeout.current = setTimeout(() => setShowTooltip(false), 150);
+  };
+
   return (
-    <div className="relative">
+    <div
+      className="relative"
+      ref={containerRef}
+      onMouseEnter={handleMouseEnter}
+      onMouseLeave={handleMouseLeave}
+    >
       <button
         onClick={isDenied ? undefined : onToggle}
-        onMouseEnter={() => setShowTooltip(true)}
-        onMouseLeave={() => setShowTooltip(false)}
-        aria-label={label}
-        className={`p-2 rounded-lg transition-all duration-200 min-h-[44px] min-w-[44px] flex items-center justify-center ${
+        aria-label={
           isDenied
-            ? "text-red-400/60 cursor-not-allowed"
+            ? "Notifications blocked by browser"
             : isActive
-              ? "text-neon-cyan bg-neon-cyan/10 shadow-[0_0_12px_rgba(0,243,255,0.15)]"
-              : "text-muted-foreground hover:text-foreground hover:bg-white/5"
+              ? "Disable scan notifications"
+              : "Enable scan notifications"
+        }
+        className={`relative p-2 rounded-lg transition-all duration-200 min-h-[40px] min-w-[40px] flex items-center justify-center border ${
+          isDenied
+            ? "text-red-400/60 border-red-400/20 cursor-not-allowed"
+            : isActive
+              ? "text-neon-cyan border-neon-cyan/40 bg-neon-cyan/10"
+              : "text-white/70 border-white/15 hover:text-white hover:border-white/30 hover:bg-white/5"
         }`}
       >
-        <Icon className="w-4 h-4" />
+        <Icon className="w-[18px] h-[18px]" />
+        {isActive && (
+          <span className="absolute -top-0.5 -right-0.5 w-2 h-2 bg-neon-cyan rounded-full" />
+        )}
       </button>
+
+      {/* Hover tooltip */}
       {showTooltip && (
-        <div className="absolute top-full left-1/2 -translate-x-1/2 mt-2 px-2 py-1 rounded-md bg-card border border-white/10 text-xs text-muted-foreground whitespace-nowrap z-50">
-          {label}
+        <div
+          className="absolute top-full right-0 mt-2 w-64 p-3 rounded-xl bg-card/95 backdrop-blur-md border border-white/10 shadow-xl z-50"
+          onMouseEnter={handleMouseEnter}
+          onMouseLeave={handleMouseLeave}
+        >
+          <p className="text-xs font-medium text-foreground mb-1.5">
+            {isActive ? "Notifications enabled" : isDenied ? "Notifications blocked" : "Scan notifications"}
+          </p>
+          <p className="text-[11px] text-muted-foreground leading-relaxed">
+            {isDenied
+              ? "Notifications are blocked. Allow them in your browser settings for this site."
+              : "Get a desktop alert when your scan finishes while you\u2019re in another tab. Desktop browsers only."}
+          </p>
         </div>
       )}
     </div>

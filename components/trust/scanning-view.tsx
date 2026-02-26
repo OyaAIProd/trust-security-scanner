@@ -270,6 +270,14 @@ export function ScanningView({
           setCurrentStage("complete");
           scanStageMessages.complete.forEach((log) => addLog(log));
 
+          // If tab is hidden, skip animation and complete immediately
+          // (requestAnimationFrame pauses in hidden tabs)
+          if (document.visibilityState === "hidden") {
+            setProgress(100);
+            if (isMounted) onComplete(result);
+            return;
+          }
+
           // Smooth progress animation to 100%
           const startProgress = result.progress || 90;
           const duration = 800; // ms
@@ -314,6 +322,16 @@ export function ScanningView({
       }
     };
 
+    // Resume polling immediately when tab becomes visible again
+    // (browsers throttle/pause timers in hidden tabs)
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === "visible" && isMounted && !abortController.signal.aborted) {
+        clearTimeout(pollTimeout);
+        pollStatus();
+      }
+    };
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+
     // Start polling after a short delay
     const startDelay = setTimeout(() => {
       pollStatus();
@@ -324,6 +342,7 @@ export function ScanningView({
       abortController.abort();
       clearTimeout(startDelay);
       clearTimeout(pollTimeout);
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
     };
   }, [scanId, error, onComplete, onError, addLog, isRepoScan]);
 

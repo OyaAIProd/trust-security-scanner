@@ -113,7 +113,7 @@ export function AuthButton({ initialUser, initialPlan }: AuthButtonProps = {}) {
     return (
       <button
         onClick={handleSignIn}
-        className="flex items-center gap-2 px-4 py-2 rounded-xl border border-neon-cyan/30 text-neon-cyan hover:bg-neon-cyan/10 hover:border-neon-cyan/50 transition-colors text-sm font-medium"
+        className="flex items-center gap-2 px-4 py-2 rounded-lg border border-neon-cyan/30 text-neon-cyan hover:bg-neon-cyan/10 hover:border-neon-cyan/50 transition-colors text-sm font-medium"
       >
         <Github className="w-4 h-4" />
         Sign in
@@ -129,7 +129,7 @@ export function AuthButton({ initialUser, initialPlan }: AuthButtonProps = {}) {
     <div className="relative" ref={dropdownRef}>
       <button
         onClick={() => setOpen((o) => !o)}
-        className="flex items-center gap-2 px-3 py-1.5 rounded-xl border border-white/10 hover:border-white/20 transition-colors"
+        className="flex items-center gap-2 px-3 py-1.5 rounded-lg border border-white/10 hover:border-white/20 transition-colors"
         aria-haspopup="true"
         aria-expanded={open}
       >

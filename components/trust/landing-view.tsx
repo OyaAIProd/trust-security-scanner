@@ -120,7 +120,7 @@ export function LandingView({ onStartScan, onStartRepoScan, subscription, notifi
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           transition={{ duration: 0.3, delay: 0.05 }}
-          className="flex items-center gap-4"
+          className="flex items-center gap-2"
         >
           {notificationProps && (
             <NotificationToggle
