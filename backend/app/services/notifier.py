@@ -393,6 +393,13 @@ async def send_scan_complete_push(
 
     try:
         subscriptions = await supabase.get_push_subscriptions(user_id=user_id)
+        # Also include anonymous (unlinked) subscriptions as fallback
+        if user_id:
+            anon_subs = await supabase.get_push_subscriptions(user_id=None)
+            seen_endpoints = {s["endpoint"] for s in subscriptions}
+            for s in anon_subs:
+                if s["endpoint"] not in seen_endpoints:
+                    subscriptions.append(s)
     except Exception as e:
         logger.error("push_subscriptions_fetch_failed", error=str(e), user_id=user_id)
         return 0
