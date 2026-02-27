@@ -80,6 +80,16 @@ export function useNotifications() {
       setPermission(Notification.permission as PermissionState);
     }
 
+    // Listen for permission changes in real-time (e.g. user changes in Chrome settings)
+    if ("permissions" in navigator) {
+      navigator.permissions.query({ name: "notifications" }).then((perm) => {
+        setPermission(perm.state as PermissionState);
+        perm.addEventListener("change", () => {
+          setPermission(perm.state as PermissionState);
+        });
+      }).catch(() => {});
+    }
+
     // Read localStorage toggle state
     const storedEnabled = localStorage.getItem(STORAGE_KEY) === "true";
 
@@ -117,8 +127,12 @@ export function useNotifications() {
     const registration = swRegistrationRef.current;
     if (!registration) return;
 
+    // Re-read current permission (may have changed via browser settings)
+    const currentPermission = Notification.permission;
+    setPermission(currentPermission as PermissionState);
+
     // If already granted, toggle on/off
-    if (Notification.permission === "granted") {
+    if (currentPermission === "granted") {
       if (enabled) {
         // Disable: unsubscribe from push
         setEnabled(false);
@@ -151,7 +165,7 @@ export function useNotifications() {
       return;
     }
 
-    // First time: request permission
+    // First time or re-request after denied: ask for permission
     const result = await Notification.requestPermission();
     setPermission(result as PermissionState);
 
@@ -224,17 +238,17 @@ export function NotificationToggle({
       onMouseLeave={handleMouseLeave}
     >
       <button
-        onClick={isDenied ? undefined : onToggle}
+        onClick={onToggle}
         aria-label={
           isDenied
-            ? "Notifications blocked by browser"
+            ? "Re-request notification permission"
             : isActive
               ? "Disable scan notifications"
               : "Enable scan notifications"
         }
         className={`relative p-2 rounded-lg transition-all duration-200 min-h-[40px] min-w-[40px] flex items-center justify-center border ${
           isDenied
-            ? "text-red-400/60 border-red-400/20 cursor-not-allowed"
+            ? "text-red-400/60 border-red-400/20 hover:text-red-400 hover:border-red-400/40"
             : isActive
               ? "text-neon-cyan border-neon-cyan/40 bg-neon-cyan/10"
               : "text-white/70 border-white/15 hover:text-white hover:border-white/30 hover:bg-white/5"
