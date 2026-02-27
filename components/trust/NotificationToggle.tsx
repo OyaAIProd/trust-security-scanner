@@ -81,11 +81,12 @@ export function useNotifications() {
     }
 
     // Listen for permission changes in real-time (e.g. user changes in Chrome settings)
+    // Only use the onchange listener — do NOT override initial state from Notification.permission
     if ("permissions" in navigator) {
       navigator.permissions.query({ name: "notifications" }).then((perm) => {
-        setPermission(perm.state as PermissionState);
         perm.addEventListener("change", () => {
-          setPermission(perm.state as PermissionState);
+          const state = perm.state === "prompt" ? "default" : perm.state;
+          setPermission(state as PermissionState);
         });
       }).catch(() => {});
     }
