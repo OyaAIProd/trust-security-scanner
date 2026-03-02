@@ -540,6 +540,22 @@ export async function createFixPR(
   });
 }
 
+/**
+ * Submit feedback on fix PR quality
+ */
+export async function submitFixFeedback(
+  scanId: string,
+  feedback: "positive" | "negative",
+  authToken: string
+): Promise<{ status: string }> {
+  return apiFetch("/api/github/fix-feedback", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${authToken}` },
+    body: JSON.stringify({ scan_id: scanId, feedback }),
+    retries: 1,
+  });
+}
+
 // ==================== NOTIFICATION SETTINGS API ====================
 
 export interface NotificationSettings {

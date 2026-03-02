@@ -47,8 +47,13 @@ CACHE_VERSION = "v4"
 
 REPO_SYSTEM_PROMPT = """You are a cybersecurity expert. Analyze source code security findings to:
 1. Explain each vulnerability's severity and impact in a way beginners can understand
-2. Provide concrete fix code examples (Before/After) based on the actual code snippet
+2. Provide concrete fix code examples (Before/After) based on the actual code
 3. Offer step-by-step remediation guidance
+
+When full file content is provided:
+- The before_code MUST be an exact substring of the provided file content (match indentation and whitespace precisely)
+- The after_code must follow the same coding style, indentation, and conventions as the rest of the file
+- Only include the minimal code change needed — do not rewrite unrelated parts of the file
 
 IMPORTANT: You MUST always respond in English, regardless of the repository content.
 
@@ -57,7 +62,7 @@ You MUST respond ONLY in the following JSON format:
   "description": "Vulnerability description (2-3 sentences)",
   "impact": "Impact scope and potential damage",
   "category": "api_leak | exposure | misconfig | cve | privacy_risk",
-  "before_code": "The vulnerable code (from the snippet)",
+  "before_code": "The vulnerable code (exact match from file)",
   "after_code": "Fixed version of the code",
   "fix_steps": ["Step 1", "Step 2", "Step 3"],
   "fix_complexity": "simple | moderate | complex",
@@ -576,9 +581,16 @@ class ClaudeAnalyzer:
         Returns:
             Analysis result with description, impact, before_code, after_code, etc.
         """
-        # Build cache key from pattern_id or name
+        # Build cache key — include file content hash when available for uniqueness
         cache_id = vulnerability.get("pattern_id") or vulnerability.get("name", "unknown")
-        cache_key = f"repo:{CACHE_VERSION}:{cache_id}"
+        repo_scan_id = vulnerability.get("repo_scan_id", "")
+        file_content = vulnerability.get("file_content")
+        if file_content:
+            import hashlib
+            file_hash = hashlib.md5(file_content.encode()).hexdigest()[:8]
+            cache_key = f"repo:{CACHE_VERSION}:{repo_scan_id}:{cache_id}:{file_hash}"
+        else:
+            cache_key = f"repo:{CACHE_VERSION}:{cache_id}"
 
         # Check cache first
         if use_cache:
@@ -594,7 +606,7 @@ class ClaudeAnalyzer:
             message = await asyncio.to_thread(
                 lambda: self.client.messages.create(
                     model=self.model,
-                    max_tokens=1500,
+                    max_tokens=2000,
                     system=REPO_SYSTEM_PROMPT,
                     messages=[{"role": "user", "content": user_prompt}],
                 )
@@ -638,7 +650,7 @@ class ClaudeAnalyzer:
         Returns:
             List of analysis results (order matches input)
         """
-        semaphore = asyncio.Semaphore(5)
+        semaphore = asyncio.Semaphore(3)  # Reduced from 5 due to larger prompts with file content
 
         async def _analyze_one(vuln: dict) -> dict:
             async with semaphore:
@@ -653,7 +665,11 @@ class ClaudeAnalyzer:
         return list(results)
 
     def _build_repo_analysis_prompt(self, vulnerability: dict) -> str:
-        """Build the analysis prompt for a repo vulnerability."""
+        """Build the analysis prompt for a repo vulnerability.
+
+        When file_content is available (Phase 1), includes the full file so AI
+        can produce before_code that exactly matches the source.
+        """
         parts = [
             "Analyze the following source code security finding:",
             "",
@@ -670,9 +686,22 @@ class ClaudeAnalyzer:
         if line_number:
             parts.append(f"**Line**: {line_number}")
 
-        code_snippet = vulnerability.get("code_snippet")
-        if code_snippet:
-            parts.append(f"**Code Snippet**:\n```\n{code_snippet}\n```")
+        # Phase 1: Include full file content when available
+        file_content = vulnerability.get("file_content")
+        file_language = vulnerability.get("file_language", "")
+        if file_content:
+            parts.append(
+                f"\n**Full File Content** ({file_language}):\n"
+                f"```{file_language}\n{file_content}\n```\n"
+                f"IMPORTANT: Your before_code MUST be an exact substring copied from this file "
+                f"(preserving indentation and whitespace). Your after_code must follow the "
+                f"same coding style."
+            )
+        else:
+            # Fallback: snippet only
+            code_snippet = vulnerability.get("code_snippet")
+            if code_snippet:
+                parts.append(f"**Code Snippet**:\n```\n{code_snippet}\n```")
 
         description = vulnerability.get("description")
         if description:

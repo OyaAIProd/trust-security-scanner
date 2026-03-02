@@ -109,8 +109,8 @@ def _normalize_file_path(file_path: str) -> str:
     return cleaned.lstrip("/")
 
 
-def _apply_package_json_fix(content: str, before_code: str, after_code: str) -> str:
-    """Smart package.json version update.
+def _apply_package_json_fix(content: str, before_code: str, after_code: str) -> tuple[str, str]:
+    """Smart package.json version update. Returns (modified_content, strategy).
 
     The AI stores simplified snippets like:
         before: {"dependencies": {"next": "15.5.9"}}
@@ -123,9 +123,10 @@ def _apply_package_json_fix(content: str, before_code: str, after_code: str) -> 
         before_obj = _json.loads(before_code)
         after_obj = _json.loads(after_code)
     except _json.JSONDecodeError:
-        return content  # fallback: return unmodified
+        return content, "failed"  # fallback: return unmodified
 
     modified = content
+    matched = False
     for section in ("dependencies", "devDependencies", "peerDependencies", "optionalDependencies"):
         old_deps = before_obj.get(section, {})
         new_deps = after_obj.get(section, {})
@@ -144,13 +145,16 @@ def _apply_package_json_fix(content: str, before_code: str, after_code: str) -> 
                 # Strip prefix from new_ver if AI included one
                 clean_new = _re.sub(r'^[\^~>=<]+', '', new_ver)
                 return f'{m.group(1)}{prefix}{clean_new}"'
-            modified = pattern.sub(_ver_repl, modified, count=1)
+            new_modified = pattern.sub(_ver_repl, modified, count=1)
+            if new_modified != modified:
+                matched = True
+            modified = new_modified
 
-    return modified
+    return modified, ("exact" if matched else "failed")
 
 
-def _apply_code_fix(content: str, before_code: str, after_code: str) -> str:
-    """Apply code fix with flexible matching.
+def _apply_code_fix(content: str, before_code: str, after_code: str) -> tuple[str, str]:
+    """Apply code fix with flexible matching. Returns (modified_content, strategy).
 
     Strategy:
     1. Exact match (stripped)
@@ -162,7 +166,7 @@ def _apply_code_fix(content: str, before_code: str, after_code: str) -> str:
 
     # 1) Exact match
     if before in content:
-        return content.replace(before, after, 1)
+        return content.replace(before, after, 1), "exact"
 
     # 2) Try matching with normalized whitespace (collapse multiple spaces/tabs)
     import re as _re
@@ -198,7 +202,7 @@ def _apply_code_fix(content: str, before_code: str, after_code: str) -> str:
             else:
                 end_orig += 1
                 end_norm += 1
-        return content[:orig_pos] + after + content[end_orig:]
+        return content[:orig_pos] + after + content[end_orig:], "whitespace"
 
     # 3) Line-by-line: find the first distinctive line of before_code in content
     before_lines = [l.strip() for l in before.splitlines() if l.strip()]
@@ -218,9 +222,9 @@ def _apply_code_fix(content: str, before_code: str, after_code: str) -> str:
                     )
                     # Replace from this line, spanning len(before_lines) lines
                     end_i = min(i + len(before_lines), len(content_lines))
-                    return "".join(content_lines[:i]) + after_indented + "\n" + "".join(content_lines[end_i:])
+                    return "".join(content_lines[:i]) + after_indented + "\n" + "".join(content_lines[end_i:]), "line_by_line"
 
-    return content  # no match found
+    return content, "failed"  # no match found
 
 
 @router.post("/github/create-fix-pr")
@@ -335,12 +339,15 @@ async def create_fix_pr(body: dict, current_user=Depends(require_auth)):
 
         files_changed = 0
         skipped_files = []
+        vuln_strategies: dict[str, str] = {}  # vuln_id → strategy
         for file_path, file_vulns in files_to_fix.items():
             try:
                 content, sha = await gh.get_file_content(work_repo, file_path, fix_branch)
             except GitHubAPIError:
                 logger.warning(f"Could not read {file_path} from {work_repo}, skipping")
                 skipped_files.append(file_path)
+                for v in file_vulns:
+                    vuln_strategies[v["id"]] = "failed"
                 continue
 
             modified = content
@@ -350,9 +357,10 @@ async def create_fix_pr(body: dict, current_user=Depends(require_auth)):
                 before = v["before_code"]
                 after = v["after_code"]
                 if is_package_json:
-                    modified = _apply_package_json_fix(modified, before, after)
+                    modified, strategy = _apply_package_json_fix(modified, before, after)
                 else:
-                    modified = _apply_code_fix(modified, before, after)
+                    modified, strategy = _apply_code_fix(modified, before, after)
+                vuln_strategies[v["id"]] = strategy
 
             if modified != content:
                 vuln_names = ", ".join(v["name"][:60] for v in file_vulns)
@@ -393,9 +401,30 @@ async def create_fix_pr(body: dict, current_user=Depends(require_auth)):
             base=base_branch,
         )
 
+        pr_number = pr.get("number", 0)
+        pr_url = pr.get("html_url", "")
+
+        # Record fix quality metrics
+        try:
+            metrics = [
+                {
+                    "scan_id": scan_id,
+                    "vulnerability_id": v["id"],
+                    "code_match_strategy": vuln_strategies.get(v["id"], "failed"),
+                    "code_match_success": vuln_strategies.get(v["id"], "failed") != "failed",
+                    "pr_number": pr_number,
+                    "pr_repo": repo,
+                    "context_level": "file",
+                }
+                for v in fixable
+            ]
+            await supabase.create_fix_quality_metrics_batch(metrics)
+        except Exception as metrics_err:
+            logger.warning("fix_quality_metrics_save_failed", error=str(metrics_err))
+
         return {
-            "pr_url": pr.get("html_url", ""),
-            "pr_number": pr.get("number", 0),
+            "pr_url": pr_url,
+            "pr_number": pr_number,
             "branch": fix_branch,
             "files_changed": files_changed,
             "vulnerabilities_fixed": len(fixable),
@@ -406,3 +435,20 @@ async def create_fix_pr(body: dict, current_user=Depends(require_auth)):
         raise HTTPException(status_code=502, detail=f"GitHub API error: {e}")
     finally:
         await gh.close()
+
+
+@router.post("/github/fix-feedback")
+async def submit_fix_feedback(body: dict, current_user=Depends(require_auth)):
+    """Submit user feedback on a fix PR quality."""
+    scan_id = body.get("scan_id")
+    feedback = body.get("feedback")
+    if not scan_id or feedback not in ("positive", "negative"):
+        raise HTTPException(status_code=400, detail="scan_id and feedback ('positive'/'negative') required")
+
+    supabase = get_supabase_service()
+    try:
+        await supabase.update_fix_quality_feedback(scan_id, feedback)
+    except Exception as e:
+        logger.error("fix_feedback_save_failed", scan_id=scan_id, error=str(e))
+        raise HTTPException(status_code=500, detail="Failed to save feedback")
+    return {"status": "ok"}

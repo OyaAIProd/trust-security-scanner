@@ -595,7 +595,11 @@ class SupabaseService:
         repo_scan_id: str,
         vulnerabilities: list[dict]
     ) -> list[dict]:
-        """Create multiple repo vulnerability records"""
+        """Create multiple repo vulnerability records.
+
+        Note: file_content and file_language keys (added by Phase 1 enrichment)
+        are intentionally excluded — only the fields listed below are persisted.
+        """
         if not vulnerabilities:
             return []
 
@@ -896,6 +900,40 @@ class SupabaseService:
             .execute()
         )
         return result.data
+
+    # ==================== FIX QUALITY METRICS ====================
+
+    async def create_fix_quality_metrics_batch(self, metrics: list[dict]) -> list[dict]:
+        """Create fix quality metric records for a PR."""
+        if not metrics:
+            return []
+        result = await asyncio.to_thread(
+            lambda: self.client.table("fix_quality_metrics").insert(metrics).execute()
+        )
+        return result.data or []
+
+    async def update_fix_quality_metric_by_pr(
+        self, pr_repo: str, pr_number: int, data: dict
+    ) -> list[dict]:
+        """Update fix quality metrics by PR repo and number."""
+        result = await asyncio.to_thread(
+            lambda: self.client.table("fix_quality_metrics")
+            .update(data)
+            .eq("pr_repo", pr_repo)
+            .eq("pr_number", pr_number)
+            .execute()
+        )
+        return result.data or []
+
+    async def update_fix_quality_feedback(self, scan_id: str, feedback: str) -> list[dict]:
+        """Update user feedback for all metrics of a scan."""
+        result = await asyncio.to_thread(
+            lambda: self.client.table("fix_quality_metrics")
+            .update({"user_feedback": feedback})
+            .eq("scan_id", scan_id)
+            .execute()
+        )
+        return result.data or []
 
     # ==================== UTILITY ====================
 

@@ -17,6 +17,7 @@ import {
   getGitHubConnection,
   connectGitHub,
   createFixPR,
+  submitFixFeedback,
 } from "@/lib/api";
 
 interface CreateFixPRModalProps {
@@ -50,6 +51,7 @@ export function CreateFixPRModal({
     vulnerabilities_fixed: number;
     branch: string;
   } | null>(null);
+  const [feedback, setFeedback] = useState<"positive" | "negative" | null>(null);
 
   // Run AI analysis first if needed, then check GitHub connection
   useEffect(() => {
@@ -57,6 +59,7 @@ export function CreateFixPRModal({
     setError(null);
     setPrUrl(null);
     setPrResult(null);
+    setFeedback(null);
 
     (async () => {
       // Step 1: Run AI analysis if needed
@@ -340,12 +343,61 @@ export function CreateFixPRModal({
                     href={prUrl}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex items-center gap-2 bg-neon-cyan text-black px-6 py-2.5 rounded-xl font-semibold hover:bg-neon-cyan/90 transition-colors"
+                    className="inline-flex items-center gap-2 bg-neon-cyan text-black px-6 py-2.5 rounded-xl font-semibold hover:bg-neon-cyan/90 transition-colors mb-4"
                   >
                     View PR on GitHub
                     <ExternalLink className="w-4 h-4" />
                   </a>
                 )}
+                {/* Feedback buttons */}
+                <div className="mt-4 pt-4 border-t border-white/10">
+                  <p className="text-xs text-muted-foreground mb-2">
+                    How was the fix quality?
+                  </p>
+                  <div className="flex items-center justify-center gap-3">
+                    <button
+                      onClick={async () => {
+                        setFeedback("positive");
+                        if (authToken) {
+                          try { await submitFixFeedback(scanId, "positive", authToken); } catch {}
+                        }
+                      }}
+                      disabled={feedback !== null}
+                      className={`px-4 py-1.5 rounded-lg text-sm font-medium transition-colors ${
+                        feedback === "positive"
+                          ? "bg-green-500/20 text-green-400 border border-green-500/30"
+                          : feedback === null
+                          ? "bg-white/5 hover:bg-white/10 text-muted-foreground border border-white/10"
+                          : "opacity-40 bg-white/5 text-muted-foreground border border-white/10"
+                      }`}
+                    >
+                      Good
+                    </button>
+                    <button
+                      onClick={async () => {
+                        setFeedback("negative");
+                        if (authToken) {
+                          try { await submitFixFeedback(scanId, "negative", authToken); } catch {}
+                        }
+                      }}
+                      disabled={feedback !== null}
+                      className={`px-4 py-1.5 rounded-lg text-sm font-medium transition-colors ${
+                        feedback === "negative"
+                          ? "bg-red-500/20 text-red-400 border border-red-500/30"
+                          : feedback === null
+                          ? "bg-white/5 hover:bg-white/10 text-muted-foreground border border-white/10"
+                          : "opacity-40 bg-white/5 text-muted-foreground border border-white/10"
+                      }`}
+                    >
+                      Needs work
+                    </button>
+                  </div>
+                  {feedback && (
+                    <p className="text-xs text-muted-foreground mt-2">
+                      Thanks for your feedback!
+                    </p>
+                  )}
+                </div>
               </div>
             )}
 

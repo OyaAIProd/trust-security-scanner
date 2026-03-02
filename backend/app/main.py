@@ -11,7 +11,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.config import get_settings
 from app.logging_config import setup_logging, get_logger
 from app.limiter import RateLimitMiddleware
-from app.api.routes import scan, analyze, badge, repo_scan, billing, billing_webhook, github, notifications, push
+from app.api.routes import scan, analyze, badge, repo_scan, billing, billing_webhook, github, github_webhook, notifications, push
 from app.api.error_handlers import register_error_handlers
 
 logger = get_logger(__name__)
@@ -181,6 +181,7 @@ app.include_router(_v1_router)
 # Webhook routes (no /api prefix — Stripe sends to /webhooks/stripe)
 _webhook_router = APIRouter()
 _webhook_router.include_router(billing_webhook.router)
+_webhook_router.include_router(github_webhook.router)
 app.include_router(_webhook_router)
 
 # RFC 7807 error handlers (replaces old global_exception_handler)

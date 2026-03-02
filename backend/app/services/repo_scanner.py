@@ -719,6 +719,9 @@ class RepoScanner:
             # Deduplicate vulnerabilities
             self._deduplicate_vulnerabilities()
 
+            # Enrich vulnerabilities with full file content for AI analysis
+            self._enrich_with_file_content()
+
             # Calculate score
             score, grade, score_breakdown = calculate_repo_score(self.vulnerabilities)
 
@@ -740,6 +743,63 @@ class RepoScanner:
             # Always cleanup temp directory
             if self.temp_dir and os.path.exists(self.temp_dir):
                 shutil.rmtree(self.temp_dir, ignore_errors=True)
+
+    MAX_FILE_CONTENT_SIZE = 100 * 1024  # 100KB limit for file content enrichment
+
+    def _enrich_with_file_content(self) -> None:
+        """Read full file content for each vulnerability's file_path.
+
+        Adds 'file_content' and 'file_language' keys to each vulnerability dict.
+        Skips files larger than 100KB. Must be called while temp_dir still exists.
+        """
+        if not self.temp_dir:
+            return
+
+        # Cache already-read files to avoid duplicate reads
+        file_cache: dict[str, tuple[str | None, str]] = {}
+
+        for vuln in self.vulnerabilities:
+            file_path = vuln.get("file_path")
+            if not file_path:
+                continue
+
+            if file_path in file_cache:
+                content, lang = file_cache[file_path]
+            else:
+                abs_path = os.path.join(self.temp_dir, file_path)
+                content = None
+                lang = self._detect_language(file_path)
+                try:
+                    size = os.path.getsize(abs_path)
+                    if size <= self.MAX_FILE_CONTENT_SIZE:
+                        with open(abs_path, "r", encoding="utf-8", errors="ignore") as f:
+                            content = f.read()
+                except (OSError, IOError):
+                    pass
+                file_cache[file_path] = (content, lang)
+
+            if content is not None:
+                vuln["file_content"] = content
+                vuln["file_language"] = lang
+
+        enriched = sum(1 for v in self.vulnerabilities if v.get("file_content"))
+        logger.info(f"Enriched {enriched}/{len(self.vulnerabilities)} vulnerabilities with file content")
+
+    @staticmethod
+    def _detect_language(file_path: str) -> str:
+        """Detect programming language from file extension."""
+        ext_map = {
+            ".py": "python", ".js": "javascript", ".ts": "typescript",
+            ".jsx": "jsx", ".tsx": "tsx", ".java": "java", ".go": "go",
+            ".rb": "ruby", ".php": "php", ".rs": "rust", ".c": "c",
+            ".cpp": "cpp", ".cs": "csharp", ".swift": "swift",
+            ".kt": "kotlin", ".json": "json", ".yaml": "yaml",
+            ".yml": "yaml", ".toml": "toml", ".xml": "xml",
+            ".html": "html", ".css": "css", ".sql": "sql",
+            ".sh": "bash", ".md": "markdown",
+        }
+        ext = os.path.splitext(file_path)[1].lower()
+        return ext_map.get(ext, "text")
 
     async def _clone_repo(self) -> None:
         """Clone the repository with depth 1.

@@ -52,6 +52,9 @@ class Settings(BaseSettings):
     github_app_client_id: str = ""
     github_app_client_secret: str = ""
 
+    # GitHub Webhook (for PR merge/close tracking)
+    github_webhook_secret: str = ""
+
     # Repo scan
     repo_scan_timeout: int = 600
 

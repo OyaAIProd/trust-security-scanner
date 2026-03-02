@@ -559,10 +559,10 @@ async def run_repo_scan_background(
         scanner = RepoScanner(repo_url, branch=branch, scan_type=scan_type)
         results = await scanner.run()
 
-        # Save vulnerabilities to database
+        # Save vulnerabilities to database (file_content is excluded by supabase_client)
+        db_vulns = []
         if results["vulnerabilities"]:
-            await supabase.create_repo_vulnerabilities_batch(scan_id, results["vulnerabilities"])
-
+            db_vulns = await supabase.create_repo_vulnerabilities_batch(scan_id, results["vulnerabilities"])
 
         # Update scan as completed (include detected branch if it was auto-resolved)
         await supabase.update_repo_scan_status(
@@ -587,6 +587,56 @@ async def run_repo_scan_background(
             )
         except Exception as push_err:
             logger.warning("push_notification_failed", scan_id=scan_id, error=str(push_err))
+
+        # Phase 1: Run AI analysis while file_content is still in memory
+        if db_vulns and results["vulnerabilities"]:
+            try:
+                # Build a lookup from (name, file_path) → file_content from scan results
+                content_lookup: dict[tuple[str, str], dict] = {}
+                for scan_v in results["vulnerabilities"]:
+                    key = (scan_v.get("name", ""), scan_v.get("file_path", ""))
+                    if scan_v.get("file_content") and key not in content_lookup:
+                        content_lookup[key] = {
+                            "file_content": scan_v["file_content"],
+                            "file_language": scan_v.get("file_language", ""),
+                        }
+
+                vulns_with_content = []
+                for db_v in db_vulns:
+                    enriched = dict(db_v)
+                    key = (db_v.get("name", ""), db_v.get("file_path", ""))
+                    if key in content_lookup:
+                        enriched.update(content_lookup[key])
+                    vulns_with_content.append(enriched)
+
+                from app.services.claude_analyzer import get_claude_analyzer
+                analyzer = get_claude_analyzer()
+                analyses = await analyzer.analyze_repo_batch(vulns_with_content)
+
+                for analysis in analyses:
+                    vuln_id = analysis.get("vulnerability_id")
+                    if vuln_id:
+                        try:
+                            await supabase.update_repo_vulnerability_analysis(vuln_id, analysis)
+                        except Exception as update_err:
+                            logger.warning(
+                                "bg_ai_analysis_update_failed",
+                                vuln_id=vuln_id,
+                                error=str(update_err),
+                            )
+
+                logger.info(
+                    "bg_ai_analysis_completed",
+                    scan_id=scan_id,
+                    analyzed=len(analyses),
+                )
+            except Exception as ai_err:
+                # AI analysis failure is non-fatal — scan is already completed
+                logger.warning(
+                    "bg_ai_analysis_failed",
+                    scan_id=scan_id,
+                    error=str(ai_err),
+                )
 
     except Exception as e:
         # Update scan as failed
