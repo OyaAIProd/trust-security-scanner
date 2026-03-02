@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect, useCallback, useRef } from "react";
-import { Bell, BellRing, BellOff } from "lucide-react";
+import { Bell, BellRing, BellOff, CheckCircle, ExternalLink } from "lucide-react";
 import { createClient } from "@/lib/supabase";
 
 type PermissionState = "default" | "granted" | "denied";
@@ -68,6 +68,9 @@ async function removeSubscriptionFromBackend(endpoint: string): Promise<void> {
 export function useNotifications() {
   const [permission, setPermission] = useState<PermissionState>("default");
   const [enabled, setEnabled] = useState(false);
+  const [showDeniedGuide, setShowDeniedGuide] = useState(false);
+  const [isIncognito, setIsIncognito] = useState(false);
+  const [testSent, setTestSent] = useState(false);
   const swRegistrationRef = useRef<ServiceWorkerRegistration | null>(null);
 
   // On mount: check support, register SW, sync permission state
@@ -80,6 +83,16 @@ export function useNotifications() {
       setPermission(Notification.permission as PermissionState);
     }
 
+    // Detect incognito/private mode: storage quota is very limited (~120MB vs several GB)
+    if ("storage" in navigator && navigator.storage.estimate) {
+      navigator.storage.estimate().then((est) => {
+        // In incognito, quota is typically ~120MB. Normal mode is several GB+.
+        if (est.quota && est.quota < 200 * 1024 * 1024) {
+          setIsIncognito(true);
+        }
+      }).catch(() => {});
+    }
+
     // Listen for permission changes in real-time (e.g. user changes in Chrome settings)
     // Only use the onchange listener — do NOT override initial state from Notification.permission
     if ("permissions" in navigator) {
@@ -87,6 +100,8 @@ export function useNotifications() {
         perm.addEventListener("change", () => {
           const state = perm.state === "prompt" ? "default" : perm.state;
           setPermission(state as PermissionState);
+          // Auto-dismiss denied guide if permission changes to granted
+          if (state === "granted") setShowDeniedGuide(false);
         });
       }).catch(() => {});
     }
@@ -132,6 +147,12 @@ export function useNotifications() {
     const currentPermission = Notification.permission;
     setPermission(currentPermission as PermissionState);
 
+    // If denied, show the troubleshooting guide instead of silently failing
+    if (currentPermission === "denied") {
+      setShowDeniedGuide(true);
+      return;
+    }
+
     // If already granted, toggle on/off
     if (currentPermission === "granted") {
       if (enabled) {
@@ -166,7 +187,7 @@ export function useNotifications() {
       return;
     }
 
-    // First time or re-request after denied: ask for permission
+    // First time ("default"): ask for permission
     const result = await Notification.requestPermission();
     setPermission(result as PermissionState);
 
@@ -182,22 +203,89 @@ export function useNotifications() {
       } catch (err) {
         console.warn("Failed to subscribe to push after permission grant:", err);
       }
+    } else if (result === "denied") {
+      setShowDeniedGuide(true);
     }
   }, [enabled]);
 
-  return { permission, enabled, requestPermission };
+  /** Send a local test notification via the Service Worker to verify the full pipeline */
+  const sendTestNotification = useCallback(async () => {
+    const registration = swRegistrationRef.current;
+    if (!registration || Notification.permission !== "granted") return;
+
+    try {
+      await registration.showNotification("Trust Security — Test", {
+        body: "Notifications are working! You'll see alerts when scans complete.",
+        icon: "/icon.svg",
+        badge: "/icon.svg",
+      });
+      setTestSent(true);
+      setTimeout(() => setTestSent(false), 3000);
+    } catch (err) {
+      console.warn("Test notification failed:", err);
+    }
+  }, []);
+
+  /** Re-check permission after user changes browser settings (call from "I've allowed it" button) */
+  const recheckPermission = useCallback(async () => {
+    const current = Notification.permission;
+    setPermission(current as PermissionState);
+
+    if (current === "granted") {
+      setShowDeniedGuide(false);
+      // Auto-subscribe
+      const registration = swRegistrationRef.current;
+      if (registration) {
+        try {
+          const subscription = await registration.pushManager.subscribe({
+            userVisibleOnly: true,
+            applicationServerKey: urlBase64ToUint8Array(VAPID_PUBLIC_KEY),
+          });
+          setEnabled(true);
+          localStorage.setItem(STORAGE_KEY, "true");
+          sendSubscriptionToBackend(subscription).catch(() => {});
+        } catch (err) {
+          console.warn("Failed to subscribe after recheck:", err);
+        }
+      }
+    }
+  }, []);
+
+  return {
+    permission,
+    enabled,
+    requestPermission,
+    showDeniedGuide,
+    setShowDeniedGuide,
+    isIncognito,
+    sendTestNotification,
+    testSent,
+    recheckPermission,
+  };
 }
 
 interface NotificationToggleProps {
   permission: PermissionState;
   enabled: boolean;
   onToggle: () => void;
+  showDeniedGuide?: boolean;
+  isIncognito?: boolean;
+  onDismissGuide?: () => void;
+  onRecheckPermission?: () => void;
+  onSendTest?: () => void;
+  testSent?: boolean;
 }
 
 export function NotificationToggle({
   permission,
   enabled,
   onToggle,
+  showDeniedGuide,
+  isIncognito,
+  onDismissGuide,
+  onRecheckPermission,
+  onSendTest,
+  testSent,
 }: NotificationToggleProps) {
   const [showTooltip, setShowTooltip] = useState(false);
   const hideTimeout = useRef<NodeJS.Timeout>(undefined);
@@ -205,15 +293,16 @@ export function NotificationToggle({
 
   // Close tooltip on outside click (mobile)
   useEffect(() => {
-    if (!showTooltip) return;
+    if (!showTooltip && !showDeniedGuide) return;
     const handleClick = (e: MouseEvent) => {
       if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
         setShowTooltip(false);
+        onDismissGuide?.();
       }
     };
     document.addEventListener("mousedown", handleClick);
     return () => document.removeEventListener("mousedown", handleClick);
-  }, [showTooltip]);
+  }, [showTooltip, showDeniedGuide, onDismissGuide]);
 
   if (typeof window !== "undefined" && !("Notification" in window)) return null;
 
@@ -223,6 +312,7 @@ export function NotificationToggle({
   const Icon = isDenied ? BellOff : isActive ? BellRing : Bell;
 
   const handleMouseEnter = () => {
+    if (showDeniedGuide) return; // don't show tooltip when guide is open
     clearTimeout(hideTimeout.current);
     setShowTooltip(true);
   };
@@ -230,6 +320,8 @@ export function NotificationToggle({
   const handleMouseLeave = () => {
     hideTimeout.current = setTimeout(() => setShowTooltip(false), 150);
   };
+
+  const isMac = typeof navigator !== "undefined" && /Mac/.test(navigator.userAgent);
 
   return (
     <div
@@ -242,7 +334,7 @@ export function NotificationToggle({
         onClick={onToggle}
         aria-label={
           isDenied
-            ? "Re-request notification permission"
+            ? "Fix notification permissions"
             : isActive
               ? "Disable scan notifications"
               : "Enable scan notifications"
@@ -261,21 +353,104 @@ export function NotificationToggle({
         )}
       </button>
 
-      {/* Hover tooltip */}
-      {showTooltip && (
+      {/* Denied state: step-by-step fix guide */}
+      {showDeniedGuide && (
+        <div className="absolute top-full right-0 mt-2 w-80 p-4 rounded-xl bg-card/95 backdrop-blur-md border border-red-400/20 shadow-xl z-50">
+          {isIncognito ? (
+            <>
+              <p className="text-xs font-semibold text-red-400 mb-2">Not available in Incognito</p>
+              <p className="text-[11px] text-muted-foreground mb-3 leading-relaxed">
+                Push notifications are blocked in incognito / private browsing mode. Please use a <strong className="text-foreground">regular browser window</strong> to enable scan notifications.
+              </p>
+              <button
+                onClick={onDismissGuide}
+                className="w-full px-3 py-1.5 text-[11px] font-medium rounded-lg bg-white/5 text-muted-foreground border border-white/10 hover:bg-white/10 transition-colors"
+              >
+                Got it
+              </button>
+            </>
+          ) : (
+            <>
+              <p className="text-xs font-semibold text-red-400 mb-3">Notifications are blocked</p>
+              <p className="text-[11px] text-muted-foreground mb-3 leading-relaxed">
+                Chrome won&apos;t re-ask for permission once denied. Follow these steps to fix it:
+              </p>
+
+              <ol className="space-y-2.5 text-[11px] text-muted-foreground mb-4">
+                <li className="flex gap-2">
+                  <span className="shrink-0 w-4 h-4 rounded-full bg-white/10 text-white/70 flex items-center justify-center text-[10px] font-bold mt-0.5">1</span>
+                  <span>
+                    Click the <strong className="text-foreground">lock icon</strong> (or tune icon) in Chrome&apos;s address bar →
+                    set <strong className="text-foreground">Notifications</strong> to <strong className="text-foreground">Allow</strong>
+                  </span>
+                </li>
+                <li className="flex gap-2">
+                  <span className="shrink-0 w-4 h-4 rounded-full bg-white/10 text-white/70 flex items-center justify-center text-[10px] font-bold mt-0.5">2</span>
+                  <span>
+                    Also check <strong className="text-foreground">chrome://settings/content/notifications</strong> — make sure
+                    &quot;Sites can ask to send notifications&quot; is <strong className="text-foreground">on</strong>
+                  </span>
+                </li>
+                {isMac && (
+                  <li className="flex gap-2">
+                    <span className="shrink-0 w-4 h-4 rounded-full bg-white/10 text-white/70 flex items-center justify-center text-[10px] font-bold mt-0.5">3</span>
+                    <span>
+                      macOS: <strong className="text-foreground">System Settings → Notifications → Google Chrome</strong> → toggle <strong className="text-foreground">Allow Notifications</strong> on
+                    </span>
+                  </li>
+                )}
+              </ol>
+
+              <div className="flex gap-2">
+                <button
+                  onClick={onRecheckPermission}
+                  className="flex-1 px-3 py-1.5 text-[11px] font-medium rounded-lg bg-neon-cyan/20 text-neon-cyan border border-neon-cyan/30 hover:bg-neon-cyan/30 transition-colors"
+                >
+                  I&apos;ve allowed it — recheck
+                </button>
+                <button
+                  onClick={onDismissGuide}
+                  className="px-3 py-1.5 text-[11px] font-medium rounded-lg bg-white/5 text-muted-foreground border border-white/10 hover:bg-white/10 transition-colors"
+                >
+                  Dismiss
+                </button>
+              </div>
+            </>
+          )}
+        </div>
+      )}
+
+      {/* Enabled state: hover tooltip with test button */}
+      {showTooltip && !showDeniedGuide && (
         <div
           className="absolute top-full right-0 mt-2 w-64 p-3 rounded-xl bg-card/95 backdrop-blur-md border border-white/10 shadow-xl z-50"
           onMouseEnter={handleMouseEnter}
           onMouseLeave={handleMouseLeave}
         >
           <p className="text-xs font-medium text-foreground mb-1.5">
-            {isActive ? "Notifications enabled" : isDenied ? "Notifications blocked" : "Scan notifications"}
+            {isActive ? "Notifications enabled" : "Scan notifications"}
           </p>
           <p className="text-[11px] text-muted-foreground leading-relaxed">
-            {isDenied
-              ? "Notifications are blocked. Allow them in your browser settings for this site."
-              : "Get a desktop alert when your scan finishes while you\u2019re in another tab. Desktop browsers only."}
+            Get a desktop alert when your scan finishes while you&apos;re in another tab. Desktop browsers only.
           </p>
+          {isActive && onSendTest && (
+            <button
+              onClick={(e) => {
+                e.stopPropagation();
+                onSendTest();
+              }}
+              className="mt-2 w-full flex items-center justify-center gap-1.5 px-2 py-1.5 text-[11px] font-medium rounded-lg bg-white/5 text-muted-foreground border border-white/10 hover:bg-white/10 hover:text-foreground transition-colors"
+            >
+              {testSent ? (
+                <>
+                  <CheckCircle className="w-3 h-3 text-green-400" />
+                  <span className="text-green-400">Test sent! Check your notifications</span>
+                </>
+              ) : (
+                "Send test notification"
+              )}
+            </button>
+          )}
         </div>
       )}
     </div>

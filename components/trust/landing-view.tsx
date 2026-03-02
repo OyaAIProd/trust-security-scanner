@@ -21,6 +21,12 @@ interface NotificationProps {
   permission: "default" | "granted" | "denied";
   enabled: boolean;
   onToggle: () => void;
+  showDeniedGuide?: boolean;
+  isIncognito?: boolean;
+  onDismissGuide?: () => void;
+  onRecheckPermission?: () => void;
+  onSendTest?: () => void;
+  testSent?: boolean;
 }
 
 interface LandingViewProps {
@@ -127,6 +133,12 @@ export function LandingView({ onStartScan, onStartRepoScan, subscription, notifi
               permission={notificationProps.permission}
               enabled={notificationProps.enabled}
               onToggle={notificationProps.onToggle}
+              showDeniedGuide={notificationProps.showDeniedGuide}
+              isIncognito={notificationProps.isIncognito}
+              onDismissGuide={notificationProps.onDismissGuide}
+              onRecheckPermission={notificationProps.onRecheckPermission}
+              onSendTest={notificationProps.onSendTest}
+              testSent={notificationProps.testSent}
             />
           )}
           <AuthButton initialUser={subscription.user} initialPlan={subscription.plan} />

@@ -57,7 +57,11 @@ export function ClientApp() {
   const [upgradeOpen, setUpgradeOpen] = useState(false);
   const [skipTransition, setSkipTransition] = useState(false);
   const subscription = useSubscription();
-  const { permission, enabled, requestPermission } = useNotifications();
+  const {
+    permission, enabled, requestPermission,
+    showDeniedGuide, setShowDeniedGuide, isIncognito,
+    sendTestNotification, testSent, recheckPermission,
+  } = useNotifications();
 
   const handleStartScan = async (target: string) => {
     if (subscription.plan === "free" && subscription.firstScanUsed) {
@@ -199,7 +203,7 @@ export function ClientApp() {
               exit={skipTransition ? { opacity: 0 } : { opacity: 0, y: -20 }}
               transition={{ duration: skipTransition ? 0 : 0.4 }}
             >
-              <LandingView onStartScan={handleStartScan} onStartRepoScan={handleStartRepoScan} onViewReport={handleViewReport} onViewRepoReport={handleViewRepoReport} subscription={subscription} notificationProps={{ permission, enabled, onToggle: requestPermission }} />
+              <LandingView onStartScan={handleStartScan} onStartRepoScan={handleStartRepoScan} onViewReport={handleViewReport} onViewRepoReport={handleViewRepoReport} subscription={subscription} notificationProps={{ permission, enabled, onToggle: requestPermission, showDeniedGuide, isIncognito, onDismissGuide: () => setShowDeniedGuide(false), onRecheckPermission: recheckPermission, onSendTest: sendTestNotification, testSent }} />
             </m.div>
           )}
 

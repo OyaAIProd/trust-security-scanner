@@ -1,7 +1,10 @@
 // Trust Security Scanner - Push Notification Service Worker
 
 self.addEventListener("push", function (event) {
-  if (!event.data) return;
+  if (!event.data) {
+    console.warn("[Trust SW] Push event with no data");
+    return;
+  }
 
   let payload;
   try {
@@ -18,6 +21,9 @@ self.addEventListener("push", function (event) {
     body: payload.body || "",
     icon: payload.icon || "/icon.svg",
     badge: "/icon.svg",
+    // Ensure notification is visible even on macOS
+    requireInteraction: false,
+    silent: false,
     data: {
       url: payload.url || "/",
     },
@@ -51,4 +57,9 @@ self.addEventListener("notificationclick", function (event) {
         }
       })
   );
+});
+
+// Activate immediately so new SW takes over without waiting for page reload
+self.addEventListener("activate", function (event) {
+  event.waitUntil(clients.claim());
 });
