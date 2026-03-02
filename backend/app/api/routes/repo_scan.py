@@ -120,6 +120,7 @@ async def start_repo_scan(
         repo_url,
         request.branch,
         request.scan_type.value,
+        user_id,
     )
 
     return RepoScanStartResponse(
@@ -539,6 +540,7 @@ async def run_repo_scan_background(
     repo_url: str,
     branch: Optional[str],
     scan_type: str,
+    user_id: Optional[str] = None,
 ):
     """Background task to run repo security scan"""
     from app.services.repo_scanner import RepoScanner
@@ -575,6 +577,16 @@ async def run_repo_scan_background(
             branch=results.get("branch"),
             completed_at=datetime.utcnow().isoformat(),
         )
+
+        # Send Web Push notification
+        try:
+            from app.services.notifier import send_scan_complete_push
+            await send_scan_complete_push(
+                scan_id, repo_url, results["score"], results["grade"],
+                user_id=user_id,
+            )
+        except Exception as push_err:
+            logger.warning("push_notification_failed", scan_id=scan_id, error=str(push_err))
 
     except Exception as e:
         # Update scan as failed
