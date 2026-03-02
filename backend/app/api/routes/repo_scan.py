@@ -588,8 +588,13 @@ async def run_repo_scan_background(
         except Exception as push_err:
             logger.warning("push_notification_failed", scan_id=scan_id, error=str(push_err))
 
-        # Phase 1: Run AI analysis while file_content is still in memory
-        if db_vulns and results["vulnerabilities"]:
+        # Phase 1: Run AI analysis while file_content is still in memory (Pro only)
+        is_pro = False
+        if user_id:
+            user_data = await supabase.get_user(user_id)
+            is_pro = (user_data or {}).get("plan", "free") == "pro"
+
+        if is_pro and db_vulns and results["vulnerabilities"]:
             try:
                 # Build a lookup from (name, file_path) → file_content from scan results
                 content_lookup: dict[tuple[str, str], dict] = {}
