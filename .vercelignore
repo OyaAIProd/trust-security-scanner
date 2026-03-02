@@ -3,4 +3,5 @@
 *.jpeg
 tests/
 backend/
+docs/
 repo-snapshot.md
