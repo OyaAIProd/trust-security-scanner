@@ -154,7 +154,12 @@ class GitHubService:
                 "active": True,
             })
             return True
-        except GitHubAPIError:
+        except GitHubAPIError as e:
+            # Log the actual error for debugging
+            import logging
+            logging.getLogger(__name__).warning(
+                f"Webhook creation failed for {repo}: {e} (status={e.status_code})"
+            )
             return False  # Non-fatal — webhook is optional
 
     async def create_pull_request(

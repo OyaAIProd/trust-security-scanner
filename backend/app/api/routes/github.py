@@ -406,8 +406,10 @@ async def create_fix_pr(body: dict, current_user=Depends(require_auth)):
 
         # Register webhook on the repo for PR merge/close tracking
         try:
+            from app.config import get_settings
+            _settings = get_settings()
             webhook_url = "https://trust-backend-knnd76vaqq-du.a.run.app/webhooks/github"
-            created = await gh.ensure_repo_webhook(repo, webhook_url, settings.github_webhook_secret)
+            created = await gh.ensure_repo_webhook(repo, webhook_url, _settings.github_webhook_secret)
             if created:
                 logger.info("webhook_registered", repo=repo)
         except Exception as wh_err:
