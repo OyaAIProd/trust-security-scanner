@@ -125,6 +125,38 @@ class GitHubService:
         })
         return True
 
+    async def ensure_repo_webhook(self, repo: str, webhook_url: str, secret: str = "") -> bool:
+        """Register a webhook on the repo for pull_request events.
+
+        Skips if a webhook with the same URL already exists.
+        Returns True if created, False if already exists or failed.
+        """
+        # Check existing webhooks to avoid duplicates
+        try:
+            hooks = await self._request("GET", f"/repos/{repo}/hooks")
+            for hook in hooks if isinstance(hooks, list) else []:
+                if hook.get("config", {}).get("url") == webhook_url:
+                    return False  # already registered
+        except GitHubAPIError:
+            pass  # Can't list hooks — try creating anyway
+
+        config = {
+            "url": webhook_url,
+            "content_type": "json",
+        }
+        if secret:
+            config["secret"] = secret
+
+        try:
+            await self._request("POST", f"/repos/{repo}/hooks", json={
+                "config": config,
+                "events": ["pull_request"],
+                "active": True,
+            })
+            return True
+        except GitHubAPIError:
+            return False  # Non-fatal — webhook is optional
+
     async def create_pull_request(
         self, repo: str, title: str, body: str, head: str, base: str
     ) -> dict:

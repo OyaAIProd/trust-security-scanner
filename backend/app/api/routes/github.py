@@ -404,6 +404,15 @@ async def create_fix_pr(body: dict, current_user=Depends(require_auth)):
         pr_number = pr.get("number", 0)
         pr_url = pr.get("html_url", "")
 
+        # Register webhook on the repo for PR merge/close tracking
+        try:
+            webhook_url = "https://trust-backend-knnd76vaqq-du.a.run.app/webhooks/github"
+            created = await gh.ensure_repo_webhook(repo, webhook_url, settings.github_webhook_secret)
+            if created:
+                logger.info("webhook_registered", repo=repo)
+        except Exception as wh_err:
+            logger.warning("webhook_registration_failed", repo=repo, error=str(wh_err))
+
         # Record fix quality metrics
         try:
             metrics = [
