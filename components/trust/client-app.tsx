@@ -12,6 +12,7 @@ import type { ScanResult, RepoScanResult } from "@/lib/types";
 import { startScan, getScanStatus, startRepoScan, getRepoScanStatus, APIError } from "@/lib/api";
 import { OnboardingTour } from "@/components/trust/OnboardingTour";
 import { useSubscription } from "@/lib/subscription";
+import { createClient } from "@/lib/supabase";
 import { useNotifications } from "@/components/trust/NotificationToggle";
 
 export type AppState = "landing" | "scanning" | "dashboard" | "mcp";
@@ -63,6 +64,16 @@ export function ClientApp() {
     sendTestNotification, testSent, recheckPermission,
   } = useNotifications();
 
+  const triggerLogin = async () => {
+    const supabase = createClient();
+    const currentPath = window.location.pathname + window.location.search;
+    document.cookie = `auth_redirect=${encodeURIComponent(currentPath)}; path=/; max-age=600; SameSite=Lax`;
+    await supabase.auth.signInWithOAuth({
+      provider: "github",
+      options: { redirectTo: `${window.location.origin}/auth/callback` },
+    });
+  };
+
   const handleStartScan = async (target: string) => {
     if (subscription.plan === "free" && subscription.urlScansUsed >= subscription.urlScansLimit) {
       setUpgradeOpen(true);
@@ -97,8 +108,8 @@ export function ClientApp() {
       return;
     }
     if (subscription.plan === null) {
-      // Not logged in — repo scan requires login
-      setUpgradeOpen(true);
+      // Not logged in — trigger GitHub OAuth login
+      triggerLogin();
       return;
     }
     setScanTarget(repoUrl);
@@ -120,7 +131,7 @@ export function ClientApp() {
       }
       if (error instanceof APIError && error.status === 401) {
         setAppState("landing");
-        setUpgradeOpen(true);
+        triggerLogin();
         return;
       }
       console.error("Failed to start repo scan:", error);
