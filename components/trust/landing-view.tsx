@@ -349,6 +349,24 @@ export function LandingView({ onStartScan, onStartRepoScan, subscription, notifi
             )}
           </form>
 
+          {/* Scan usage counter — logged-in free users only */}
+          {subscription.plan === "free" && (
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              transition={{ duration: 0.3, delay: 0.3 }}
+              className="flex flex-wrap items-center justify-center gap-2 sm:gap-4 mt-3 text-xs text-muted-foreground"
+            >
+              <span>
+                URL: {subscription.urlScansUsed}/{subscription.urlScansLimit} this month
+              </span>
+              <span className="text-white/20 hidden sm:inline">|</span>
+              <span>
+                Repo: {subscription.repoScansUsed}/{subscription.repoScansLimit} this month
+              </span>
+            </motion.div>
+          )}
+
           {/* Quick examples */}
           <motion.div
             initial={{ opacity: 0 }}
