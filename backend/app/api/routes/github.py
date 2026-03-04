@@ -105,7 +105,10 @@ def _normalize_file_path(file_path: str) -> str:
     """Strip temp directory prefixes from file paths stored during scan."""
     import re as _re
     # Pattern: /tmp/trust_repo_XXXXX/actual/path → actual/path
+    # Also handle /tmp/*/, /var/folders/*/ patterns from different OS/CI envs
     cleaned = _re.sub(r"^/tmp/trust_repo_[^/]+/", "", file_path)
+    cleaned = _re.sub(r"^/tmp/[^/]+/", "", cleaned)
+    cleaned = _re.sub(r"^/var/folders/[^/]+/[^/]+/[^/]+/[^/]+/", "", cleaned)
     return cleaned.lstrip("/")
 
 
@@ -153,16 +156,184 @@ def _apply_package_json_fix(content: str, before_code: str, after_code: str) -> 
     return modified, ("exact" if matched else "failed")
 
 
-def _apply_code_fix(content: str, before_code: str, after_code: str) -> tuple[str, str]:
+_DEPENDENCY_FILES = {
+    "package.json",
+    "requirements.txt", "requirements-dev.txt", "requirements_dev.txt",
+    "pyproject.toml",
+    "go.mod",
+    "pom.xml",
+    "Gemfile",
+    "Cargo.toml",
+    "composer.json",
+}
+# NOTE: Lock files (package-lock.json, go.sum, Cargo.lock, Gemfile.lock) are excluded
+# because manual version edits break their integrity checksums.
+
+
+def _is_dependency_file(file_path: str) -> bool:
+    """Check if a file is a dependency manifest."""
+    import os
+    basename = os.path.basename(file_path)
+    return basename in _DEPENDENCY_FILES
+
+
+def _apply_dependency_fix(content: str, file_path: str, vuln: dict) -> tuple[str, str]:
+    """Apply dependency version fix using scanner fields directly (package_name, installed_version, fixed_version).
+
+    Falls back to AI before/after code if scanner fields are missing.
+    Returns (modified_content, strategy).
+    """
+    import re as _re
+    import os
+
+    package_name = vuln.get("package_name", "").strip()
+    installed_version = vuln.get("installed_version", "").strip()
+    fixed_version = vuln.get("fixed_version", "").strip()
+    basename = os.path.basename(file_path)
+
+    # If we don't have the scanner fields, fall back to AI-based approach
+    if not package_name or not fixed_version:
+        before = vuln.get("before_code", "").strip()
+        after = vuln.get("after_code", "").strip()
+        if basename == "package.json":
+            return _apply_package_json_fix(content, before, after)
+        return _apply_code_fix(content, before, after)
+
+    # Clean version prefixes from fixed_version
+    clean_fixed = _re.sub(r'^[\^~>=<]+', '', fixed_version)
+    escaped_pkg = _re.escape(package_name)
+
+    modified = content
+
+    if basename in ("package.json", "composer.json"):
+        # JSON: "pkg": "^ver" → "pkg": "^fixed_ver"
+        if installed_version:
+            escaped_ver = _re.escape(installed_version)
+            pattern = _re.compile(
+                rf'("{escaped_pkg}"\s*:\s*")([\^~>=<]*)({escaped_ver})"'
+            )
+            def _ver_repl(m):
+                return f'{m.group(1)}{m.group(2)}{clean_fixed}"'
+            modified = pattern.sub(_ver_repl, modified, count=1)
+        else:
+            # No installed version known — try to match any version string
+            pattern = _re.compile(
+                rf'("{escaped_pkg}"\s*:\s*")([\^~>=<]*)([0-9][^"]*)"'
+            )
+            def _ver_repl_any(m):
+                return f'{m.group(1)}{m.group(2)}{clean_fixed}"'
+            modified = pattern.sub(_ver_repl_any, modified, count=1)
+
+    elif basename in ("requirements.txt", "requirements-dev.txt", "requirements_dev.txt"):
+        # Python: pkg==ver or pkg>=ver
+        if installed_version:
+            pattern = _re.compile(
+                rf'^({escaped_pkg}\s*[>=!~]=*\s*){_re.escape(installed_version)}',
+                _re.MULTILINE,
+            )
+            modified = pattern.sub(rf'\g<1>{clean_fixed}', modified, count=1)
+        else:
+            pattern = _re.compile(
+                rf'^({escaped_pkg}\s*[>=!~]=*\s*)[0-9][^\s]*',
+                _re.MULTILINE,
+            )
+            modified = pattern.sub(rf'\g<1>{clean_fixed}', modified, count=1)
+
+    elif basename == "pyproject.toml":
+        # TOML: pkg = ">=ver" or pkg = "^ver" or pkg = {version = "ver"}
+        if installed_version:
+            pattern = _re.compile(
+                rf'({escaped_pkg}\s*=\s*"[>=<^~]*)({_re.escape(installed_version)})"'
+            )
+            modified = pattern.sub(rf'\g<1>{clean_fixed}"', modified, count=1)
+        else:
+            pattern = _re.compile(
+                rf'({escaped_pkg}\s*=\s*"[>=<^~]*)([0-9][^"]*)"'
+            )
+            modified = pattern.sub(rf'\g<1>{clean_fixed}"', modified, count=1)
+
+    elif basename == "go.mod":
+        # Go: module v1.2.3
+        if installed_version:
+            pattern = _re.compile(
+                rf'({escaped_pkg}\s+)v?{_re.escape(installed_version)}'
+            )
+            modified = pattern.sub(rf'\g<1>v{clean_fixed}', modified, count=1)
+        else:
+            pattern = _re.compile(
+                rf'({escaped_pkg}\s+)v?[0-9][^\s]*'
+            )
+            modified = pattern.sub(rf'\g<1>v{clean_fixed}', modified, count=1)
+
+    elif basename == "pom.xml":
+        # Maven: find <artifactId>pkg</artifactId> then update nearby <version>
+        art_pattern = _re.compile(
+            rf'(<artifactId>\s*{escaped_pkg}\s*</artifactId>\s*\n?\s*<version>)[^<]*(</version>)'
+        )
+        modified = art_pattern.sub(rf'\g<1>{clean_fixed}\g<2>', modified, count=1)
+
+    elif basename == "Gemfile":
+        # Ruby: gem 'pkg', '~> ver'
+        if installed_version:
+            pattern = _re.compile(
+                rf"""(gem\s+['"]({escaped_pkg})['"],\s*['"][~><=]*\s*){_re.escape(installed_version)}"""
+            )
+            modified = pattern.sub(rf'\g<1>{clean_fixed}', modified, count=1)
+        else:
+            pattern = _re.compile(
+                rf"""(gem\s+['"]({escaped_pkg})['"],\s*['"][~><=]*\s*)[0-9][^'"]*"""
+            )
+            modified = pattern.sub(rf'\g<1>{clean_fixed}', modified, count=1)
+
+    elif basename == "Cargo.toml":
+        # Rust: pkg = "ver"
+        if installed_version:
+            pattern = _re.compile(
+                rf'({escaped_pkg}\s*=\s*"[>=<^~]*)({_re.escape(installed_version)})"'
+            )
+            modified = pattern.sub(rf'\g<1>{clean_fixed}"', modified, count=1)
+        else:
+            pattern = _re.compile(
+                rf'({escaped_pkg}\s*=\s*"[>=<^~]*)([0-9][^"]*)"'
+            )
+            modified = pattern.sub(rf'\g<1>{clean_fixed}"', modified, count=1)
+
+    else:
+        # Unknown dependency file — try AI fallback
+        before = vuln.get("before_code", "").strip()
+        after = vuln.get("after_code", "").strip()
+        return _apply_code_fix(content, before, after)
+
+    if modified != content:
+        return modified, "sca_direct"
+
+    # Fallback to AI before/after if direct replacement didn't match
+    before = vuln.get("before_code", "").strip()
+    after = vuln.get("after_code", "").strip()
+    if before and after:
+        if basename == "package.json":
+            return _apply_package_json_fix(content, before, after)
+        return _apply_code_fix(content, before, after)
+
+    return content, "failed"
+
+
+def _apply_code_fix(content: str, before_code: str, after_code: str, line_number: int | None = None) -> tuple[str, str]:
     """Apply code fix with flexible matching. Returns (modified_content, strategy).
 
     Strategy:
     1. Exact match (stripped)
     2. Whitespace-normalized match
     3. Line-by-line core pattern match
+    4. Fuzzy match (difflib SequenceMatcher, threshold 0.7)
     """
+    import difflib as _difflib
+
     before = before_code.strip()
     after = after_code.strip()
+
+    if not before or not after:
+        return content, "failed"
 
     # 1) Exact match
     if before in content:
@@ -177,21 +348,17 @@ def _apply_code_fix(content: str, before_code: str, after_code: str) -> tuple[st
     norm_before = normalize_ws(before)
     norm_content = normalize_ws(content)
     if norm_before in norm_content:
-        # Find position in normalized content, then map back
         idx = norm_content.index(norm_before)
-        # Count characters to find start in original
         orig_pos = 0
         norm_pos = 0
         while norm_pos < idx and orig_pos < len(content):
             if content[orig_pos] in ' \t' and (orig_pos + 1 < len(content)) and content[orig_pos + 1] in ' \t':
-                # Skip extra whitespace in original
                 while orig_pos < len(content) and content[orig_pos] in ' \t':
                     orig_pos += 1
                 norm_pos += 1
             else:
                 orig_pos += 1
                 norm_pos += 1
-        # Find end position
         end_orig = orig_pos
         end_norm = norm_pos
         while end_norm < norm_pos + len(norm_before) and end_orig < len(content):
@@ -206,25 +373,66 @@ def _apply_code_fix(content: str, before_code: str, after_code: str) -> tuple[st
 
     # 3) Line-by-line: find the first distinctive line of before_code in content
     before_lines = [l.strip() for l in before.splitlines() if l.strip()]
+    content_lines = content.splitlines(keepends=True)
+
     if before_lines:
-        # Find the most distinctive line (longest non-trivial line)
         key_line = max(before_lines, key=lambda l: len(l) if len(l) > 5 else 0)
         if key_line and len(key_line) > 10:
-            content_lines = content.splitlines(keepends=True)
-            for i, cl in enumerate(content_lines):
-                if key_line in cl.strip():
-                    # Found a matching line — replace the surrounding block
-                    # Determine indent from the matched line
-                    indent = cl[: len(cl) - len(cl.lstrip())]
-                    after_indented = "\n".join(
-                        (indent + al if al.strip() else al)
-                        for al in after.splitlines()
-                    )
-                    # Replace from this line, spanning len(before_lines) lines
-                    end_i = min(i + len(before_lines), len(content_lines))
-                    return "".join(content_lines[:i]) + after_indented + "\n" + "".join(content_lines[end_i:]), "line_by_line"
+            # If line_number is known, prioritize ±10 line range
+            search_ranges = []
+            if line_number and line_number > 0:
+                start = max(0, line_number - 11)
+                end = min(len(content_lines), line_number + 10)
+                search_ranges.append((start, end))
+            search_ranges.append((0, len(content_lines)))
 
-    return content, "failed"  # no match found
+            for s_start, s_end in search_ranges:
+                for i in range(s_start, s_end):
+                    cl = content_lines[i]
+                    if key_line in cl.strip():
+                        indent = cl[: len(cl) - len(cl.lstrip())]
+                        after_indented = "\n".join(
+                            (indent + al if al.strip() else al)
+                            for al in after.splitlines()
+                        )
+                        end_i = min(i + len(before_lines), len(content_lines))
+                        return "".join(content_lines[:i]) + after_indented + "\n" + "".join(content_lines[end_i:]), "line_by_line"
+
+    # 4) Fuzzy match — sliding window with SequenceMatcher
+    before_line_count = len(before.splitlines())
+    best_ratio = 0.0
+    best_start = 0
+    best_end = 0
+
+    # If line_number given, search nearby first
+    search_order = list(range(len(content_lines)))
+    if line_number and line_number > 0:
+        center = min(line_number - 1, len(content_lines) - 1)
+        nearby = list(range(max(0, center - 10), min(len(content_lines), center + 11)))
+        rest = [i for i in search_order if i not in set(nearby)]
+        search_order = nearby + rest
+
+    window_sizes = range(max(1, before_line_count - 2), min(before_line_count + 3, len(content_lines) + 1))
+    for win in window_sizes:
+        for i in search_order:
+            if i + win > len(content_lines):
+                continue
+            chunk = "".join(content_lines[i:i + win]).rstrip("\n")
+            ratio = _difflib.SequenceMatcher(None, before, chunk).ratio()
+            if ratio > best_ratio:
+                best_ratio = ratio
+                best_start = i
+                best_end = i + win
+
+    if best_ratio >= 0.7:
+        indent = content_lines[best_start][: len(content_lines[best_start]) - len(content_lines[best_start].lstrip())]
+        after_indented = "\n".join(
+            (indent + al if al.strip() else al)
+            for al in after.splitlines()
+        )
+        return "".join(content_lines[:best_start]) + after_indented + "\n" + "".join(content_lines[best_end:]), "fuzzy"
+
+    return content, "failed"
 
 
 @router.post("/github/create-fix-pr")
@@ -280,8 +488,17 @@ async def create_fix_pr(body: dict, current_user=Depends(require_auth)):
         id_set = set(vulnerability_ids)
         vulns = [v for v in vulns if v["id"] in id_set]
 
-    # Only fix vulns that have before_code and after_code
-    fixable = [v for v in vulns if v.get("before_code") and v.get("after_code") and v.get("file_path")]
+    # Filter out false positives
+    vulns = [v for v in vulns if not v.get("is_false_positive")]
+
+    # Fixable: have before/after code OR are dependency vulns with scanner fields
+    fixable = [
+        v for v in vulns
+        if v.get("file_path") and (
+            (v.get("before_code") and v.get("after_code"))
+            or (v.get("package_name") and v.get("fixed_version"))
+        )
+    ]
     if not fixable:
         raise HTTPException(status_code=400, detail="No fixable vulnerabilities found (need AI analysis with before/after code)")
 
@@ -351,15 +568,17 @@ async def create_fix_pr(body: dict, current_user=Depends(require_auth)):
                 continue
 
             modified = content
-            is_package_json = file_path.endswith("package.json")
 
             for v in file_vulns:
-                before = v["before_code"]
-                after = v["after_code"]
-                if is_package_json:
-                    modified, strategy = _apply_package_json_fix(modified, before, after)
+                before = v.get("before_code", "")
+                after = v.get("after_code", "")
+                if _is_dependency_file(file_path):
+                    modified, strategy = _apply_dependency_fix(modified, file_path, v)
                 else:
-                    modified, strategy = _apply_code_fix(modified, before, after)
+                    modified, strategy = _apply_code_fix(
+                        modified, before, after,
+                        line_number=v.get("line_number"),
+                    )
                 vuln_strategies[v["id"]] = strategy
 
             if modified != content:
@@ -463,3 +682,49 @@ async def submit_fix_feedback(body: dict, current_user=Depends(require_auth)):
         logger.error("fix_feedback_save_failed", scan_id=scan_id, error=str(e))
         raise HTTPException(status_code=500, detail="Failed to save feedback")
     return {"status": "ok"}
+
+
+@router.get("/admin/fix-metrics")
+async def get_fix_metrics(current_user=Depends(require_auth)):
+    """Get fix quality metrics dashboard data (match rates by strategy and vuln type)."""
+    supabase = get_supabase_service()
+
+    # Check admin (pro user for now)
+    user_data = await supabase.get_user(current_user.id)
+    if (user_data or {}).get("plan", "free") != "pro":
+        raise HTTPException(status_code=403, detail="Pro subscription required")
+
+    try:
+        # Query fix_quality_metrics table for aggregate stats
+        result = await supabase.client.table("fix_quality_metrics").select("*").execute()
+        rows = result.data or []
+
+        total = len(rows)
+        success = sum(1 for r in rows if r.get("code_match_success"))
+        match_rate = round(success / total * 100, 1) if total else 0
+
+        # By strategy
+        strategy_counts: dict[str, dict] = {}
+        for r in rows:
+            s = r.get("code_match_strategy", "unknown")
+            if s not in strategy_counts:
+                strategy_counts[s] = {"total": 0, "success": 0}
+            strategy_counts[s]["total"] += 1
+            if r.get("code_match_success"):
+                strategy_counts[s]["success"] += 1
+
+        return {
+            "total_fixes": total,
+            "successful_fixes": success,
+            "match_rate_pct": match_rate,
+            "by_strategy": {
+                k: {
+                    **v,
+                    "rate_pct": round(v["success"] / v["total"] * 100, 1) if v["total"] else 0,
+                }
+                for k, v in strategy_counts.items()
+            },
+        }
+    except Exception as e:
+        logger.error("fix_metrics_query_failed", error=str(e))
+        raise HTTPException(status_code=500, detail="Failed to query metrics")

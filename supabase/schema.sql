@@ -139,6 +139,7 @@ CREATE TABLE IF NOT EXISTS repo_vulnerabilities (
   after_code TEXT,
   fix_steps JSONB,
   is_fixed BOOLEAN DEFAULT FALSE,
+  is_false_positive BOOLEAN DEFAULT FALSE,
   created_at TIMESTAMPTZ DEFAULT NOW()
 );
 
