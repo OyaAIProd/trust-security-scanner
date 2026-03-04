@@ -175,6 +175,18 @@ async def start_scan(
     # SSRF protection: block internal/private targets
     validate_scan_target(target_url)
 
+    # Free scan limit: 5 URL scans/month
+    if current_user:
+        user_data = await supabase.get_user(current_user.id)
+        user_plan = (user_data or {}).get("plan") or "free"
+        if user_plan != "pro":
+            count = await supabase.get_monthly_scan_count(current_user.id, "url")
+            if count >= 5:
+                raise HTTPException(
+                    status_code=429,
+                    detail="Free plan limit: 5 URL scans per month. Upgrade to Pro for unlimited scans.",
+                )
+
     # Create scan record
     scan_data = ScanCreate(
         target_url=target_url,
