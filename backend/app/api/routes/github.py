@@ -174,6 +174,7 @@ def _apply_code_fix(content: str, before_code: str, after_code: str) -> tuple[st
     1. Exact match (stripped)
     2. Whitespace-normalized match
     3. Line-by-line core pattern match
+    4. Fuzzy matching (difflib.SequenceMatcher, ratio >= 0.7)
     """
     before = before_code.strip()
     after = after_code.strip()
@@ -237,6 +238,29 @@ def _apply_code_fix(content: str, before_code: str, after_code: str) -> tuple[st
                     # Replace from this line, spanning len(before_lines) lines
                     end_i = min(i + len(before_lines), len(content_lines))
                     return "".join(content_lines[:i]) + after_indented + "\n" + "".join(content_lines[end_i:]), "line_by_line"
+
+    # 4) Fuzzy matching: find the most similar block using SequenceMatcher
+    if before and len(before) > 10:
+        import difflib
+        before_len = len(before)
+        best_ratio = 0.0
+        best_start = 0
+        best_end = 0
+        # Slide a window of approximately before_len over content
+        window_sizes = [before_len, int(before_len * 0.8), int(before_len * 1.2)]
+        for win_size in window_sizes:
+            if win_size <= 0:
+                continue
+            for start in range(0, max(1, len(content) - win_size + 1), max(1, win_size // 4)):
+                end = min(start + win_size, len(content))
+                candidate = content[start:end]
+                ratio = difflib.SequenceMatcher(None, before, candidate).ratio()
+                if ratio > best_ratio:
+                    best_ratio = ratio
+                    best_start = start
+                    best_end = end
+        if best_ratio >= 0.7:
+            return content[:best_start] + after + content[best_end:], "fuzzy"
 
     return content, "failed"  # no match found
 
