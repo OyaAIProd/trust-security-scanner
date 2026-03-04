@@ -337,9 +337,55 @@ async def create_fix_pr(body: dict, current_user=Depends(require_auth)):
             fp = v["file_path"]
             files_to_fix.setdefault(fp, []).append(v)
 
+        vuln_strategies: dict[str, str] = {}  # vuln_id → strategy
+
+        # ── SCA dedup: merge duplicate packages, keep highest fixed_version ──
+        for fp, fv_list in files_to_fix.items():
+            if not fp.endswith("package.json"):
+                continue
+            # Group SCA vulns by package_name
+            pkg_groups: dict[str, list[dict]] = {}
+            non_sca: list[dict] = []
+            for v in fv_list:
+                pkg = v.get("package_name") or ""
+                if pkg and (v.get("vuln_type") or "").lower() == "sca":
+                    pkg_groups.setdefault(pkg, []).append(v)
+                else:
+                    non_sca.append(v)
+            deduped: list[dict] = list(non_sca)
+            for pkg_name, group in pkg_groups.items():
+                if len(group) <= 1:
+                    deduped.extend(group)
+                    continue
+                # Pick the vuln with the highest fixed_version
+                def _ver_tuple(ver_str):
+                    """Parse version string to tuple for comparison."""
+                    clean = re.sub(r'^[\^~>=<]+', '', ver_str or "")
+                    parts = []
+                    for p in clean.split("."):
+                        # Extract leading digits
+                        digits = re.match(r'(\d+)', p)
+                        parts.append(int(digits.group(1)) if digits else 0)
+                    return tuple(parts) if parts else (0,)
+
+                valid = [v for v in group if v.get("fixed_version")]
+                if not valid:
+                    # No fixed_version at all — keep first, skip rest
+                    deduped.append(group[0])
+                    for v in group[1:]:
+                        vuln_strategies[v["id"]] = "sca_dedup_skipped"
+                    continue
+                best = max(valid, key=lambda v: _ver_tuple(v.get("fixed_version") or ""))
+                deduped.append(best)
+                for v in group:
+                    if v["id"] != best["id"]:
+                        vuln_strategies[v["id"]] = "sca_dedup_skipped"
+            files_to_fix[fp] = deduped
+            if len(fv_list) != len(deduped):
+                logger.info(f"SCA dedup: {fp} reduced {len(fv_list)} → {len(deduped)} vulns")
+
         files_changed = 0
         skipped_files = []
-        vuln_strategies: dict[str, str] = {}  # vuln_id → strategy
         for file_path, file_vulns in files_to_fix.items():
             try:
                 content, sha = await gh.get_file_content(work_repo, file_path, fix_branch)
@@ -422,7 +468,7 @@ async def create_fix_pr(body: dict, current_user=Depends(require_auth)):
                     "scan_id": scan_id,
                     "vulnerability_id": v["id"],
                     "code_match_strategy": vuln_strategies.get(v["id"], "failed"),
-                    "code_match_success": vuln_strategies.get(v["id"], "failed") != "failed",
+                    "code_match_success": vuln_strategies.get(v["id"], "failed") not in ("failed",),
                     "pr_number": pr_number,
                     "pr_repo": repo,
                     "context_level": "file",
