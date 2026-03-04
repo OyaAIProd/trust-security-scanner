@@ -186,9 +186,9 @@ def _apply_dependency_fix(content: str, file_path: str, vuln: dict) -> tuple[str
     import re as _re
     import os
 
-    package_name = vuln.get("package_name", "").strip()
-    installed_version = vuln.get("installed_version", "").strip()
-    fixed_version = vuln.get("fixed_version", "").strip()
+    package_name = (vuln.get("package_name") or "").strip()
+    installed_version = (vuln.get("installed_version") or "").strip()
+    fixed_version = (vuln.get("fixed_version") or "").strip()
     basename = os.path.basename(file_path)
 
     # If we don't have the scanner fields, fall back to AI-based approach
