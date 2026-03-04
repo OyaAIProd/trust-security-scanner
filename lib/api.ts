@@ -76,8 +76,8 @@ async function apiFetch<T>(
       return response.json();
     } catch (error) {
       lastError = error instanceof Error ? error : new Error(String(error));
-      // Don't retry on 4xx client errors (except 408/429)
-      if (error instanceof APIError && error.status >= 400 && error.status < 500 && error.status !== 408 && error.status !== 429) {
+      // Don't retry on 4xx client errors (except 408)
+      if (error instanceof APIError && error.status >= 400 && error.status < 500 && error.status !== 408) {
         throw error;
       }
       if (attempt < maxRetries) {

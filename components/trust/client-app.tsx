@@ -9,7 +9,7 @@ import { DashboardView } from "@/components/trust/dashboard-view";
 import { MCPView } from "@/components/trust/mcp-view";
 import { UpgradeModal } from "@/components/trust/UpgradeModal";
 import type { ScanResult, RepoScanResult } from "@/lib/types";
-import { startScan, getScanStatus, startRepoScan, getRepoScanStatus } from "@/lib/api";
+import { startScan, getScanStatus, startRepoScan, getRepoScanStatus, APIError } from "@/lib/api";
 import { OnboardingTour } from "@/components/trust/OnboardingTour";
 import { useSubscription } from "@/lib/subscription";
 import { useNotifications } from "@/components/trust/NotificationToggle";
@@ -78,7 +78,13 @@ export function ClientApp() {
       // Start the scan via API (pass auth token so user_id is saved)
       const response = await startScan(target, "quick", subscription.accessToken);
       setScanId(response.scan_id);
+      subscription.refresh();
     } catch (error) {
+      if (error instanceof APIError && error.status === 429) {
+        setAppState("landing");
+        setUpgradeOpen(true);
+        return;
+      }
       console.error("Failed to start scan:", error);
       setScanError(error instanceof Error ? error.message : "Failed to start scan");
       // Still show scanning view - it will handle the error state
@@ -105,7 +111,18 @@ export function ClientApp() {
     try {
       const response = await startRepoScan(repoUrl, branch || undefined, "full", subscription.accessToken);
       setScanId(response.scan_id);
+      subscription.refresh();
     } catch (error) {
+      if (error instanceof APIError && error.status === 429) {
+        setAppState("landing");
+        setUpgradeOpen(true);
+        return;
+      }
+      if (error instanceof APIError && error.status === 401) {
+        setAppState("landing");
+        setUpgradeOpen(true);
+        return;
+      }
       console.error("Failed to start repo scan:", error);
       setScanError(error instanceof Error ? error.message : "Failed to start repo scan");
     }

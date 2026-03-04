@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { createClient } from "@/lib/supabase";
 import type { User, Session } from "@supabase/supabase-js";
 
@@ -23,7 +23,7 @@ async function getUserWithTimeout(supabase: ReturnType<typeof createClient>, ms 
   return Promise.race([supabase.auth.getUser(), timeout]);
 }
 
-export function useSubscription(): SubscriptionState {
+export function useSubscription(): SubscriptionState & { refresh: () => void } {
   const [state, setState] = useState<SubscriptionState>({
     plan: null,
     loading: true,
@@ -34,6 +34,8 @@ export function useSubscription(): SubscriptionState {
     repoScansUsed: 0,
     repoScansLimit: 3,
   });
+  const [refreshKey, setRefreshKey] = useState(0);
+  const refresh = useCallback(() => setRefreshKey((k) => k + 1), []);
 
   useEffect(() => {
     const supabase = createClient(); // singleton — no ref needed
@@ -129,7 +131,7 @@ export function useSubscription(): SubscriptionState {
     });
 
     return () => subscription.unsubscribe();
-  }, []);
+  }, [refreshKey]);
 
-  return state;
+  return { ...state, refresh };
 }
