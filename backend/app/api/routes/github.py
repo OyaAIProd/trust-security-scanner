@@ -109,21 +109,39 @@ def _normalize_file_path(file_path: str) -> str:
     return cleaned.lstrip("/")
 
 
-def _apply_package_json_fix(content: str, before_code: str, after_code: str) -> tuple[str, str]:
+def _apply_package_json_fix(content: str, before_code: str, after_code: str, vuln: dict = None) -> tuple[str, str]:
     """Smart package.json version update. Returns (modified_content, strategy).
 
-    The AI stores simplified snippets like:
-        before: {"dependencies": {"next": "15.5.9"}}
-        after:  {"dependencies": {"next": "16.1.5"}}
-
-    We extract the package name + old/new versions and do a targeted replacement.
+    Priority:
+    1. Use scanner fields (package_name, installed_version, fixed_version) directly
+    2. Fallback: parse AI's before_code/after_code JSON
     """
+    import re as _re
+
+    # ── Strategy 1: Use scanner fields directly (most reliable) ──
+    if vuln:
+        pkg_name = (vuln.get("package_name") or "")
+        old_ver = (vuln.get("installed_version") or "")
+        new_ver = (vuln.get("fixed_version") or "")
+        if pkg_name and old_ver and new_ver:
+            pattern = _re.compile(
+                rf'("{_re.escape(pkg_name)}"\s*:\s*")([\^~>=<]*)({_re.escape(old_ver)})"'
+            )
+            def _ver_repl_direct(m):
+                prefix = m.group(2)
+                clean_new = _re.sub(r'^[\^~>=<]+', '', new_ver)
+                return f'{m.group(1)}{prefix}{clean_new}"'
+            new_modified = pattern.sub(_ver_repl_direct, content, count=1)
+            if new_modified != content:
+                return new_modified, "sca_direct"
+
+    # ── Strategy 2: Parse AI's before/after JSON ──
     import json as _json
     try:
         before_obj = _json.loads(before_code)
         after_obj = _json.loads(after_code)
     except _json.JSONDecodeError:
-        return content, "failed"  # fallback: return unmodified
+        return content, "failed"
 
     modified = content
     matched = False
@@ -134,15 +152,11 @@ def _apply_package_json_fix(content: str, before_code: str, after_code: str) -> 
             new_ver = new_deps.get(pkg_name)
             if not new_ver or old_ver == new_ver:
                 continue
-            # Replace "pkg": "^old_ver" → "pkg": "^new_ver" in actual file
-            # Handle version prefixes like ^, ~, >=, etc.
-            import re as _re
             pattern = _re.compile(
                 rf'("{_re.escape(pkg_name)}"\s*:\s*")([\^~>=<]*)({_re.escape(old_ver)})"'
             )
             def _ver_repl(m):
-                prefix = m.group(2)  # preserve existing ^, ~, etc.
-                # Strip prefix from new_ver if AI included one
+                prefix = m.group(2)
                 clean_new = _re.sub(r'^[\^~>=<]+', '', new_ver)
                 return f'{m.group(1)}{prefix}{clean_new}"'
             new_modified = pattern.sub(_ver_repl, modified, count=1)
@@ -403,7 +417,7 @@ async def create_fix_pr(body: dict, current_user=Depends(require_auth)):
                 before = v["before_code"]
                 after = v["after_code"]
                 if is_package_json:
-                    modified, strategy = _apply_package_json_fix(modified, before, after)
+                    modified, strategy = _apply_package_json_fix(modified, before, after, vuln=v)
                 else:
                     modified, strategy = _apply_code_fix(modified, before, after)
                 vuln_strategies[v["id"]] = strategy
