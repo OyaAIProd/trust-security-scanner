@@ -104,8 +104,8 @@ async def disconnect_github(current_user=Depends(require_auth)):
 def _normalize_file_path(file_path: str) -> str:
     """Strip temp directory prefixes from file paths stored during scan."""
     import re as _re
-    # Pattern: /tmp/trust_repo_XXXXX/actual/path → actual/path
-    cleaned = _re.sub(r"^/tmp/trust_repo_[^/]+/", "", file_path)
+    # Pattern: /tmp/trust_repo_XXXXX/actual/path or any /tmp/xxx/ prefix
+    cleaned = _re.sub(r"^/tmp/[^/]+/", "", file_path)
     return cleaned.lstrip("/")
 
 
