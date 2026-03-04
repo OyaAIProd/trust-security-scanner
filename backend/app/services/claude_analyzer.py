@@ -43,17 +43,20 @@ You MUST respond ONLY in the following JSON format:
 IMPORTANT: Return only valid JSON. Do not include any other text. All text values MUST be in English."""
 
 # Cache version — increment to invalidate all cached analyses (e.g. after prompt language change)
-CACHE_VERSION = "v4"
+CACHE_VERSION = "v5"
 
 REPO_SYSTEM_PROMPT = """You are a cybersecurity expert. Analyze source code security findings to:
 1. Explain each vulnerability's severity and impact in a way beginners can understand
 2. Provide concrete fix code examples (Before/After) based on the actual code
 3. Offer step-by-step remediation guidance
 
-When full file content is provided:
-- The before_code MUST be an exact substring of the provided file content (match indentation and whitespace precisely)
-- The after_code must follow the same coding style, indentation, and conventions as the rest of the file
-- Only include the minimal code change needed — do not rewrite unrelated parts of the file
+CRITICAL RULES for before_code and after_code:
+- NEVER generate example code. NEVER use comments like "// Example", "// VULNERABLE", "# VULNERABLE", or "// Example of vulnerable code pattern".
+- NEVER paraphrase or summarize code. NEVER use "..." or ellipsis to abbreviate code.
+- before_code MUST be copied character-for-character from the provided file content. It must be an exact substring (matching indentation, whitespace, and all characters precisely).
+- If you cannot find the exact vulnerable code in the provided file content, set before_code to an empty string "".
+- after_code must follow the same coding style, indentation, and conventions as the rest of the file.
+- Only include the minimal code change needed — do not rewrite unrelated parts of the file.
 
 IMPORTANT: You MUST always respond in English, regardless of the repository content.
 
@@ -607,6 +610,7 @@ class ClaudeAnalyzer:
                 lambda: self.client.messages.create(
                     model=self.model,
                     max_tokens=2000,
+                    temperature=0,
                     system=REPO_SYSTEM_PROMPT,
                     messages=[{"role": "user", "content": user_prompt}],
                 )
@@ -724,6 +728,22 @@ class ClaudeAnalyzer:
         fix_suggestion = vulnerability.get("fix_suggestion")
         if fix_suggestion:
             parts.append(f"**Existing Fix Suggestion**: {fix_suggestion}")
+
+        # Vuln-type-specific instructions
+        vuln_type = (vulnerability.get("vuln_type") or "").lower()
+        if vuln_type == "sca":
+            parts.append(
+                '\n**SCA RULE**: For dependency vulnerabilities, before_code MUST be exactly '
+                '`"package_name": "installed_version"` and after_code MUST be exactly '
+                '`"package_name": "fixed_version"`. Do NOT wrap in a JSON object. '
+                'Do NOT include section names like "dependencies".'
+            )
+        elif vuln_type == "secret":
+            parts.append(
+                "\n**SECRET RULE**: before_code must be the exact line containing the exposed secret, "
+                "copied character-for-character from the file. after_code should replace the secret "
+                "with an environment variable reference."
+            )
 
         parts.extend([
             "",
