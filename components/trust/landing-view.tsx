@@ -337,6 +337,13 @@ export function LandingView({ onStartScan, onStartRepoScan, subscription, notifi
               )}
             </AnimatePresence>
 
+            {scanTab === "github" && !subscription.user && (
+              <p className="text-muted-foreground text-xs mt-2 flex items-center gap-1">
+                <Lock className="w-3 h-3" />
+                Sign in with GitHub to scan repositories
+              </p>
+            )}
+
             {urlError && (
               <p className="text-red-400 text-sm mt-2" role="alert">{urlError}</p>
             )}
