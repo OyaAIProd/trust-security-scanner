@@ -301,7 +301,7 @@ export function LandingView({ onStartScan, onStartRepoScan, subscription, notifi
                 </div>
                 <Button
                   type="submit"
-                  disabled={!inputValue.trim() || !isInputValid}
+                  disabled={!inputValue.trim() || !isInputValid || subscription.loading}
                   aria-label="Start security scan"
                   className="bg-neon-cyan text-background hover:bg-neon-cyan/90 font-semibold px-6 py-2 sm:py-4 rounded-lg sm:rounded-xl text-sm sm:text-base disabled:opacity-50 disabled:cursor-not-allowed w-full sm:w-auto shrink-0 min-h-[40px] sm:min-h-[48px]"
                 >

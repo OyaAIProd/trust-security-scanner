@@ -75,6 +75,7 @@ export function ClientApp() {
   };
 
   const handleStartScan = async (target: string) => {
+    if (subscription.loading) return;
     if (subscription.plan === "free" && subscription.urlScansUsed >= subscription.urlScansLimit) {
       setUpgradeOpen(true);
       return;
@@ -109,6 +110,7 @@ export function ClientApp() {
   };
 
   const handleStartRepoScan = async (repoUrl: string, branch?: string) => {
+    if (subscription.loading) return;
     if (subscription.plan === "free" && subscription.repoScansUsed >= subscription.repoScansLimit) {
       setUpgradeOpen(true);
       return;
