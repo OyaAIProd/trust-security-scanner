@@ -101,6 +101,13 @@ async def disconnect_github(current_user=Depends(require_auth)):
     return {"connected": False}
 
 
+def _safe_str(value) -> str:
+    """Safely convert a nullable DB value to str. Handles None from NULL columns."""
+    if value is None:
+        return ""
+    return str(value)
+
+
 def _normalize_file_path(file_path: str) -> str:
     """Strip temp directory prefixes from file paths stored during scan."""
     import re as _re
@@ -186,15 +193,15 @@ def _apply_dependency_fix(content: str, file_path: str, vuln: dict) -> tuple[str
     import re as _re
     import os
 
-    package_name = (vuln.get("package_name") or "").strip()
-    installed_version = (vuln.get("installed_version") or "").strip()
-    fixed_version = (vuln.get("fixed_version") or "").strip()
+    package_name = _safe_str(vuln.get("package_name")).strip()
+    installed_version = _safe_str(vuln.get("installed_version")).strip()
+    fixed_version = _safe_str(vuln.get("fixed_version")).strip()
     basename = os.path.basename(file_path)
 
     # If we don't have the scanner fields, fall back to AI-based approach
     if not package_name or not fixed_version:
-        before = vuln.get("before_code", "").strip()
-        after = vuln.get("after_code", "").strip()
+        before = _safe_str(vuln.get("before_code")).strip()
+        after = _safe_str(vuln.get("after_code")).strip()
         if basename == "package.json":
             return _apply_package_json_fix(content, before, after)
         return _apply_code_fix(content, before, after)
@@ -300,16 +307,16 @@ def _apply_dependency_fix(content: str, file_path: str, vuln: dict) -> tuple[str
 
     else:
         # Unknown dependency file — try AI fallback
-        before = vuln.get("before_code", "").strip()
-        after = vuln.get("after_code", "").strip()
+        before = _safe_str(vuln.get("before_code")).strip()
+        after = _safe_str(vuln.get("after_code")).strip()
         return _apply_code_fix(content, before, after)
 
     if modified != content:
         return modified, "sca_direct"
 
     # Fallback to AI before/after if direct replacement didn't match
-    before = vuln.get("before_code", "").strip()
-    after = vuln.get("after_code", "").strip()
+    before = _safe_str(vuln.get("before_code")).strip()
+    after = _safe_str(vuln.get("after_code")).strip()
     if before and after:
         if basename == "package.json":
             return _apply_package_json_fix(content, before, after)
