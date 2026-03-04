@@ -683,7 +683,6 @@ class SupabaseService:
             "before_code": analysis.get("before_code"),
             "after_code": analysis.get("after_code"),
             "fix_steps": analysis.get("fix_steps"),
-            "is_false_positive": bool(analysis.get("is_false_positive", False)),
         }
 
         result = await asyncio.to_thread(

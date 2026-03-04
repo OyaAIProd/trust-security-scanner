@@ -4,9 +4,7 @@ AI-powered vulnerability analysis using Claude API
 """
 
 import asyncio
-import difflib
 import json
-import re
 from typing import Optional
 
 import anthropic
@@ -45,29 +43,17 @@ You MUST respond ONLY in the following JSON format:
 IMPORTANT: Return only valid JSON. Do not include any other text. All text values MUST be in English."""
 
 # Cache version — increment to invalidate all cached analyses (e.g. after prompt language change)
-CACHE_VERSION = "v5"
+CACHE_VERSION = "v4"
 
 REPO_SYSTEM_PROMPT = """You are a cybersecurity expert. Analyze source code security findings to:
 1. Explain each vulnerability's severity and impact in a way beginners can understand
 2. Provide concrete fix code examples (Before/After) based on the actual code
 3. Offer step-by-step remediation guidance
 
-CRITICAL RULES FOR before_code AND after_code:
-- DO NOT generate example code. DO NOT paraphrase. DO NOT write pseudocode.
-- The before_code MUST be an EXACT COPY of a substring from the provided file content.
-- Copy the code exactly as-is from the file, including all indentation, whitespace, and formatting.
-- The after_code must follow the same coding style, indentation, and conventions as the rest of the file.
-- Only include the minimal code change needed — do not rewrite unrelated parts of the file.
-
-CORRECT EXAMPLE:
-If the file contains: `app.get('/api', (req, res) => { res.send(userInput) })`
-Then before_code MUST be: `app.get('/api', (req, res) => { res.send(userInput) })`
-And after_code should be:  `app.get('/api', (req, res) => { res.send(escapeHtml(userInput)) })`
-
-WRONG EXAMPLE (DO NOT DO THIS):
-before_code: `// Vulnerable endpoint\napp.get('/example', handler)`  ← This is made-up code, NOT from the file!
-
-If you determine the finding is a false positive (not a real vulnerability), set "is_false_positive" to true.
+When full file content is provided:
+- The before_code MUST be an exact substring of the provided file content (match indentation and whitespace precisely)
+- The after_code must follow the same coding style, indentation, and conventions as the rest of the file
+- Only include the minimal code change needed — do not rewrite unrelated parts of the file
 
 IMPORTANT: You MUST always respond in English, regardless of the repository content.
 
@@ -76,12 +62,11 @@ You MUST respond ONLY in the following JSON format:
   "description": "Vulnerability description (2-3 sentences)",
   "impact": "Impact scope and potential damage",
   "category": "api_leak | exposure | misconfig | cve | privacy_risk",
-  "before_code": "The vulnerable code (EXACT copy from file)",
+  "before_code": "The vulnerable code (exact match from file)",
   "after_code": "Fixed version of the code",
   "fix_steps": ["Step 1", "Step 2", "Step 3"],
   "fix_complexity": "simple | moderate | complex",
-  "references": ["Reference links"],
-  "is_false_positive": false
+  "references": ["Reference links"]
 }
 
 IMPORTANT: Return only valid JSON. Do not include any other text. All text values MUST be in English."""
@@ -244,7 +229,6 @@ class ClaudeAnalyzer:
                 "fix_steps": data.get("fix_steps", []),
                 "fix_complexity": self._normalize_complexity(data.get("fix_complexity", "moderate")),
                 "references": data.get("references", []),
-                "is_false_positive": bool(data.get("is_false_positive", False)),
             }
 
         except json.JSONDecodeError:
@@ -623,7 +607,6 @@ class ClaudeAnalyzer:
                 lambda: self.client.messages.create(
                     model=self.model,
                     max_tokens=2000,
-                    temperature=0,
                     system=REPO_SYSTEM_PROMPT,
                     messages=[{"role": "user", "content": user_prompt}],
                 )
@@ -636,11 +619,6 @@ class ClaudeAnalyzer:
                 response_length=len(response_text),
             )
             analysis = self._parse_analysis_response(response_text)
-
-            # Validate and correct before_code against actual file content
-            file_content = vulnerability.get("file_content")
-            if file_content and analysis.get("before_code"):
-                analysis = self._validate_and_correct_before_code(analysis, file_content)
 
             # Cache the result
             if use_cache and analysis:
@@ -686,66 +664,12 @@ class ClaudeAnalyzer:
         results = await asyncio.gather(*[_analyze_one(v) for v in vulnerabilities])
         return list(results)
 
-    def _validate_and_correct_before_code(self, analysis: dict, file_content: str) -> dict:
-        """Validate that before_code is an exact substring of file_content, correct if possible."""
-        before_code = analysis.get("before_code", "").strip()
-        if not before_code:
-            return analysis
-
-        # 1) Exact match — pass through
-        if before_code in file_content:
-            logger.info("ai_output_validated", validated=True, correction="none")
-            return analysis
-
-        # 2) Whitespace-normalized search
-        def normalize_ws(s: str) -> str:
-            return re.sub(r'[ \t]+', ' ', s)
-
-        norm_before = normalize_ws(before_code)
-        # Try to find the matching block in file by sliding window over lines
-        file_lines = file_content.splitlines(keepends=True)
-        before_line_count = len(before_code.splitlines())
-
-        for i in range(len(file_lines)):
-            end = min(i + before_line_count + 2, len(file_lines))  # +2 tolerance
-            for j in range(max(i + 1, i + before_line_count - 1), end + 1):
-                chunk = "".join(file_lines[i:j])
-                if normalize_ws(chunk.strip()) == norm_before:
-                    analysis["before_code"] = chunk.rstrip("\n")
-                    logger.info("ai_output_validated", validated=True, correction="whitespace")
-                    return analysis
-
-        # 3) Fuzzy match — find most similar block using SequenceMatcher
-        best_ratio = 0.0
-        best_chunk = ""
-        window_sizes = range(max(1, before_line_count - 2), before_line_count + 3)
-        for win in window_sizes:
-            for i in range(len(file_lines) - win + 1):
-                chunk = "".join(file_lines[i:i + win]).rstrip("\n")
-                ratio = difflib.SequenceMatcher(None, before_code, chunk).ratio()
-                if ratio > best_ratio:
-                    best_ratio = ratio
-                    best_chunk = chunk
-
-        if best_ratio >= 0.7:
-            analysis["before_code"] = best_chunk
-            logger.info("ai_output_validated", validated=True, correction="fuzzy", ratio=round(best_ratio, 3))
-            return analysis
-
-        # 4) Failed — clear before_code so PR creation skips this vuln
-        logger.warning("ai_output_validated", validated=False, correction="failed", best_ratio=round(best_ratio, 3))
-        analysis["before_code"] = ""
-        return analysis
-
     def _build_repo_analysis_prompt(self, vulnerability: dict) -> str:
         """Build the analysis prompt for a repo vulnerability.
 
-        When file_content is available, includes the full file so AI
+        When file_content is available (Phase 1), includes the full file so AI
         can produce before_code that exactly matches the source.
-        Includes type-specific instructions for SAST/SCA/Secret findings.
         """
-        vuln_type = vulnerability.get("vuln_type", "unknown").lower()
-
         parts = [
             "Analyze the following source code security finding:",
             "",
@@ -762,40 +686,17 @@ class ClaudeAnalyzer:
         if line_number:
             parts.append(f"**Line**: {line_number}")
 
-        # Include full file content when available
+        # Phase 1: Include full file content when available
         file_content = vulnerability.get("file_content")
         file_language = vulnerability.get("file_language", "")
         if file_content:
             parts.append(
                 f"\n**Full File Content** ({file_language}):\n"
                 f"```{file_language}\n{file_content}\n```\n"
+                f"IMPORTANT: Your before_code MUST be an exact substring copied from this file "
+                f"(preserving indentation and whitespace). Your after_code must follow the "
+                f"same coding style."
             )
-            # Type-specific instructions
-            if vuln_type == "sast":
-                parts.append(
-                    f"CRITICAL: Your before_code MUST be copied EXACTLY from the file content above, "
-                    f"around line {line_number or 'indicated'}. "
-                    f"Copy the vulnerable lines verbatim — do not paraphrase or write example code. "
-                    f"Include enough surrounding context (3-10 lines) to make the match unique."
-                )
-            elif vuln_type == "sca":
-                parts.append(
-                    "For dependency vulnerabilities, before_code should be the exact line from the "
-                    "dependency file showing the package and its current version (e.g., "
-                    '`"package-name": "^1.2.3"` for package.json or `package==1.2.3` for requirements.txt). '
-                    "after_code should show the same line with the fixed version."
-                )
-            elif vuln_type == "secret":
-                parts.append(
-                    "Copy the exact line(s) from the file that contain the exposed secret. "
-                    "In after_code, replace the secret value with an environment variable reference."
-                )
-            else:
-                parts.append(
-                    "Your before_code MUST be an exact substring copied from this file "
-                    "(preserving indentation and whitespace). Your after_code must follow the "
-                    "same coding style."
-                )
         else:
             # Fallback: snippet only
             code_snippet = vulnerability.get("code_snippet")
