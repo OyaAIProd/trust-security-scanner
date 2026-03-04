@@ -96,6 +96,21 @@ async def start_repo_scan(
     repo_name = validate_github_url(request.repo_url)
     repo_url = _normalize_repo_url(request.repo_url)
 
+    # Repo scan requires login
+    if not current_user:
+        raise HTTPException(status_code=401, detail="Login required for repository scanning")
+
+    # Free scan limit: 3 repo scans/month
+    user_data = await supabase.get_user(current_user.id)
+    user_plan = (user_data or {}).get("plan") or "free"
+    if user_plan != "pro":
+        count = await supabase.get_monthly_scan_count(current_user.id, "repo")
+        if count >= 3:
+            raise HTTPException(
+                status_code=429,
+                detail="Free plan limit: 3 repo scans per month. Upgrade to Pro for unlimited scans.",
+            )
+
     # Create scan record
     scan_data = RepoScanCreate(
         repo_url=repo_url,
