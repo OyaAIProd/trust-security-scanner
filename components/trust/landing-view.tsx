@@ -305,8 +305,17 @@ export function LandingView({ onStartScan, onStartRepoScan, subscription, notifi
                   aria-label="Start security scan"
                   className="bg-neon-cyan text-background hover:bg-neon-cyan/90 font-semibold px-6 py-2 sm:py-4 rounded-lg sm:rounded-xl text-sm sm:text-base disabled:opacity-50 disabled:cursor-not-allowed w-full sm:w-auto shrink-0 min-h-[40px] sm:min-h-[48px]"
                 >
-                  <Zap className="w-5 h-5 mr-2" />
-                  Start Free Scan
+                  {subscription.loading ? (
+                    <>
+                      <div className="w-4 h-4 mr-2 border-2 border-background/30 border-t-background rounded-full animate-spin" />
+                      Loading...
+                    </>
+                  ) : (
+                    <>
+                      <Zap className="w-5 h-5 mr-2" />
+                      Start Free Scan
+                    </>
+                  )}
                 </Button>
               </div>
             </motion.div>
