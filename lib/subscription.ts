@@ -6,7 +6,6 @@ import type { User, Session } from "@supabase/supabase-js";
 
 export interface SubscriptionState {
   plan: "free" | "pro" | null; // null = not logged in
-  firstScanUsed: boolean;
   loading: boolean;
   user: User | null;
   accessToken: string | null; // Supabase JWT for API auth
@@ -27,7 +26,6 @@ async function getUserWithTimeout(supabase: ReturnType<typeof createClient>, ms 
 export function useSubscription(): SubscriptionState {
   const [state, setState] = useState<SubscriptionState>({
     plan: null,
-    firstScanUsed: false,
     loading: true,
     user: null,
     accessToken: null,
@@ -43,7 +41,7 @@ export function useSubscription(): SubscriptionState {
     async function fetchUserPlan(userId: string) {
       const { data } = await supabase
         .from("users")
-        .select("plan, first_scan_used")
+        .select("plan")
         .eq("id", userId)
         .single();
       return data;
@@ -82,7 +80,6 @@ export function useSubscription(): SubscriptionState {
       const isPro = plan === "pro";
       setState({
         plan,
-        firstScanUsed: userData?.first_scan_used ?? false,
         loading: false,
         user,
         accessToken,
@@ -97,14 +94,14 @@ export function useSubscription(): SubscriptionState {
       try {
         const { data: { user }, error: userError } = await getUserWithTimeout(supabase);
         if (userError || !user) {
-          setState({ plan: null, firstScanUsed: false, loading: false, user: null, accessToken: null, urlScansUsed: 0, urlScansLimit: 5, repoScansUsed: 0, repoScansLimit: 3 });
+          setState({ plan: null, loading: false, user: null, accessToken: null, urlScansUsed: 0, urlScansLimit: 5, repoScansUsed: 0, repoScansLimit: 3 });
           return;
         }
         const { data: { session } } = await supabase.auth.getSession();
         await resolveState(user, session?.access_token ?? null);
       } catch (err) {
         console.error("[useSubscription] handleSession error:", err);
-        setState({ plan: null, firstScanUsed: false, loading: false, user: null, accessToken: null, urlScansUsed: 0, urlScansLimit: 5, repoScansUsed: 0, repoScansLimit: 3 });
+        setState({ plan: null, loading: false, user: null, accessToken: null, urlScansUsed: 0, urlScansLimit: 5, repoScansUsed: 0, repoScansLimit: 3 });
       }
     }
 
@@ -118,7 +115,7 @@ export function useSubscription(): SubscriptionState {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((_event: string, session: Session | null) => {
       if (!session?.user) {
-        setState({ plan: null, firstScanUsed: false, loading: false, user: null, accessToken: null, urlScansUsed: 0, urlScansLimit: 5, repoScansUsed: 0, repoScansLimit: 3 });
+        setState({ plan: null, loading: false, user: null, accessToken: null, urlScansUsed: 0, urlScansLimit: 5, repoScansUsed: 0, repoScansLimit: 3 });
         return;
       }
       // Schedule plan fetch outside the lock
