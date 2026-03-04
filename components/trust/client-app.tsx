@@ -64,7 +64,7 @@ export function ClientApp() {
   } = useNotifications();
 
   const handleStartScan = async (target: string) => {
-    if (subscription.plan === "free" && subscription.firstScanUsed) {
+    if (subscription.plan === "free" && subscription.urlScansUsed >= subscription.urlScansLimit) {
       setUpgradeOpen(true);
       return;
     }
@@ -86,7 +86,12 @@ export function ClientApp() {
   };
 
   const handleStartRepoScan = async (repoUrl: string, branch?: string) => {
-    if (subscription.plan === "free" && subscription.firstScanUsed) {
+    if (subscription.plan === "free" && subscription.repoScansUsed >= subscription.repoScansLimit) {
+      setUpgradeOpen(true);
+      return;
+    }
+    if (subscription.plan === null) {
+      // Not logged in — repo scan requires login
       setUpgradeOpen(true);
       return;
     }
@@ -176,7 +181,7 @@ export function ClientApp() {
         <CheckoutToast message={checkoutMessage} onDismiss={() => setCheckoutMessage(null)} />
       )}
       <OnboardingTour />
-      <UpgradeModal open={upgradeOpen} onClose={() => setUpgradeOpen(false)} trigger="scan_limit" />
+      <UpgradeModal open={upgradeOpen} onClose={() => setUpgradeOpen(false)} trigger="scan_limit" urlScansUsed={subscription.urlScansUsed} urlScansLimit={subscription.urlScansLimit} repoScansUsed={subscription.repoScansUsed} repoScansLimit={subscription.repoScansLimit} />
       {/* Background grid pattern */}
       <div
         className="fixed inset-0 opacity-[0.02] pointer-events-none"

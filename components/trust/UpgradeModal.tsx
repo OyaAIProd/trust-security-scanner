@@ -9,9 +9,13 @@ interface UpgradeModalProps {
   open: boolean;
   onClose: () => void;
   trigger?: string;
+  urlScansUsed?: number;
+  urlScansLimit?: number;
+  repoScansUsed?: number;
+  repoScansLimit?: number;
 }
 
-export function UpgradeModal({ open, onClose, trigger: _trigger }: UpgradeModalProps) {
+export function UpgradeModal({ open, onClose, trigger, urlScansUsed = 0, urlScansLimit = 5, repoScansUsed = 0, repoScansLimit = 3 }: UpgradeModalProps) {
   const [plan, setPlan] = useState<"monthly" | "yearly">("monthly");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -72,6 +76,24 @@ export function UpgradeModal({ open, onClose, trigger: _trigger }: UpgradeModalP
             <X className="w-5 h-5" />
           </button>
         </div>
+
+        {/* Scan Usage Info */}
+        {trigger === "scan_limit" && (
+          <div className="mb-4 p-3 rounded-xl bg-white/5 border border-white/10 text-sm space-y-1">
+            <div className="flex justify-between">
+              <span className="text-muted-foreground">URL Scans this month</span>
+              <span className={urlScansUsed >= urlScansLimit ? "text-red-400 font-medium" : "text-foreground"}>
+                {urlScansUsed} / {urlScansLimit === Infinity ? "∞" : urlScansLimit}
+              </span>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-muted-foreground">Repo Scans this month</span>
+              <span className={repoScansUsed >= repoScansLimit ? "text-red-400 font-medium" : "text-foreground"}>
+                {repoScansUsed} / {repoScansLimit === Infinity ? "∞" : repoScansLimit}
+              </span>
+            </div>
+          </div>
+        )}
 
         {/* Plan Tabs */}
         <div className="flex rounded-xl border border-white/10 p-1 mb-6">
