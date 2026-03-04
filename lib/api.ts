@@ -40,16 +40,16 @@ export class APIError extends Error {
  */
 async function apiFetch<T>(
   endpoint: string,
-  options: RequestInit & { retries?: number } = {}
+  options: RequestInit & { retries?: number; timeoutMs?: number } = {}
 ): Promise<T> {
   const url = `${API_URL}${endpoint}`;
-  const { retries: maxRetries = 3, ...fetchOptions } = options;
+  const { retries: maxRetries = 3, timeoutMs = 15000, ...fetchOptions } = options;
   let lastError!: Error;
 
   for (let attempt = 0; attempt <= maxRetries; attempt++) {
     try {
       const controller = new AbortController();
-      const timeout = setTimeout(() => controller.abort(), 15000);
+      const timeout = setTimeout(() => controller.abort(), timeoutMs);
 
       const response = await fetch(url, {
         ...fetchOptions,
@@ -537,6 +537,7 @@ export async function createFixPR(
     headers: { Authorization: `Bearer ${options.authToken}` },
     body: JSON.stringify(body),
     retries: 0,
+    timeoutMs: 120000,
   });
 }
 
