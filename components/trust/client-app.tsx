@@ -64,7 +64,10 @@ export function ClientApp() {
     sendTestNotification, testSent, recheckPermission,
   } = useNotifications();
 
-  const triggerLogin = async () => {
+  const triggerLogin = async (intent?: { type: "url" | "repo"; target: string; branch?: string }) => {
+    if (intent) {
+      sessionStorage.setItem("pending_scan", JSON.stringify(intent));
+    }
     const supabase = createClient();
     const currentPath = window.location.pathname + window.location.search;
     document.cookie = `auth_redirect=${encodeURIComponent(currentPath)}; path=/; max-age=600; SameSite=Lax`;
@@ -73,6 +76,25 @@ export function ClientApp() {
       options: { redirectTo: `${window.location.origin}/auth/callback` },
     });
   };
+
+  // Resume pending scan after OAuth login
+  useEffect(() => {
+    if (subscription.loading || !subscription.user) return;
+    const raw = sessionStorage.getItem("pending_scan");
+    if (!raw) return;
+    sessionStorage.removeItem("pending_scan");
+    try {
+      const intent = JSON.parse(raw) as { type: "url" | "repo"; target: string; branch?: string };
+      if (intent.type === "repo") {
+        handleStartRepoScan(intent.target, intent.branch);
+      } else {
+        handleStartScan(intent.target);
+      }
+    } catch {
+      // malformed data — ignore
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [subscription.loading, subscription.user]);
 
   const handleStartScan = async (target: string) => {
     if (subscription.loading) return;
@@ -96,7 +118,7 @@ export function ClientApp() {
         setAppState("landing");
         if (subscription.plan === null) {
           // Anonymous user hit daily limit — guide to sign up for 5 free/month
-          triggerLogin();
+          triggerLogin({ type: "url", target });
         } else {
           // Logged-in free user hit monthly limit — show upgrade modal
           setUpgradeOpen(true);
@@ -117,7 +139,7 @@ export function ClientApp() {
     }
     if (subscription.plan === null) {
       // Not logged in — trigger GitHub OAuth login
-      triggerLogin();
+      triggerLogin({ type: "repo", target: repoUrl, branch: branch || undefined });
       return;
     }
     setScanTarget(repoUrl);
@@ -139,7 +161,7 @@ export function ClientApp() {
       }
       if (error instanceof APIError && error.status === 401) {
         setAppState("landing");
-        triggerLogin();
+        triggerLogin({ type: "repo", target: repoUrl, branch: branch || undefined });
         return;
       }
       console.error("Failed to start repo scan:", error);
