@@ -4,7 +4,7 @@ Database operations for scans, vulnerabilities, and AI cache
 """
 
 import asyncio
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Optional
 from supabase import create_client, Client
 
@@ -934,6 +934,33 @@ class SupabaseService:
             .execute()
         )
         return result.data or []
+
+    # ==================== SCAN LIMITS ====================
+
+    async def get_monthly_scan_count(self, user_id: str, scan_type: str) -> int:
+        """Get the number of scans a user has performed this month.
+
+        Args:
+            user_id: The user's ID
+            scan_type: 'url' for URL scans, 'repo' for repo scans
+        Returns:
+            Number of scans this month
+        """
+        first_of_month = (
+            datetime.now(timezone.utc)
+            .replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+            .isoformat()
+        )
+        table = "scans" if scan_type == "url" else "repo_scans"
+
+        result = await asyncio.to_thread(
+            lambda: self.client.table(table)
+            .select("id", count="exact")
+            .eq("user_id", user_id)
+            .gte("created_at", first_of_month)
+            .execute()
+        )
+        return result.count or 0
 
     # ==================== UTILITY ====================
 
