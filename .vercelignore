@@ -1,5 +1,6 @@
-*.png
-*.jpg
+# Images (except OG)
+# *.png — removed to allow public/og.png
+# *.jpg — removed to allow future static images
 *.jpeg
 tests/
 backend/
