@@ -364,15 +364,33 @@ export function LandingView({ onStartScan, onStartRepoScan, subscription, notifi
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               transition={{ duration: 0.3, delay: 0.3 }}
-              className="flex flex-wrap items-center justify-center gap-2 sm:gap-4 mt-3 text-xs text-muted-foreground"
+              className="flex flex-wrap items-center justify-center gap-3 sm:gap-5 mt-4"
             >
-              <span>
-                URL: {subscription.urlScansUsed}/{subscription.urlScansLimit} this month
-              </span>
+              <div className="flex items-center gap-2.5">
+                <span className="text-sm text-foreground/70 font-medium">URL</span>
+                <div className="w-24 h-2 rounded-full bg-white/10 overflow-hidden">
+                  <div
+                    className="h-full rounded-full bg-neon-cyan transition-all duration-500"
+                    style={{ width: `${Math.min((subscription.urlScansUsed / subscription.urlScansLimit) * 100, 100)}%` }}
+                  />
+                </div>
+                <span className={`text-sm font-semibold tabular-nums ${subscription.urlScansUsed >= subscription.urlScansLimit ? "text-red-400" : "text-foreground/90"}`}>
+                  {subscription.urlScansUsed}/{subscription.urlScansLimit}
+                </span>
+              </div>
               <span className="text-white/20 hidden sm:inline">|</span>
-              <span>
-                Repo: {subscription.repoScansUsed}/{subscription.repoScansLimit} this month
-              </span>
+              <div className="flex items-center gap-2.5">
+                <span className="text-sm text-foreground/70 font-medium">Repo</span>
+                <div className="w-24 h-2 rounded-full bg-white/10 overflow-hidden">
+                  <div
+                    className="h-full rounded-full bg-neon-cyan transition-all duration-500"
+                    style={{ width: `${Math.min((subscription.repoScansUsed / subscription.repoScansLimit) * 100, 100)}%` }}
+                  />
+                </div>
+                <span className={`text-sm font-semibold tabular-nums ${subscription.repoScansUsed >= subscription.repoScansLimit ? "text-red-400" : "text-foreground/90"}`}>
+                  {subscription.repoScansUsed}/{subscription.repoScansLimit}
+                </span>
+              </div>
             </motion.div>
           )}
 
