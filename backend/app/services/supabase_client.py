@@ -937,27 +937,34 @@ class SupabaseService:
 
     # ==================== SCAN LIMITS ====================
 
-    async def get_monthly_scan_count(self, user_id: str, scan_type: str) -> int:
-        """Get the number of scans a user has performed this month.
+    async def get_monthly_scan_count(self, user_id: str, scan_type: str, plan_changed_at: str | None = None) -> int:
+        """Get the number of scans a user has performed since the later of
+        this month's start or their last plan change.
 
         Args:
             user_id: The user's ID
             scan_type: 'url' for URL scans, 'repo' for repo scans
+            plan_changed_at: ISO timestamp of the user's last plan change (optional)
         Returns:
-            Number of scans this month
+            Number of scans since the effective start date
         """
         first_of_month = (
             datetime.now(timezone.utc)
             .replace(day=1, hour=0, minute=0, second=0, microsecond=0)
             .isoformat()
         )
+
+        since = first_of_month
+        if plan_changed_at and plan_changed_at > first_of_month:
+            since = plan_changed_at
+
         table = "scans" if scan_type == "url" else "repo_scans"
 
         result = await asyncio.to_thread(
             lambda: self.client.table(table)
             .select("id", count="exact")
             .eq("user_id", user_id)
-            .gte("created_at", first_of_month)
+            .gte("created_at", since)
             .execute()
         )
         return result.count or 0

@@ -106,7 +106,7 @@ async def paddle_webhook(request: Request):
                     "current_period_end": current_period_end,
                     "cancel_at_period_end": False,
                 })
-                await supabase.update_user(user_id, {"plan": "pro"})
+                await supabase.update_user(user_id, {"plan": "pro", "plan_changed_at": datetime.utcnow().isoformat()})
                 logger.info("subscription_activated", user_id=user_id, plan=plan_type)
 
         elif event_type == "subscription.updated":
@@ -151,7 +151,7 @@ async def paddle_webhook(request: Request):
                     "stripe_subscription_id": subscription_id,
                     "status": "canceled",
                 })
-                await supabase.update_user(user_id, {"plan": "free"})
+                await supabase.update_user(user_id, {"plan": "free", "plan_changed_at": datetime.utcnow().isoformat()})
                 logger.info("subscription_canceled", user_id=user_id)
 
         elif event_type == "transaction.payment_failed":

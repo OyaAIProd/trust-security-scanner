@@ -104,7 +104,7 @@ async def start_repo_scan(
     user_data = await supabase.get_user(current_user.id)
     user_plan = (user_data or {}).get("plan") or "free"
     if user_plan != "pro":
-        count = await supabase.get_monthly_scan_count(current_user.id, "repo")
+        count = await supabase.get_monthly_scan_count(current_user.id, "repo", (user_data or {}).get("plan_changed_at"))
         if count >= 3:
             raise HTTPException(
                 status_code=429,

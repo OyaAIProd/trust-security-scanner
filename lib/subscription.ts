@@ -43,17 +43,22 @@ export function useSubscription(): SubscriptionState & { refresh: () => void } {
     async function fetchUserPlan(userId: string) {
       const { data } = await supabase
         .from("users")
-        .select("plan")
+        .select("plan, plan_changed_at")
         .eq("id", userId)
         .single();
       return data;
     }
 
-    async function fetchMonthlyCounts(userId: string) {
+    async function fetchMonthlyCounts(userId: string, planChangedAt?: string | null) {
       const firstOfMonth = new Date();
       firstOfMonth.setDate(1);
       firstOfMonth.setHours(0, 0, 0, 0);
-      const since = firstOfMonth.toISOString();
+
+      let since = firstOfMonth.toISOString();
+      if (planChangedAt) {
+        const pca = new Date(planChangedAt);
+        if (pca > firstOfMonth) since = pca.toISOString();
+      }
 
       const [urlRes, repoRes] = await Promise.all([
         supabase
@@ -74,12 +79,10 @@ export function useSubscription(): SubscriptionState & { refresh: () => void } {
     }
 
     async function resolveState(user: User, accessToken: string | null) {
-      const [userData, counts] = await Promise.all([
-        fetchUserPlan(user.id),
-        fetchMonthlyCounts(user.id),
-      ]);
+      const userData = await fetchUserPlan(user.id);
       const plan = (userData?.plan ?? "free") as "free" | "pro";
       const isPro = plan === "pro";
+      const counts = await fetchMonthlyCounts(user.id, userData?.plan_changed_at);
       setState({
         plan,
         loading: false,
