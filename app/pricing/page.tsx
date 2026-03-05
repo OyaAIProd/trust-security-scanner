@@ -68,7 +68,7 @@ const FAQ = [
   },
   {
     q: "How long is the launch event price valid?",
-    a: "It's limited to the first 100 subscribers. After that, the regular price ($12/month) applies.",
+    a: "The launch price is available for a limited time only. After the launch period ends, the regular price ($12/month) will apply. Existing subscribers keep their launch rate.",
   },
   {
     q: "Is my data safe?",
@@ -154,7 +154,7 @@ export default function PricingPage() {
         >
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full border border-neon-cyan/30 bg-neon-cyan/5 text-neon-cyan text-xs font-medium mb-4">
             <Shield className="w-3 h-3" />
-            Launch offer — first 100 subscribers
+            Limited-time launch offer
           </div>
           <h1 className="text-4xl font-bold mb-4">
             Security made{" "}
@@ -264,7 +264,7 @@ export default function PricingPage() {
                     <span className="text-muted-foreground">/month</span>
                   </div>
                   <p className="text-xs text-muted-foreground mt-1">
-                    First 100 subscribers only
+                    Limited-time launch price
                   </p>
                 </>
               ) : (

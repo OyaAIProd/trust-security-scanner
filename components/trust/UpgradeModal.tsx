@@ -130,7 +130,7 @@ export function UpgradeModal({ open, onClose, trigger, urlScansUsed = 0, urlScan
                 <span className="text-muted-foreground">/mo</span>
               </div>
               <div className="mt-1 inline-block px-2 py-0.5 rounded-full bg-green-500/20 text-green-400 text-xs font-medium">
-                Launch offer — first 100 subscribers
+                Limited-time launch offer
               </div>
             </div>
           ) : (

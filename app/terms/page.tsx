@@ -8,7 +8,7 @@ export const metadata: Metadata = {
   description: "Trust Security Terms of Service",
 };
 
-const LAST_UPDATED = "February 19, 2026";
+const LAST_UPDATED = "March 5, 2026";
 const CONTACT_EMAIL = "contact@trust-scan.me";
 
 export default function TermsPage() {
@@ -95,8 +95,12 @@ export default function TermsPage() {
               </li>
             </ul>
             <p className="mt-3">
-              Violation of these rules may result in immediate account
-              termination and, where applicable, referral to law enforcement.
+              You are solely responsible for ensuring you have proper
+              authorization before initiating any scan. Trust acts only as a
+              tool at your direction and assumes no liability for unauthorized
+              scans you initiate. Violation of these rules may result in
+              immediate account termination and, where applicable, referral to
+              law enforcement.
             </p>
           </Section>
 
@@ -147,12 +151,16 @@ export default function TermsPage() {
 
           <Section title="7. Disclaimer of Warranties">
             <p>
-              Scan results are provided for informational purposes and do not
-              constitute a comprehensive security audit. We do not warrant that
-              the Service will detect all vulnerabilities or that results will
-              be accurate or complete. The Service is provided &quot;as is&quot; without
-              warranty of any kind, express or implied, to the fullest extent
-              permitted by applicable law.
+              Scan results are provided for informational purposes only and do
+              not constitute a comprehensive security audit, penetration test,
+              or professional security consultation. A passing score or high
+              grade does not guarantee that your application is free of
+              vulnerabilities. We do not warrant that the Service will detect
+              all vulnerabilities or that results will be accurate or complete.
+              The Service is provided &quot;as is&quot; without warranty of any kind,
+              express or implied, to the fullest extent permitted by applicable
+              law. You should not rely solely on Trust as your only security
+              measure.
             </p>
           </Section>
 
