@@ -359,7 +359,7 @@ export function LandingView({ onStartScan, onStartRepoScan, subscription, notifi
           </form>
 
           {/* Scan usage counter — always reserve space to prevent layout shift */}
-          <div className="h-8 mt-4 flex items-center justify-center">
+          <div className="h-16 sm:h-8 mt-4 flex items-center justify-center">
             {subscription.plan === "free" && (
               <motion.div
                 initial={{ opacity: 0 }}
