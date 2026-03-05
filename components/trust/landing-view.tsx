@@ -284,6 +284,17 @@ export function LandingView({ onStartScan, onStartRepoScan, subscription, notifi
                       <Globe className="w-4 h-4 sm:w-5 sm:h-5" />
                     )}
                   </div>
+                  {subscription.plan === "free" && (
+                    <span className={`text-sm sm:text-lg font-semibold tabular-nums shrink-0 ${
+                      scanTab === "github"
+                        ? subscription.repoScansUsed >= subscription.repoScansLimit ? "text-red-400" : "text-muted-foreground"
+                        : subscription.urlScansUsed >= subscription.urlScansLimit ? "text-red-400" : "text-muted-foreground"
+                    }`}>
+                      ({scanTab === "github"
+                        ? `${subscription.repoScansUsed}/${subscription.repoScansLimit}`
+                        : `${subscription.urlScansUsed}/${subscription.urlScansLimit}`})
+                    </span>
+                  )}
                   <input
                     type="text"
                     value={inputValue}
@@ -301,7 +312,7 @@ export function LandingView({ onStartScan, onStartRepoScan, subscription, notifi
                 </div>
                 <Button
                   type="submit"
-                  disabled={!inputValue.trim() || !isInputValid || subscription.loading}
+                  disabled={!inputValue.trim() || !isInputValid || subscription.loading || (subscription.plan === "free" && (scanTab === "github" ? subscription.repoScansUsed >= subscription.repoScansLimit : subscription.urlScansUsed >= subscription.urlScansLimit))}
                   aria-label="Start security scan"
                   className="bg-neon-cyan text-background hover:bg-neon-cyan/90 font-semibold px-6 py-2 sm:py-4 rounded-lg sm:rounded-xl text-sm sm:text-base disabled:opacity-50 disabled:cursor-not-allowed w-full sm:w-auto shrink-0 min-h-[40px] sm:min-h-[48px]"
                 >
@@ -358,44 +369,6 @@ export function LandingView({ onStartScan, onStartRepoScan, subscription, notifi
             )}
           </form>
 
-          {/* Scan usage counter — always reserve space to prevent layout shift */}
-          <div className="h-16 sm:h-8 mt-4 flex items-center justify-center">
-            {subscription.plan === "free" && (
-              <motion.div
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                transition={{ duration: 0.4, delay: 0.3 }}
-                className="flex flex-wrap items-center justify-center gap-3 sm:gap-5"
-              >
-                <div className="flex items-center gap-2.5">
-                  <span className="text-sm text-foreground/70 font-medium">URL</span>
-                  <div className="w-24 h-2 rounded-full bg-white/10 overflow-hidden">
-                    <div
-                      className="h-full rounded-full bg-neon-cyan transition-all duration-500"
-                      style={{ width: `${Math.min((subscription.urlScansUsed / subscription.urlScansLimit) * 100, 100)}%` }}
-                    />
-                  </div>
-                  <span className={`text-sm font-semibold tabular-nums ${subscription.urlScansUsed >= subscription.urlScansLimit ? "text-red-400" : "text-foreground/90"}`}>
-                    {subscription.urlScansUsed}/{subscription.urlScansLimit}
-                  </span>
-                </div>
-                <span className="text-white/20 hidden sm:inline">|</span>
-                <div className="flex items-center gap-2.5">
-                  <span className="text-sm text-foreground/70 font-medium">Repo</span>
-                  <div className="w-24 h-2 rounded-full bg-white/10 overflow-hidden">
-                    <div
-                      className="h-full rounded-full bg-neon-cyan transition-all duration-500"
-                      style={{ width: `${Math.min((subscription.repoScansUsed / subscription.repoScansLimit) * 100, 100)}%` }}
-                    />
-                  </div>
-                  <span className={`text-sm font-semibold tabular-nums ${subscription.repoScansUsed >= subscription.repoScansLimit ? "text-red-400" : "text-foreground/90"}`}>
-                    {subscription.repoScansUsed}/{subscription.repoScansLimit}
-                  </span>
-                </div>
-              </motion.div>
-            )}
-          </div>
-
           {/* Quick examples */}
           <motion.div
             initial={{ opacity: 0 }}
@@ -403,7 +376,7 @@ export function LandingView({ onStartScan, onStartRepoScan, subscription, notifi
             transition={{ duration: 0.3, delay: 0.3 }}
             className="flex flex-wrap items-center justify-center gap-2 sm:gap-3 mt-2 sm:mt-3"
           >
-            <span className="text-xs sm:text-sm text-muted-foreground">Try a demo →</span>
+            <span className="text-xs sm:text-sm text-foreground/70 font-medium">Try</span>
             {(scanTab === "github"
               ? [
                   "expressjs/express",
