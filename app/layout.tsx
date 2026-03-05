@@ -25,7 +25,7 @@ export const metadata: Metadata = {
     siteName: "Trust Security",
     images: [
       {
-        url: "/og.jpg",
+        url: "/og.png",
         width: 1200,
         height: 630,
         alt: "Trust - AI Security Scanner for Developers",
@@ -39,7 +39,7 @@ export const metadata: Metadata = {
     title: "Your code has secrets. Find them before hackers do.",
     description:
       "Free AI security scanner — scan your website or GitHub repo in 30 seconds.",
-    images: ["/og.jpg"],
+    images: ["/og.png"],
   },
 };
 

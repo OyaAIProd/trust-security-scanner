@@ -1,6 +1,6 @@
 import type { MetadataRoute } from "next";
 
-const BASE_URL = "https://trust-scan.me";
+const BASE_URL = "https://www.trust-scan.me";
 
 export default function sitemap(): MetadataRoute.Sitemap {
   return [
@@ -26,12 +26,6 @@ export default function sitemap(): MetadataRoute.Sitemap {
       url: `${BASE_URL}/why-trust`,
       lastModified: new Date(),
       changeFrequency: "weekly",
-      priority: 0.8,
-    },
-    {
-      url: `${BASE_URL}/report`,
-      lastModified: new Date(),
-      changeFrequency: "daily",
       priority: 0.8,
     },
     {

@@ -7,6 +7,6 @@ export default function robots(): MetadataRoute.Robots {
       allow: "/",
       disallow: "/api/",
     },
-    sitemap: "https://trust-scan.me/sitemap.xml",
+    sitemap: "https://www.trust-scan.me/sitemap.xml",
   };
 }
