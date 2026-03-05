@@ -401,9 +401,9 @@ export function LandingView({ onStartScan, onStartRepoScan, subscription, notifi
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             transition={{ duration: 0.3, delay: 0.3 }}
-            className="flex flex-wrap items-center justify-center gap-2 sm:gap-4 mt-4 sm:mt-8"
+            className="flex flex-wrap items-center justify-center gap-2 sm:gap-3 mt-2 sm:mt-3"
           >
-            <span className="text-xs sm:text-sm text-muted-foreground">Try:</span>
+            <span className="text-xs sm:text-sm text-muted-foreground">Try a demo →</span>
             {(scanTab === "github"
               ? [
                   "expressjs/express",
@@ -418,7 +418,7 @@ export function LandingView({ onStartScan, onStartRepoScan, subscription, notifi
                 key={example}
                 type="button"
                 onClick={() => handleInputChange(example)}
-                className={`text-xs sm:text-sm text-neon-cyan/70 hover:text-neon-cyan underline underline-offset-2 cursor-pointer transition-colors py-2 min-h-[44px] items-center ${
+                className={`text-xs sm:text-sm px-3 py-1.5 rounded-lg border border-neon-cyan/20 text-neon-cyan/80 hover:text-neon-cyan hover:border-neon-cyan/40 hover:bg-neon-cyan/5 cursor-pointer transition-colors min-h-[36px] sm:min-h-[44px] items-center ${
                   idx > 0 ? "hidden sm:inline-flex" : "inline-flex"
                 }`}
               >
