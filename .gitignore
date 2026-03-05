@@ -80,6 +80,9 @@ nuclei_test_results/
 *.jpg
 *.jpeg
 
+# Allow OG image
+!public/og.jpg
+
 # Temporary files
 *.tmp
 *.temp
