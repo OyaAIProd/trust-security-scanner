@@ -5,7 +5,7 @@ import React from "react"
 import { useState, useCallback } from "react";
 import Link from "next/link";
 import { motion, AnimatePresence } from "framer-motion";
-import { Shield, ShieldCheck, Github, Globe, Sparkles, Lock, Zap, Bot } from "lucide-react";
+import { Shield, ShieldCheck, Github, Globe, Sparkles, Lock, Zap, Bot, CheckCircle2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { validateUrl, validateGitHubUrl } from "@/lib/validators";
 import { AuthButton } from "@/components/trust/AuthButton";
@@ -162,15 +162,13 @@ export function LandingView({ onStartScan, onStartRepoScan, subscription, notifi
           transition={{ duration: 0.4, delay: 0.1 }}
           className="text-center max-w-4xl mx-auto w-full"
         >
-          {/* Why Trust chip */}
-          <Link
-            href="/why-trust"
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-full border border-neon-cyan/30 bg-neon-cyan/5 text-neon-cyan text-xs font-medium mb-8 hover:bg-neon-cyan/10 transition-colors group min-h-[44px]"
+          {/* Trust badge */}
+          <span
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-full border border-neon-cyan/30 bg-neon-cyan/5 text-neon-cyan text-xs font-medium mb-8 min-h-[44px]"
           >
             <ShieldCheck className="w-3 h-3" />
-            Why Trust?
-            <span className="text-white/40 group-hover:text-neon-cyan/70 transition-colors">→</span>
-          </Link>
+            10,000+ vulnerability templates — 0 install required
+          </span>
 
           {/* Headline */}
           <h1 className="text-3xl sm:text-4xl md:text-6xl lg:text-7xl font-bold tracking-tight text-foreground mb-6 text-balance">
@@ -463,6 +461,180 @@ export function LandingView({ onStartScan, onStartRepoScan, subscription, notifi
           ))}
         </motion.div>
 
+        {/* How It Works */}
+        <motion.div
+          initial={{ opacity: 0, y: 24 }}
+          whileInView={{ opacity: 1, y: 0 }}
+          viewport={{ once: true }}
+          transition={{ duration: 0.5 }}
+          className="max-w-5xl mx-auto mt-20 sm:mt-28 w-full"
+        >
+          <h2 className="text-2xl sm:text-3xl font-bold text-foreground text-center mb-10">
+            How It Works
+          </h2>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-6">
+            {[
+              {
+                icon: Globe,
+                step: "1",
+                title: "Enter URL or Repo",
+                description: "Paste any website URL or GitHub repository. No setup, no CLI, no config files.",
+              },
+              {
+                icon: Shield,
+                step: "2",
+                title: "AI Scans 10,000+ Patterns",
+                description: "Nuclei DAST, Semgrep SAST, Gitleaks secrets, and dependency audit — all at once.",
+              },
+              {
+                icon: Zap,
+                step: "3",
+                title: "Get Fix Code + PR",
+                description: "AI generates fix code with before/after diffs and can open a GitHub PR automatically.",
+              },
+            ].map((item, i) => (
+              <motion.div
+                key={item.step}
+                initial={{ opacity: 0, y: 16 }}
+                whileInView={{ opacity: 1, y: 0 }}
+                viewport={{ once: true }}
+                transition={{ duration: 0.4, delay: i * 0.1 }}
+                className="glass rounded-2xl p-6 text-center flex flex-col items-center"
+              >
+                <div className="w-12 h-12 rounded-xl bg-neon-cyan/10 flex items-center justify-center mb-4">
+                  <item.icon className="w-6 h-6 text-neon-cyan" />
+                </div>
+                <span className="text-xs text-neon-cyan font-semibold mb-1">Step {item.step}</span>
+                <h3 className="text-lg font-semibold text-foreground mb-2">{item.title}</h3>
+                <p className="text-sm text-muted-foreground leading-relaxed">{item.description}</p>
+              </motion.div>
+            ))}
+          </div>
+        </motion.div>
+
+        {/* Comparison Table */}
+        <motion.div
+          initial={{ opacity: 0, y: 24 }}
+          whileInView={{ opacity: 1, y: 0 }}
+          viewport={{ once: true }}
+          transition={{ duration: 0.5 }}
+          className="max-w-5xl mx-auto mt-20 sm:mt-28 w-full"
+        >
+          <h2 className="text-2xl sm:text-3xl font-bold text-foreground text-center mb-10">
+            Trust vs. Alternatives
+          </h2>
+          <div className="overflow-x-auto rounded-2xl">
+            <table className="w-full min-w-[600px] glass rounded-2xl text-sm">
+              <thead>
+                <tr className="border-b border-white/10">
+                  <th className="text-left p-4 text-muted-foreground font-medium">Feature</th>
+                  <th className="p-4 text-neon-cyan font-semibold">Trust</th>
+                  <th className="p-4 text-muted-foreground font-medium">GitHub Copilot</th>
+                  <th className="p-4 text-muted-foreground font-medium">Cursor</th>
+                  <th className="p-4 text-muted-foreground font-medium">Snyk</th>
+                </tr>
+              </thead>
+              <tbody>
+                {[
+                  { feature: "Vulnerability Scan", trust: true, copilot: false, cursor: false, snyk: true },
+                  { feature: "Secret Detection", trust: true, copilot: false, cursor: false, snyk: true },
+                  { feature: "AI Fix Code", trust: true, copilot: true, cursor: true, snyk: false },
+                  { feature: "Auto-Fix PR", trust: true, copilot: false, cursor: false, snyk: false },
+                  { feature: "Scheduled Scans", trust: true, copilot: false, cursor: false, snyk: true },
+                  { feature: "MCP / IDE Integration", trust: true, copilot: false, cursor: false, snyk: false },
+                  { feature: "Free Tier", trust: true, copilot: false, cursor: false, snyk: true },
+                ].map((row) => (
+                  <tr key={row.feature} className="border-b border-white/5 last:border-b-0">
+                    <td className="p-4 text-foreground font-medium">{row.feature}</td>
+                    <td className="p-4 text-center">
+                      {row.trust ? <CheckCircle2 className="w-5 h-5 text-neon-cyan mx-auto" /> : <span className="text-white/20">—</span>}
+                    </td>
+                    <td className="p-4 text-center">
+                      {row.copilot ? <CheckCircle2 className="w-5 h-5 text-white/40 mx-auto" /> : <span className="text-white/20">—</span>}
+                    </td>
+                    <td className="p-4 text-center">
+                      {row.cursor ? <CheckCircle2 className="w-5 h-5 text-white/40 mx-auto" /> : <span className="text-white/20">—</span>}
+                    </td>
+                    <td className="p-4 text-center">
+                      {row.snyk ? <CheckCircle2 className="w-5 h-5 text-white/40 mx-auto" /> : <span className="text-white/20">—</span>}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <p className="text-center mt-6">
+            <Link
+              href="/why-trust"
+              className="text-sm text-foreground/80 hover:text-neon-cyan transition-colors inline-flex items-center gap-1.5"
+            >
+              <span className="underline underline-offset-4 decoration-inherit">Learn more about our security approach</span>
+              <span aria-hidden="true" className="no-underline">→</span>
+            </Link>
+          </p>
+        </motion.div>
+
+        {/* Social Proof Stats */}
+        <motion.div
+          initial={{ opacity: 0, y: 24 }}
+          whileInView={{ opacity: 1, y: 0 }}
+          viewport={{ once: true }}
+          transition={{ duration: 0.5 }}
+          className="max-w-5xl mx-auto mt-20 sm:mt-28 w-full"
+        >
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6">
+            {[
+              { value: "10,000+", label: "Vulnerability Templates" },
+              { value: "37+", label: "Detection Patterns" },
+              { value: "8", label: "MCP Tools" },
+              { value: "<2 min", label: "Average Scan Time" },
+            ].map((stat, i) => (
+              <motion.div
+                key={stat.label}
+                initial={{ opacity: 0, scale: 0.95 }}
+                whileInView={{ opacity: 1, scale: 1 }}
+                viewport={{ once: true }}
+                transition={{ duration: 0.4, delay: i * 0.08 }}
+                className="glass rounded-2xl p-6 text-center"
+              >
+                <div className="text-2xl sm:text-3xl font-bold text-neon-cyan mb-1">{stat.value}</div>
+                <div className="text-xs sm:text-sm text-muted-foreground">{stat.label}</div>
+              </motion.div>
+            ))}
+          </div>
+        </motion.div>
+
+        {/* Bottom CTA */}
+        <motion.div
+          initial={{ opacity: 0, y: 24 }}
+          whileInView={{ opacity: 1, y: 0 }}
+          viewport={{ once: true }}
+          transition={{ duration: 0.5 }}
+          className="max-w-3xl mx-auto mt-20 sm:mt-28 mb-8 w-full text-center"
+        >
+          <h2 className="text-2xl sm:text-4xl font-bold text-foreground mb-4">
+            Ship Fast. Ship Secure.
+          </h2>
+          <p className="text-muted-foreground mb-8">
+            Start your first free scan in 30 seconds
+          </p>
+          <div className="flex flex-col sm:flex-row items-center justify-center gap-4">
+            <Button
+              onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
+              className="bg-neon-cyan text-background hover:bg-neon-cyan/90 font-semibold px-8 py-3 rounded-xl text-base min-h-[48px]"
+            >
+              <Zap className="w-5 h-5 mr-2" />
+              Start Free Scan ↑
+            </Button>
+            <Link
+              href="/pricing"
+              className="inline-flex items-center px-6 py-3 rounded-xl border border-neon-cyan/30 text-neon-cyan text-sm font-medium hover:bg-neon-cyan/10 hover:border-neon-cyan/50 transition-colors min-h-[48px]"
+            >
+              View Pricing →
+            </Link>
+          </div>
+        </motion.div>
+
       </div>
 
       {/* Footer */}
@@ -471,6 +643,7 @@ export function LandingView({ onStartScan, onStartRepoScan, subscription, notifi
           <span>© 2026 Trust Security</span>
           <div className="flex gap-2 sm:gap-4">
             <Link href="/pricing" className="hover:text-foreground transition-colors py-2 px-4 min-h-[44px] inline-flex items-center">Pricing</Link>
+            <Link href="/why-trust" className="hover:text-foreground transition-colors py-2 px-4 min-h-[44px] inline-flex items-center">Why Trust</Link>
             <Link href="/terms" className="hover:text-foreground transition-colors py-2 px-4 min-h-[44px] inline-flex items-center">Terms</Link>
             <Link href="/privacy" className="hover:text-foreground transition-colors py-2 px-4 min-h-[44px] inline-flex items-center">Privacy</Link>
           </div>
