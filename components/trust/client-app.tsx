@@ -116,13 +116,7 @@ export function ClientApp() {
     } catch (error) {
       if (error instanceof APIError && error.status === 429) {
         setAppState("landing");
-        if (subscription.plan === null) {
-          // Anonymous user hit daily limit — guide to sign up for 5 free/month
-          triggerLogin({ type: "url", target });
-        } else {
-          // Logged-in free user hit monthly limit — show upgrade modal
-          setUpgradeOpen(true);
-        }
+        setUpgradeOpen(true);
         return;
       }
       console.error("Failed to start scan:", error);
