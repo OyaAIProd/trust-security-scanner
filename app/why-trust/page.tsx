@@ -89,6 +89,9 @@ const COMPARISON: CompRow[] = [
   { feature: "One-Click Auto-Fix PR",            trust: "yes",     copilot: "no",      cursor: "no",      vercel: "no",      snyk: "no" },
   { feature: "One-Click AI Fix Prompt",          trust: "yes",     copilot: "no",      cursor: "no",      vercel: "no",      snyk: "no" },
   { feature: "Runtime Header / SSL Check",       trust: "yes",     copilot: "no",      cursor: "no",      vercel: "partial", snyk: "no" },
+  { feature: "Scheduled Auto-Scan (Daily/Weekly)", trust: "yes",   copilot: "no",      cursor: "no",      vercel: "no",      snyk: "yes" },
+  { feature: "MCP / AI IDE Integration",         trust: "yes",     copilot: "no",      cursor: "no",      vercel: "no",      snyk: "no" },
+  { feature: "CI/CD GitHub Action",              trust: "yes",     copilot: "no",      cursor: "no",      vercel: "no",      snyk: "yes" },
   { feature: "No Install Required",              trust: "yes",     copilot: "no",      cursor: "no",      vercel: "yes",     snyk: "no" },
   { feature: "Free Tier Available",              trust: "yes",     copilot: "no",      cursor: "no",      vercel: "yes",     snyk: "yes" },
 ];

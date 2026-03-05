@@ -35,10 +35,11 @@ const fadeUpItem = {
 };
 
 const FREE_FEATURES = [
-  "1 URL security scan",
-  "1 GitHub repository secret scan",
+  "5 URL scans per month",
+  "3 GitHub repo scans per month",
   "Vulnerability list with severity ratings",
-  "Basic security report",
+  "2 free AI analyses per scan",
+  "Shareable report link",
 ];
 
 const PRO_FEATURES = [

@@ -37,10 +37,22 @@ URL 또는 GitHub 리포지토리를 스캔하여 보안 취약점을 탐지하�
 - **Trust Badge**: 보안 점수 기반 README 배지 발급
 - **벤치마크**: 다른 사이트와 보안 점수 비교
 - **공유 리포트**: 스캔 결과 URL 공유 (로그인 없이 열람)
-- **MCP Server**: Claude Code, Cursor에서 IDE 내 보안 스캔 (9 tools + 3 resources)
+- **MCP Server**: Claude Code, Cursor에서 IDE 내 보안 스캔 (8 tools + 3 resources)
+- **GitHub Action**: CI/CD 파이프라인에서 자동 보안 스캔 + PR 코멘트
 - **정기 스캔**: Hourly / Daily / Weekly 자동 보안 스캔 + 이메일/Slack 알림
 - **주간 다이제스트**: 주간 보안 리포트 이메일 (점수 트렌드, 취약점 요약)
-- **브라우저 알림**: 스캔 완료 시 브라우저 Notification API 알림
+- **브라우저/Push 알림**: 스캔 완료 시 Web Push 알림
+
+### 플랜
+
+| | Free | Pro ($9.9/mo) |
+|---|---|---|
+| URL 스캔 | 5회/월 | 무제한 |
+| Repo 스캔 | 3회/월 | 무제한 |
+| AI 분석 | 스캔당 2개 | 무제한 |
+| Auto-Fix PR | - | ✅ |
+| 정기 스캔 | - | ✅ |
+| PDF/CSV 내보내기 | - | ✅ |
 
 ---
 
@@ -69,7 +81,7 @@ claude mcp add --transport http trust-security "https://trust-mcp-knnd76vaqq-du.
 }
 ```
 
-### 사용 가능한 도구 (9 tools)
+### 사용 가능한 도구 (8 tools)
 
 | 도구 | 설명 | 사용 예시 |
 |------|------|----------|
@@ -81,7 +93,6 @@ claude mcp add --transport http trust-security "https://trust-mcp-knnd76vaqq-du.
 | `get_repo_scan_result` | 리포 스캔 결과 조회 | "리포 스캔 결과 보여줘" |
 | `analyze_code_security` | 코드 취약점 + 시크릿 분석 (37+ 패턴) | "이 코드 보안 문제 확인해줘" |
 | `check_secrets` | API 키/비밀번호 탐지 (20+ 패턴) | "이 코드에 노출된 키 있어?" |
-| `get_fix_plan` | 취약점 수정 계획 (before/after 코드) | "수정 방법 알려줘" |
 
 ### MCP Resources (3 resources)
 
@@ -115,10 +126,13 @@ AI 에이전트가 자동으로 읽어오는 컨텍스트 리소스입니다.
 ├── app/                        # Next.js App Router
 │   ├── page.tsx                # 랜딩 (URL / Repo 스캔)
 │   ├── report/[scanId]/        # 스캔 리포트 페이지
+│   ├── history/                # 스캔 히스토리
 │   ├── pricing/                # 가격 정책
 │   ├── why-trust/              # Why Trust 마케팅
 │   ├── auth/                   # OAuth 콜백 (Supabase, GitHub)
-│   └── mcp/                    # MCP 설정 가이드
+│   ├── mcp/                    # MCP 설정 가이드
+│   ├── error.tsx               # 에러 바운더리
+│   └── not-found.tsx           # 404 페이지
 ├── components/
 │   ├── trust/                  # 주요 뷰 컴포넌트
 │   │   ├── client-app.tsx      # 메인 앱 상태 관리
@@ -126,8 +140,16 @@ AI 에이전트가 자동으로 읽어오는 컨텍스트 리소스입니다.
 │   │   ├── landing-view.tsx    # 랜딩 뷰
 │   │   ├── scanning-view.tsx   # 스캔 진행 뷰
 │   │   ├── UpgradeModal.tsx    # Go Pro 모달
+│   │   ├── NotificationToggle.tsx  # Push 알림 토글
+│   │   ├── OnboardingTour.tsx  # 온보딩 투어
 │   │   └── dashboard/
-│   │       └── CreateFixPRModal.tsx  # Fix PR 모달
+│   │       ├── CreateFixPRModal.tsx   # Fix PR 모달
+│   │       ├── FixPromptModal.tsx     # Fix Prompt 모달
+│   │       ├── ScheduleSection.tsx    # 정기 스캔 관리
+│   │       ├── DigestSection.tsx      # 주간 다이제스트 설정
+│   │       ├── BadgeSection.tsx       # Trust Badge
+│   │       ├── VulnerabilityList.tsx  # 취약점 목록
+│   │       └── ExportPanel.tsx        # PDF/CSV 내보내기
 │   └── ui/                     # 공통 UI (shadcn/ui)
 ├── lib/
 │   ├── api.ts                  # Backend API 클라이언트
@@ -135,23 +157,31 @@ AI 에이전트가 자동으로 읽어오는 컨텍스트 리소스입니다.
 │   ├── supabase.ts             # Supabase 클라이언트
 │   └── subscription.ts         # Pro 구독 상태 관리
 │
-├── backend/                    # FastAPI Backend (git submodule)
+├── backend/                    # FastAPI Backend
 │   ├── app/
 │   │   ├── main.py             # FastAPI 엔트리포인트
 │   │   ├── config.py           # 환경설정
+│   │   ├── limiter.py          # Rate limiting
 │   │   ├── api/routes/
-│   │   │   ├── scan.py         # URL 스캔 API
-│   │   │   ├── repo_scan.py    # GitHub Repo 스캔 API
-│   │   │   ├── analyze.py      # AI 분석 API
-│   │   │   ├── github.py       # GitHub 연동 + Fix PR API
-│   │   │   └── badge.py        # Trust Badge API
+│   │   │   ├── scan.py              # URL 스캔 API
+│   │   │   ├── repo_scan.py         # GitHub Repo 스캔 API
+│   │   │   ├── analyze.py           # AI 분석 API
+│   │   │   ├── github.py            # GitHub 연동 + Fix PR API
+│   │   │   ├── github_webhook.py    # GitHub Webhook 수신
+│   │   │   ├── badge.py             # Trust Badge API
+│   │   │   ├── billing_webhook.py   # Paddle 결제 Webhook
+│   │   │   ├── notifications.py     # 알림 설정 API
+│   │   │   └── scheduled_scans.py   # 정기 스캔 API
 │   │   └── services/
 │   │       ├── nuclei_scanner.py
 │   │       ├── semgrep_scanner.py
 │   │       ├── gitleaks_scanner.py
-│   │       ├── claude_analyzer.py
-│   │       ├── github_service.py
-│   │       └── supabase_client.py
+│   │       ├── repo_scanner.py       # 통합 Repo 스캐너
+│   │       ├── claude_analyzer.py    # AI 분석 (Claude)
+│   │       ├── github_service.py     # GitHub API 서비스
+│   │       ├── supabase_client.py    # DB 서비스
+│   │       ├── scheduler.py          # 정기 스캔 스케줄러
+│   │       └── notifier.py           # 이메일/Slack/다이제스트 알림
 │   ├── Dockerfile
 │   └── requirements.txt
 │
@@ -160,13 +190,13 @@ AI 에이전트가 자동으로 읽어오는 컨텍스트 리소스입니다.
 │   ├── Dockerfile
 │   └── requirements.txt
 │
-├── supabase/                   # 데이터베이스
-│   ├── schema.sql
-│   └── DATABASE_SCHEMA.md
+├── public/
+│   └── sw.js                   # Push Notification Service Worker
 │
 └── docs/                       # 문서
     ├── ROADMAP.md
-    └── ROADMAP_AUTO_FIX.md
+    ├── HANDOVER_CONTEXT_AWARE_FIX.md
+    └── REQUIREMENTS_UNIVERSAL_AUTO_FIX.md
 ```
 
 ---
@@ -179,6 +209,7 @@ AI 에이전트가 자동으로 읽어오는 컨텍스트 리소스입니다.
 |--------|----------|------|
 | `POST` | `/api/scan` | URL 스캔 시작 |
 | `GET` | `/api/scan/{scan_id}` | 스캔 상태/결과 조회 |
+| `GET` | `/api/scan/{scan_id}/export` | PDF/CSV 내보내기 |
 
 ### Repo 스캔
 
@@ -187,6 +218,7 @@ AI 에이전트가 자동으로 읽어오는 컨텍스트 리소스입니다.
 | `POST` | `/api/repo-scan` | GitHub 리포 스캔 시작 |
 | `GET` | `/api/repo-scan/{scan_id}` | 리포 스캔 상태/결과 조회 |
 | `POST` | `/api/repo-scan/{scan_id}/analyze` | AI 분석 실행 |
+| `POST` | `/api/repo-scan/{scan_id}/fix-prompt` | Fix 프롬프트 생성 |
 
 ### GitHub 연동
 
@@ -195,6 +227,7 @@ AI 에이전트가 자동으로 읽어오는 컨텍스트 리소스입니다.
 | `GET` | `/api/github/connection` | GitHub 연결 상태 확인 |
 | `POST` | `/api/github/connect` | GitHub OAuth 연결 |
 | `POST` | `/api/github/create-fix-pr` | Fix PR 생성 |
+| `POST` | `/api/github/fix-feedback` | Fix 품질 피드백 |
 | `DELETE` | `/api/github/connection` | GitHub 연결 해제 |
 
 ### AI 분석
@@ -210,6 +243,30 @@ AI 에이전트가 자동으로 읽어오는 컨텍스트 리소스입니다.
 |--------|----------|------|
 | `POST` | `/api/badge/{scan_id}` | 배지 발급 |
 | `GET` | `/api/badge/{badge_id}` | 배지 SVG 조회 |
+
+### 정기 스캔
+
+| Method | Endpoint | 설명 |
+|--------|----------|------|
+| `POST` | `/api/scheduled-scans` | 정기 스캔 생성 |
+| `GET` | `/api/scheduled-scans` | 정기 스캔 목록 |
+| `DELETE` | `/api/scheduled-scans/{id}` | 정기 스캔 삭제 |
+| `POST` | `/api/cron/run-schedules` | 스케줄 실행 (Cloud Scheduler) |
+
+### 히스토리 / 알림
+
+| Method | Endpoint | 설명 |
+|--------|----------|------|
+| `GET` | `/api/scans/history` | 스캔 히스토리 조회 |
+| `GET` | `/api/notifications/settings` | 알림 설정 조회 |
+| `PUT` | `/api/notifications/settings` | 알림 설정 변경 |
+
+### Webhook
+
+| Method | Endpoint | 설명 |
+|--------|----------|------|
+| `POST` | `/api/billing/webhook` | Paddle 결제 Webhook |
+| `POST` | `/webhooks/github` | GitHub PR 이벤트 Webhook |
 
 ---
 
