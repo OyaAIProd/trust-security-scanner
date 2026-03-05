@@ -105,10 +105,6 @@ def validate_scan_target(url: str) -> None:
 
 router = APIRouter(tags=["scan"])
 
-# In-memory anonymous rate limiter: IP -> date string (YYYY-MM-DD)
-# Per-instance only; acceptable for low-traffic / hackathon use.
-_anon_daily_scans: dict[str, str] = {}
-
 # 모드별 예상 스캔 시간 (초) - 진행률 계산용
 # 타임아웃보다 약간 짧게 설정하여 90%에서 멈추지 않도록
 SCAN_EXPECTED_TIMES = {
@@ -157,7 +153,6 @@ async def get_scan_history(current_user=Depends(require_auth)):
 async def start_scan(
     request: ScanRequest,
     background_tasks: BackgroundTasks,
-    raw_request: Request,
     current_user=Depends(get_current_user),
 ):
     """
@@ -180,10 +175,8 @@ async def start_scan(
     # SSRF protection: block internal/private targets
     validate_scan_target(target_url)
 
-    # Rate limiting
-    anon_client_ip = None
+    # Rate limiting — logged-in free users only
     if current_user:
-        # Logged-in free users: 5 URL scans/month
         user_data = await supabase.get_user(current_user.id)
         user_plan = (user_data or {}).get("plan") or "free"
         if user_plan != "pro":
@@ -193,23 +186,7 @@ async def start_scan(
                     status_code=429,
                     detail="Free plan limit: 5 URL scans per month. Upgrade to Pro for unlimited scans.",
                 )
-    else:
-        # Anonymous users: 1 URL scan per day per IP
-        forwarded = raw_request.headers.get("x-forwarded-for", "")
-        anon_client_ip = (
-            forwarded.split(",")[0].strip()
-            if forwarded
-            else (raw_request.client.host if raw_request.client else "unknown")
-        )
-        today = datetime.utcnow().strftime("%Y-%m-%d")
-        # Prevent unbounded memory growth
-        if len(_anon_daily_scans) > 10000:
-            _anon_daily_scans.clear()
-        if _anon_daily_scans.get(anon_client_ip) == today:
-            raise HTTPException(
-                status_code=429,
-                detail="Anonymous scan limit: 1 per day. Sign up for 5 free scans per month.",
-            )
+    # Anonymous users: no limit (gated at result page instead)
 
     # Create scan record
     scan_data = ScanCreate(
@@ -225,10 +202,6 @@ async def start_scan(
     except Exception as e:
         logger.error("scan_create_failed", error=str(e), exc_info=True)
         raise HTTPException(status_code=500, detail="Failed to create scan")
-
-    # Mark anonymous scan after successful creation
-    if anon_client_ip:
-        _anon_daily_scans[anon_client_ip] = datetime.utcnow().strftime("%Y-%m-%d")
 
     # Start scan in background
     background_tasks.add_task(
