@@ -781,6 +781,7 @@ export function DashboardView({ scanResult, isRepoScan, repoScanResult, onNaviga
 
           <VulnerabilityList
             isRepoScan={!!isRepoScan}
+            subscription={subscription}
             vulns={vulns}
             filteredVulns={filteredVulns}
             analyzingIds={isRepoScan ? repoAnalyzingIds : analyzingIds}
