@@ -70,7 +70,7 @@ export function ClientApp() {
     }
     const supabase = createClient();
     const currentPath = window.location.pathname + window.location.search;
-    document.cookie = `auth_redirect=${encodeURIComponent(currentPath)}; path=/; max-age=600; SameSite=Lax`;
+    document.cookie = `auth_redirect=${encodeURIComponent(currentPath)}; path=/; max-age=600; SameSite=Lax; Secure`;
     await supabase.auth.signInWithOAuth({
       provider: "github",
       options: { redirectTo: `${window.location.origin}/auth/callback` },

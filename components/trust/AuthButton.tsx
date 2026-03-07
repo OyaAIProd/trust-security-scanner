@@ -95,7 +95,7 @@ export function AuthButton({ initialUser, initialPlan }: AuthButtonProps = {}) {
     // Save current path in cookie so callback can redirect back after login.
     // Cookie is more reliable than query params through the OAuth redirect chain.
     const currentPath = window.location.pathname + window.location.search;
-    document.cookie = `auth_redirect=${encodeURIComponent(currentPath)}; path=/; max-age=600; SameSite=Lax`;
+    document.cookie = `auth_redirect=${encodeURIComponent(currentPath)}; path=/; max-age=600; SameSite=Lax; Secure`;
     await supabase.auth.signInWithOAuth({
       provider: "github",
       options: {
