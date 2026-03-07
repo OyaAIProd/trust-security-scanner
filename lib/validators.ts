@@ -25,22 +25,38 @@ export function validateUrl(url: string): { valid: boolean; error?: string } {
     return { valid: false, error: "Please enter a valid domain or URL (e.g., example.com)" };
   }
 
-  // Block localhost
+  // Block localhost and loopback variants
   const lower = hostname.toLowerCase();
-  if (lower === "localhost" || lower === "0.0.0.0") {
+  if (
+    lower === "localhost" ||
+    lower === "0.0.0.0" ||
+    lower.startsWith("[") ||           // IPv6 brackets: [::1], [::ffff:127.0.0.1]
+    lower.includes(":")                // raw IPv6
+  ) {
     return { valid: false, error: "Internal addresses are not allowed" };
   }
 
-  // Block internal/private IPs
+  // Block decimal IP (e.g., 2130706433 = 127.0.0.1)
+  if (/^\d+$/.test(hostname)) {
+    return { valid: false, error: "Numeric IP addresses are not allowed" };
+  }
+
+  // Block octal/hex IP (e.g., 0177.0.0.1, 0x7f.0.0.1)
+  if (/^[0-9a-fA-Fx.]+$/.test(hostname) && /0[xX0-7]/.test(hostname)) {
+    return { valid: false, error: "Encoded IP addresses are not allowed" };
+  }
+
+  // Block internal/private IPs (standard dotted decimal)
   const ipMatch = hostname.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
   if (ipMatch) {
     const [, a, b] = ipMatch.map(Number);
     if (
-      a === 127 ||                           // 127.*
-      a === 10 ||                            // 10.*
-      (a === 172 && b >= 16 && b <= 31) ||   // 172.16-31.*
-      (a === 192 && b === 168) ||            // 192.168.*
-      (a === 169 && b === 254)               // 169.254.*
+      a === 0 ||                                 // 0.*
+      a === 127 ||                               // 127.*
+      a === 10 ||                                // 10.*
+      (a === 172 && b >= 16 && b <= 31) ||       // 172.16-31.*
+      (a === 192 && b === 168) ||                // 192.168.*
+      (a === 169 && b === 254)                   // 169.254.*
     ) {
       return { valid: false, error: "Internal/private IP addresses are not allowed" };
     }
