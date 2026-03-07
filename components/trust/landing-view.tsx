@@ -2,7 +2,7 @@
 
 import React from "react"
 
-import { useState, useCallback } from "react";
+import { useState, useCallback, useEffect } from "react";
 import Link from "next/link";
 import { motion, AnimatePresence } from "framer-motion";
 import { Shield, ShieldCheck, Github, Globe, Sparkles, Lock, Zap, Bot, CheckCircle2 } from "lucide-react";
@@ -45,6 +45,16 @@ export function LandingView({ onStartScan, onStartRepoScan, subscription, notifi
   const [urlError, setUrlError] = useState<string | null>(null);
   const [scanTab, setScanTab] = useState<"url" | "github">("url");
   const [branchValue, setBranchValue] = useState("");
+  const [showLowerSections, setShowLowerSections] = useState(false);
+
+  useEffect(() => {
+    const handleScroll = () => {
+      // Show lower sections when scrolled past ~60% of viewport height
+      setShowLowerSections(window.scrollY > window.innerHeight * 0.5);
+    };
+    window.addEventListener("scroll", handleScroll, { passive: true });
+    return () => window.removeEventListener("scroll", handleScroll);
+  }, []);
 
   const handleInputChange = useCallback((value: string) => {
     setInputValue(value);
@@ -461,11 +471,18 @@ export function LandingView({ onStartScan, onStartRepoScan, subscription, notifi
           ))}
         </motion.div>
 
+        {/* Lower Sections — fade in on scroll, fade out at top */}
+        <motion.div
+          animate={{ opacity: showLowerSections ? 1 : 0, y: showLowerSections ? 0 : 40 }}
+          transition={{ duration: 0.5, ease: "easeOut" }}
+          className={showLowerSections ? "" : "pointer-events-none"}
+        >
+
         {/* How It Works */}
         <motion.div
           initial={{ opacity: 0, y: 24 }}
           whileInView={{ opacity: 1, y: 0 }}
-          viewport={{ once: true }}
+          viewport={{ once: false }}
           transition={{ duration: 0.5 }}
           className="max-w-5xl mx-auto mt-20 sm:mt-28 w-full"
         >
@@ -497,7 +514,7 @@ export function LandingView({ onStartScan, onStartRepoScan, subscription, notifi
                 key={item.step}
                 initial={{ opacity: 0, y: 16 }}
                 whileInView={{ opacity: 1, y: 0 }}
-                viewport={{ once: true }}
+                viewport={{ once: false }}
                 transition={{ duration: 0.4, delay: i * 0.1 }}
                 className="glass rounded-2xl p-6 text-center flex flex-col items-center"
               >
@@ -516,7 +533,7 @@ export function LandingView({ onStartScan, onStartRepoScan, subscription, notifi
         <motion.div
           initial={{ opacity: 0, y: 24 }}
           whileInView={{ opacity: 1, y: 0 }}
-          viewport={{ once: true }}
+          viewport={{ once: false }}
           transition={{ duration: 0.5 }}
           className="max-w-5xl mx-auto mt-20 sm:mt-28 w-full"
         >
@@ -578,7 +595,7 @@ export function LandingView({ onStartScan, onStartRepoScan, subscription, notifi
         <motion.div
           initial={{ opacity: 0, y: 24 }}
           whileInView={{ opacity: 1, y: 0 }}
-          viewport={{ once: true }}
+          viewport={{ once: false }}
           transition={{ duration: 0.5 }}
           className="max-w-5xl mx-auto mt-20 sm:mt-28 w-full"
         >
@@ -593,7 +610,7 @@ export function LandingView({ onStartScan, onStartRepoScan, subscription, notifi
                 key={stat.label}
                 initial={{ opacity: 0, scale: 0.95 }}
                 whileInView={{ opacity: 1, scale: 1 }}
-                viewport={{ once: true }}
+                viewport={{ once: false }}
                 transition={{ duration: 0.4, delay: i * 0.08 }}
                 className="glass rounded-2xl p-6 text-center"
               >
@@ -608,7 +625,7 @@ export function LandingView({ onStartScan, onStartRepoScan, subscription, notifi
         <motion.div
           initial={{ opacity: 0, y: 24 }}
           whileInView={{ opacity: 1, y: 0 }}
-          viewport={{ once: true }}
+          viewport={{ once: false }}
           transition={{ duration: 0.5 }}
           className="max-w-3xl mx-auto mt-20 sm:mt-28 mb-8 w-full text-center"
         >
@@ -634,6 +651,9 @@ export function LandingView({ onStartScan, onStartRepoScan, subscription, notifi
             </Link>
           </div>
         </motion.div>
+
+        </motion.div>
+        {/* End Lower Sections wrapper */}
 
       </div>
 
