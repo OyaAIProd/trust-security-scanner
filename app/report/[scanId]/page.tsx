@@ -54,7 +54,11 @@ export async function generateMetadata({ params, searchParams }: ReportPageProps
 export default async function ReportPage({ params }: ReportPageProps) {
   const { scanId } = await params;
   return (
-    <Suspense>
+    <Suspense fallback={
+      <div className="min-h-screen flex items-center justify-center">
+        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-cyan-400" />
+      </div>
+    }>
       <ReportClient scanId={scanId} />
     </Suspense>
   );
