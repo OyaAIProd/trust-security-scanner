@@ -18,6 +18,11 @@ export async function GET(request: Request) {
       next = decodeURIComponent(redirectCookie.value);
     }
 
+    // Validate redirect path: only allow relative paths starting with /
+    if (!next.startsWith("/") || next.startsWith("//")) {
+      next = "/";
+    }
+
     // Create the redirect response FIRST so setAll writes cookies directly
     // onto it. Using cookieStore.set() + separate NextResponse.redirect()
     // can lose Set-Cookie headers in Next.js 16.
