@@ -104,9 +104,11 @@ export function AuthButton({ initialUser, initialPlan }: AuthButtonProps = {}) {
     });
   };
 
-  const handleSignOut = () => {
+  const handleSignOut = async () => {
+    const supabase = createClient();
+    await supabase.auth.signOut();
     clearSupabaseCookies();
-    window.location.reload();
+    window.location.href = "/";
   };
 
   if (!user) {

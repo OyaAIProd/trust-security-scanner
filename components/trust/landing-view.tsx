@@ -12,7 +12,12 @@ import { AuthButton } from "@/components/trust/AuthButton";
 import { UpgradeModal } from "@/components/trust/UpgradeModal";
 import { NotificationToggle } from "@/components/trust/NotificationToggle";
 import type { SubscriptionState } from "@/lib/subscription";
-import { GridScan } from "@/components/trust/GridScan";
+import dynamic from "next/dynamic";
+
+const GridScan = dynamic(
+  () => import("@/components/trust/GridScan").then((mod) => mod.GridScan),
+  { ssr: false }
+);
 import ShinyText from "@/components/ui/ShinyText";
 
 // Scan history is now stored server-side (DB) via user_id.
