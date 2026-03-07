@@ -20,6 +20,8 @@ from app.models.schemas import (
 )
 from app.services.supabase_client import get_supabase_service
 
+CLAUDE_API_TIMEOUT = 60  # seconds
+
 
 SYSTEM_PROMPT = """You are a cybersecurity expert. Analyze Nuclei scan results to:
 1. Explain each vulnerability's severity and impact in a way beginners can understand
@@ -113,16 +115,19 @@ class ClaudeAnalyzer:
         user_prompt = self._build_analysis_prompt(vulnerability)
 
         try:
-            # Call Claude API
-            message = await asyncio.to_thread(
-                lambda: self.client.messages.create(
-                    model=self.model,
-                    max_tokens=1500,
-                    system=SYSTEM_PROMPT,
-                    messages=[
-                        {"role": "user", "content": user_prompt}
-                    ]
-                )
+            # Call Claude API with timeout
+            message = await asyncio.wait_for(
+                asyncio.to_thread(
+                    lambda: self.client.messages.create(
+                        model=self.model,
+                        max_tokens=1500,
+                        system=SYSTEM_PROMPT,
+                        messages=[
+                            {"role": "user", "content": user_prompt}
+                        ]
+                    )
+                ),
+                timeout=CLAUDE_API_TIMEOUT,
             )
 
             # Parse response
@@ -135,6 +140,10 @@ class ClaudeAnalyzer:
                 await self.supabase.save_cached_analysis(cache_key, analysis)
 
             return analysis
+
+        except asyncio.TimeoutError:
+            logger.error("claude_api_timeout", template_id=template_id, timeout=CLAUDE_API_TIMEOUT)
+            return self._get_default_analysis(vulnerability, f"AI analysis timed out after {CLAUDE_API_TIMEOUT}s")
 
         except Exception as e:
             logger.error("claude_api_failed",
@@ -606,14 +615,17 @@ class ClaudeAnalyzer:
         user_prompt = self._build_repo_analysis_prompt(vulnerability)
 
         try:
-            message = await asyncio.to_thread(
-                lambda: self.client.messages.create(
-                    model=self.model,
-                    max_tokens=2000,
-                    temperature=0,
-                    system=REPO_SYSTEM_PROMPT,
-                    messages=[{"role": "user", "content": user_prompt}],
-                )
+            message = await asyncio.wait_for(
+                asyncio.to_thread(
+                    lambda: self.client.messages.create(
+                        model=self.model,
+                        max_tokens=2000,
+                        temperature=0,
+                        system=REPO_SYSTEM_PROMPT,
+                        messages=[{"role": "user", "content": user_prompt}],
+                    )
+                ),
+                timeout=CLAUDE_API_TIMEOUT,
             )
 
             response_text = message.content[0].text
@@ -629,6 +641,10 @@ class ClaudeAnalyzer:
                 await self.supabase.save_cached_analysis(cache_key, analysis)
 
             return analysis
+
+        except asyncio.TimeoutError:
+            logger.error("repo_claude_api_timeout", name=vulnerability.get("name"), timeout=CLAUDE_API_TIMEOUT)
+            return self._get_default_repo_analysis(vulnerability, f"AI analysis timed out after {CLAUDE_API_TIMEOUT}s")
 
         except Exception as e:
             logger.error(
