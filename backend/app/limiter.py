@@ -17,6 +17,7 @@ RATE_LIMITS = {
     "DELETE /api/scheduled-scans/{id}": (10, 60),
     "POST /api/repo-scan": (3, 60),
     "GET /api/repo-scan/{id}": (30, 60),
+    "POST /api/repo-scan/{id}/analyze": (10, 60),
 }
 DEFAULT_LIMIT = (60, 60)  # 60 requests per 60 seconds
 
@@ -35,6 +36,13 @@ for key, limit in RATE_LIMITS.items():
 
 # Max window across all configured limits (for periodic full cleanup)
 _MAX_WINDOW = max(w for _, w in RATE_LIMITS.values())
+
+
+def _normalize_path(path: str) -> str:
+    """Strip /v1 prefix so /api/v1/scan matches /api/scan rules."""
+    if path.startswith("/api/v1/"):
+        return "/api/" + path[len("/api/v1/"):]
+    return path
 
 
 def _match_rate_limit(route_key: str) -> tuple[str, tuple[int, int]]:
@@ -81,7 +89,7 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
 
     async def dispatch(self, request: Request, call_next):
         client_ip = self._get_client_ip(request)
-        raw_key = f"{request.method} {request.url.path}"
+        raw_key = f"{request.method} {_normalize_path(request.url.path)}"
 
         # Match against rate limit config (exact or pattern)
         limit_key, (max_requests, window) = _match_rate_limit(raw_key)

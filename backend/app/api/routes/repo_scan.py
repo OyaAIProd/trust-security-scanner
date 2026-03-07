@@ -348,8 +348,19 @@ async def analyze_repo_vulnerabilities(
         user_data = await supabase.get_user(current_user.id)
         user_plan = (user_data or {}).get("plan", "free")
 
+    FREE_AI_MONTHLY_LIMIT = 20  # 월 20회 (10스캔 × 2회)
+
     if user_plan != "pro":
-        # Free/anonymous: limit to 2
+        # Check monthly AI analysis limit for logged-in users
+        if current_user:
+            ai_count = await supabase.get_monthly_ai_analysis_count(current_user.id)
+            if ai_count >= FREE_AI_MONTHLY_LIMIT:
+                raise HTTPException(
+                    status_code=429,
+                    detail=f"Free plan limit: {FREE_AI_MONTHLY_LIMIT} AI analyses per month. Upgrade to Pro for unlimited.",
+                )
+
+        # Free/anonymous: limit to 2 per call
         severity_order = {"critical": 0, "high": 1, "medium": 2, "low": 3, "info": 4}
         vulns.sort(key=lambda v: severity_order.get(v.get("severity", "info"), 5))
         vulns = vulns[:2]

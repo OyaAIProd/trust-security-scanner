@@ -969,6 +969,39 @@ class SupabaseService:
         )
         return result.count or 0
 
+    # ==================== AI ANALYSIS LIMITS ====================
+
+    async def get_monthly_ai_analysis_count(self, user_id: str) -> int:
+        """Count AI analyses this month for a user across all repo scans."""
+        first_of_month = (
+            datetime.now(timezone.utc)
+            .replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+            .isoformat()
+        )
+
+        # Get all scan IDs belonging to this user
+        user_scans = await asyncio.to_thread(
+            lambda: self.client.table("repo_scans")
+            .select("id")
+            .eq("user_id", user_id)
+            .execute()
+        )
+        scan_ids = [s["id"] for s in (user_scans.data or [])]
+
+        if not scan_ids:
+            return 0
+
+        result = await asyncio.to_thread(
+            lambda: self.client.table("repo_vulnerabilities")
+            .select("id", count="exact")
+            .eq("ai_analyzed", True)
+            .in_("repo_scan_id", scan_ids)
+            .gte("updated_at", first_of_month)
+            .execute()
+        )
+
+        return result.count or 0
+
     # ==================== UTILITY ====================
 
     def calculate_summary(self, vulnerabilities: list[dict]) -> VulnerabilitySummary:
