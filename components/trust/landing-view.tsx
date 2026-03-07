@@ -355,27 +355,29 @@ export function LandingView({ onStartScan, onStartRepoScan, subscription, notifi
                   transition={{ duration: 0.25 }}
                   className="overflow-hidden"
                 >
-                  <div className="mt-2 flex items-center gap-2 max-w-xs">
-                    <span className="text-xs text-muted-foreground whitespace-nowrap">Branch:</span>
-                    <input
-                      type="text"
-                      value={branchValue}
-                      onChange={(e) => setBranchValue(e.target.value)}
-                      placeholder="default branch"
-                      aria-label="Git branch name"
-                      className="glass rounded-lg px-4 py-2 text-sm bg-transparent border border-white/10 outline-none text-foreground placeholder:text-muted-foreground focus:border-neon-cyan/30 transition-colors w-full"
-                    />
+                  <div className="mt-2 flex items-center gap-2">
+                    <div className="flex items-center gap-2 max-w-xs shrink-0">
+                      <span className="text-xs text-muted-foreground whitespace-nowrap">Branch:</span>
+                      <input
+                        type="text"
+                        value={branchValue}
+                        onChange={(e) => setBranchValue(e.target.value)}
+                        placeholder="default branch"
+                        aria-label="Git branch name"
+                        className="glass rounded-lg px-4 py-2 text-sm bg-transparent border border-white/10 outline-none text-foreground placeholder:text-muted-foreground focus:border-neon-cyan/30 transition-colors w-full"
+                      />
+                    </div>
+                    {!subscription.user && (
+                      <span className="text-xs flex items-center gap-1 ml-auto shrink-0" style={{ color: "#b8c5d3" }}>
+                        <Lock className="w-3 h-3 shrink-0" />
+                        <span className="hidden sm:inline">Sign in with GitHub to scan repositories</span>
+                        <span className="sm:hidden">Sign in to scan</span>
+                      </span>
+                    )}
                   </div>
                 </motion.div>
               )}
             </AnimatePresence>
-
-            {scanTab === "github" && !subscription.user && (
-              <p className="text-muted-foreground text-xs mt-2 flex items-center gap-1">
-                <Lock className="w-3 h-3" />
-                Sign in with GitHub to scan repositories
-              </p>
-            )}
 
             {urlError && (
               <p className="text-red-400 text-sm mt-2" role="alert">{urlError}</p>
