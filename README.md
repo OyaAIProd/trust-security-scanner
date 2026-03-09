@@ -1,5 +1,7 @@
 # Trust - AI-Native Security Scanner
 
+[![Smithery](https://smithery.ai/badge/trust-security/scanner)](https://smithery.ai/servers/trust-security/scanner)
+
 URL 또는 GitHub 리포지토리를 스캔하여 보안 취약점을 탐지하고, AI가 근본 원인 분석 + 수정 코드를 생성하며, 원클릭으로 Fix PR까지 만들어주는 서비스입니다.
 
 **Live**: [https://www.trust-scan.me](https://www.trust-scan.me)
@@ -63,7 +65,7 @@ Claude Code, Cursor IDE 등에서 **한 줄로 설치**하여 코딩 중 실시�
 ### 설치 (Claude Code)
 
 ```bash
-claude mcp add --transport http trust-security "https://trust-mcp-knnd76vaqq-du.a.run.app/mcp"
+claude mcp add --transport http trust-security "https://trust-mcp-144011703035.asia-northeast3.run.app/mcp"
 ```
 
 ### 설치 (Claude Desktop / Cursor)
@@ -75,7 +77,7 @@ claude mcp add --transport http trust-security "https://trust-mcp-knnd76vaqq-du.
   "mcpServers": {
     "trust-security": {
       "type": "http",
-      "url": "https://trust-mcp-knnd76vaqq-du.a.run.app/mcp"
+      "url": "https://trust-mcp-144011703035.asia-northeast3.run.app/mcp"
     }
   }
 }

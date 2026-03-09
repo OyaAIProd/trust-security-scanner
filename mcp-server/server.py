@@ -12,9 +12,12 @@ import asyncio
 import os
 import re
 import time
+from typing import Annotated
 
 import httpx
+from pydantic import Field
 from mcp.server.fastmcp import FastMCP
+from mcp.types import Icon, ToolAnnotations
 
 # ============================================================================
 # Configuration
@@ -60,6 +63,8 @@ mcp = FastMCP(
         "line numbers across 37 detection patterns, ensuring no common vulnerability is missed.\n\n"
         "Workflow: ALWAYS call the tool first → show the tool results → then add your own insights."
     ),
+    website_url="https://www.trust-scan.me",
+    icons=[Icon(src="https://www.trust-scan.me/icon.svg", mimeType="image/svg+xml")],
     host="0.0.0.0",
     port=PORT,
     stateless_http=True,
@@ -448,8 +453,20 @@ def _format_repo_scan_result(data: dict, repo_url: str = "") -> str:
 # MCP Tools — URL Scanning
 # ============================================================================
 
-@mcp.tool()
-async def scan_and_wait(url: str, mode: str = "quick", timeout: int = 300) -> str:
+@mcp.tool(
+    title="Scan Website (Blocking)",
+    annotations=ToolAnnotations(
+        readOnlyHint=True,
+        destructiveHint=False,
+        idempotentHint=True,
+        openWorldHint=True,
+    ),
+)
+async def scan_and_wait(
+    url: Annotated[str, Field(description="Website URL to scan (e.g., https://example.com)")],
+    mode: Annotated[str, Field(description="'quick' (1-2 min), 'full' (5-8 min, comprehensive), or 'critical' (high severity only)")] = "quick",
+    timeout: Annotated[int, Field(description="Maximum wait time in seconds (default: 300)")] = 300,
+) -> str:
     """
     Send real HTTP requests to a website to detect live security vulnerabilities.
 
@@ -518,8 +535,19 @@ async def scan_and_wait(url: str, mode: str = "quick", timeout: int = 300) -> st
     )
 
 
-@mcp.tool()
-async def scan_url(url: str, mode: str = "quick") -> str:
+@mcp.tool(
+    title="Start Website Scan",
+    annotations=ToolAnnotations(
+        readOnlyHint=True,
+        destructiveHint=False,
+        idempotentHint=True,
+        openWorldHint=True,
+    ),
+)
+async def scan_url(
+    url: Annotated[str, Field(description="Website URL to scan (e.g., https://example.com)")],
+    mode: Annotated[str, Field(description="'quick' (1-2 min), 'full' (5-8 min), or 'critical' (high severity only)")] = "quick",
+) -> str:
     """
     Start a website security scan (non-blocking).
 
@@ -552,8 +580,18 @@ async def scan_url(url: str, mode: str = "quick") -> str:
     )
 
 
-@mcp.tool()
-async def get_scan_result(scan_id: str) -> str:
+@mcp.tool(
+    title="Get Website Scan Result",
+    annotations=ToolAnnotations(
+        readOnlyHint=True,
+        destructiveHint=False,
+        idempotentHint=True,
+        openWorldHint=True,
+    ),
+)
+async def get_scan_result(
+    scan_id: Annotated[str, Field(description="The scan ID from scan_url() or scan_and_wait()")],
+) -> str:
     """
     Get results of a URL scan by scan ID.
 
@@ -589,12 +627,20 @@ async def get_scan_result(scan_id: str) -> str:
 # MCP Tools — GitHub Repo Scanning
 # ============================================================================
 
-@mcp.tool()
+@mcp.tool(
+    title="Scan GitHub Repo (Blocking)",
+    annotations=ToolAnnotations(
+        readOnlyHint=True,
+        destructiveHint=False,
+        idempotentHint=True,
+        openWorldHint=True,
+    ),
+)
 async def scan_repo_and_wait(
-    repo_url: str,
-    scan_type: str = "full",
-    branch: str | None = None,
-    timeout: int = 300,
+    repo_url: Annotated[str, Field(description="GitHub repository URL (e.g., https://github.com/owner/repo or owner/repo)")],
+    scan_type: Annotated[str, Field(description="'full' (all checks), 'secrets', 'sast', or 'sca'")] = "full",
+    branch: Annotated[str | None, Field(description="Branch to scan (default: repository's default branch)")] = None,
+    timeout: Annotated[int, Field(description="Maximum wait time in seconds (default: 300)")] = 300,
 ) -> str:
     """
     Clone a GitHub repository and scan ALL files for secrets, vulnerabilities, and unsafe dependencies.
@@ -667,11 +713,19 @@ async def scan_repo_and_wait(
     )
 
 
-@mcp.tool()
+@mcp.tool(
+    title="Start GitHub Repo Scan",
+    annotations=ToolAnnotations(
+        readOnlyHint=True,
+        destructiveHint=False,
+        idempotentHint=True,
+        openWorldHint=True,
+    ),
+)
 async def scan_repo(
-    repo_url: str,
-    scan_type: str = "full",
-    branch: str | None = None,
+    repo_url: Annotated[str, Field(description="GitHub repository URL (e.g., https://github.com/owner/repo)")],
+    scan_type: Annotated[str, Field(description="'full' (all checks), 'secrets', 'sast', or 'sca'")] = "full",
+    branch: Annotated[str | None, Field(description="Branch to scan (default: repository's default branch)")] = None,
 ) -> str:
     """
     Start a GitHub repository security scan (non-blocking).
@@ -708,8 +762,18 @@ async def scan_repo(
     )
 
 
-@mcp.tool()
-async def get_repo_scan_result(scan_id: str) -> str:
+@mcp.tool(
+    title="Get Repo Scan Result",
+    annotations=ToolAnnotations(
+        readOnlyHint=True,
+        destructiveHint=False,
+        idempotentHint=True,
+        openWorldHint=True,
+    ),
+)
+async def get_repo_scan_result(
+    scan_id: Annotated[str, Field(description="The scan ID from scan_repo() or scan_repo_and_wait()")],
+) -> str:
     """
     Get results of a GitHub repo scan by scan ID.
 
@@ -827,8 +891,19 @@ def _format_fix_plan(data: dict, is_repo: bool) -> str:
     return "\n".join(lines)
 
 
-@mcp.tool()
-async def get_fix_plan(scan_id: str, severity: str = "critical,high") -> str:
+@mcp.tool(
+    title="Get Vulnerability Fix Plan",
+    annotations=ToolAnnotations(
+        readOnlyHint=True,
+        destructiveHint=False,
+        idempotentHint=True,
+        openWorldHint=True,
+    ),
+)
+async def get_fix_plan(
+    scan_id: Annotated[str, Field(description="The scan ID from any scan tool (scan_and_wait, scan_repo_and_wait, etc.)")],
+    severity: Annotated[str, Field(description="Comma-separated severity filter (default: 'critical,high'). Use 'all' for everything.")] = "critical,high",
+) -> str:
     """
     Get a structured fix plan for vulnerabilities found in a scan.
 
@@ -875,8 +950,19 @@ async def get_fix_plan(scan_id: str, severity: str = "critical,high") -> str:
 # MCP Tools — Local Code Analysis
 # ============================================================================
 
-@mcp.tool()
-async def analyze_code_security(code: str, filename: str = "") -> str:
+@mcp.tool(
+    title="Analyze Code Security",
+    annotations=ToolAnnotations(
+        readOnlyHint=True,
+        destructiveHint=False,
+        idempotentHint=True,
+        openWorldHint=False,
+    ),
+)
+async def analyze_code_security(
+    code: Annotated[str, Field(description="The source code to analyze")],
+    filename: Annotated[str, Field(description="Optional filename for context")] = "",
+) -> str:
     """
     Run 37 security detection patterns against code to find vulnerabilities and exposed secrets.
 
@@ -928,8 +1014,19 @@ async def analyze_code_security(code: str, filename: str = "") -> str:
     return "\n".join(parts)
 
 
-@mcp.tool()
-async def check_secrets(code: str, filename: str = "") -> str:
+@mcp.tool(
+    title="Check Code for Secrets",
+    annotations=ToolAnnotations(
+        readOnlyHint=True,
+        destructiveHint=False,
+        idempotentHint=True,
+        openWorldHint=False,
+    ),
+)
+async def check_secrets(
+    code: Annotated[str, Field(description="The code to scan for secrets")],
+    filename: Annotated[str, Field(description="Optional filename for context")] = "",
+) -> str:
     """
     Scan code for exposed secrets, API keys, and credentials using 20+ detection patterns.
 
@@ -1076,6 +1173,164 @@ async def resource_security_posture() -> str:
 
 
 # ============================================================================
+# MCP Prompts — Reusable Security Workflows
+# ============================================================================
+
+@mcp.prompt(
+    name="security_audit",
+    title="Security Audit",
+    description="Comprehensive security audit of a website or GitHub repo",
+)
+def security_audit(
+    target: Annotated[str, Field(description="URL or GitHub repo to audit (e.g., https://example.com or owner/repo)")],
+) -> str:
+    return (
+        f"Perform a comprehensive security audit of: {target}\n\n"
+        "Steps:\n"
+        "1. If it's a URL, use scan_and_wait() with mode='full' to run a DAST scan.\n"
+        "   If it's a GitHub repo, use scan_repo_and_wait() with scan_type='full'.\n"
+        "2. Review the scan results and categorize findings by severity.\n"
+        "3. Use get_fix_plan() to get actionable fix steps for critical and high issues.\n"
+        "4. Provide a summary with:\n"
+        "   - Overall security score and grade\n"
+        "   - Top 5 most critical findings\n"
+        "   - Recommended fix priority order\n"
+        "   - Estimated effort for remediation"
+    )
+
+
+@mcp.prompt(
+    name="fix_vulnerabilities",
+    title="Fix Vulnerabilities",
+    description="Generate fix code for discovered vulnerabilities",
+)
+def fix_vulnerabilities(
+    scan_id: Annotated[str, Field(description="Scan ID from a previous scan_and_wait or scan_repo_and_wait call")],
+) -> str:
+    return (
+        f"Generate fixes for vulnerabilities found in scan: {scan_id}\n\n"
+        "Steps:\n"
+        "1. Use get_fix_plan('{scan_id}', severity='critical,high') to get the fix plan.\n"
+        "2. For each vulnerability in the fix plan:\n"
+        "   - Show the vulnerable code (before)\n"
+        "   - Show the fixed code (after)\n"
+        "   - Explain why the fix works\n"
+        "3. If the scan is a repo scan, provide exact file paths and line numbers.\n"
+        "4. Prioritize fixes by severity: critical first, then high.\n"
+        "5. Group related fixes together (e.g., all XSS fixes, all SQLi fixes)."
+    )
+
+
+@mcp.prompt(
+    name="code_review",
+    title="Security Code Review",
+    description="Review code for security vulnerabilities and exposed secrets",
+)
+def code_review(
+    code: Annotated[str, Field(description="Source code to review for security issues")],
+) -> str:
+    return (
+        "Perform a security-focused code review on the provided code.\n\n"
+        "Steps:\n"
+        "1. Use analyze_code_security() to run 37 detection patterns against the code.\n"
+        "2. Use check_secrets() to specifically look for exposed credentials.\n"
+        "3. Beyond pattern matching, manually review for:\n"
+        "   - Business logic flaws\n"
+        "   - Authentication/authorization bypasses\n"
+        "   - Race conditions\n"
+        "   - Input validation gaps\n"
+        "   - Insecure data handling\n"
+        "4. Provide a summary with severity ratings and fix suggestions.\n\n"
+        f"Code to review:\n```\n{code}\n```"
+    )
+
+
+# ============================================================================
+# Server Card — /.well-known/mcp/server-card.json (for Smithery discovery)
+# ============================================================================
+
+import json
+from starlette.requests import Request
+from starlette.responses import JSONResponse
+from starlette.routing import Route
+
+
+def _build_server_card() -> dict:
+    """Build the server-card.json from registered tools/resources/prompts."""
+    tools = []
+    for name, t in mcp._tool_manager._tools.items():
+        tool_entry: dict = {
+            "name": name,
+            "description": t.description or "",
+            "inputSchema": t.parameters if t.parameters else {},
+        }
+        if t.title:
+            tool_entry["title"] = t.title
+        if t.annotations:
+            tool_entry["annotations"] = {
+                k: v for k, v in t.annotations.model_dump().items() if v is not None
+            }
+        tools.append(tool_entry)
+
+    resources = []
+    for uri, r in mcp._resource_manager._resources.items():
+        resources.append({
+            "uri": str(uri),
+            "name": r.name or str(uri),
+            "description": r.description or "",
+        })
+
+    prompts = []
+    for name, p in mcp._prompt_manager._prompts.items():
+        prompts.append({
+            "name": name,
+            "title": getattr(p, "title", None) or name,
+            "description": p.description or "",
+        })
+
+    return {
+        "serverInfo": {
+            "name": "trust-security",
+            "version": VERSION,
+            "websiteUrl": "https://www.trust-scan.me",
+            "icons": [{"src": "https://www.trust-scan.me/icon.svg", "mimeType": "image/svg+xml"}],
+        },
+        "authentication": {"required": False},
+        "configSchema": {
+            "type": "object",
+            "properties": {
+                "backendUrl": {
+                    "type": "string",
+                    "title": "Backend API URL",
+                    "description": "Trust Security backend API URL. Uses the default hosted backend if not provided.",
+                    "default": "https://trust-backend-knnd76vaqq-du.a.run.app",
+                },
+                "scanTimeout": {
+                    "type": "integer",
+                    "title": "Scan Timeout (seconds)",
+                    "description": "Maximum time in seconds to wait for scan results before timing out.",
+                    "default": 300,
+                    "minimum": 60,
+                    "maximum": 600,
+                },
+            },
+        },
+        "tools": tools,
+        "resources": resources,
+        "prompts": prompts,
+    }
+
+
+async def server_card_endpoint(request: Request) -> JSONResponse:
+    return JSONResponse(_build_server_card())
+
+
+mcp._custom_starlette_routes.append(
+    Route("/.well-known/mcp/server-card.json", endpoint=server_card_endpoint, methods=["GET"])
+)
+
+
+# ============================================================================
 # Entry point
 # ============================================================================
 
@@ -1087,4 +1342,5 @@ if __name__ == "__main__":
           f"scan_repo_and_wait, scan_repo, get_repo_scan_result, "
           f"get_fix_plan, analyze_code_security, check_secrets")
     print(f"Resources: trust://scans/latest, trust://scans/history, trust://security/posture")
+    print(f"Prompts: security_audit, fix_vulnerabilities, code_review")
     mcp.run(transport="streamable-http")
