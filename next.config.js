@@ -42,9 +42,9 @@ const nextConfig = {
             key: 'Content-Security-Policy',
             value: [
               "default-src 'self'",
-              "script-src 'self' 'unsafe-inline'",
+              "script-src 'self' 'unsafe-inline' https://us-assets.i.posthog.com",
               "style-src 'self' 'unsafe-inline'",
-              `connect-src 'self' ${(process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8080').trim()} https://trust-backend-knnd76vaqq-du.a.run.app https://sdqhirgvqplcdjmgbjxj.supabase.co`,
+              `connect-src 'self' ${(process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8080').trim()} https://trust-backend-knnd76vaqq-du.a.run.app https://sdqhirgvqplcdjmgbjxj.supabase.co https://us.i.posthog.com https://us-assets.i.posthog.com`,
               "img-src 'self' data: blob: https:",
               "font-src 'self' data:",
               "frame-ancestors 'none'",
