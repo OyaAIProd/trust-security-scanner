@@ -3,6 +3,7 @@
 import { Search } from "lucide-react";
 import type { RepoVulnType, VulnTier } from "@/lib/types";
 import { VULN_TYPE_CONFIGS, TIER_CONFIGS } from "@/lib/types";
+import { trackTierFilterClicked } from "@/lib/analytics";
 
 interface TierCounts {
   "must-fix": number;
@@ -53,7 +54,7 @@ export function FilterBar({
         /* Repo scan filters: type + tier */
         <div className="flex flex-wrap items-center gap-2" role="toolbar" aria-label="Vulnerability filters">
           <button
-            onClick={() => { setRepoVulnTypeFilter?.(null); setTierFilter?.(null); }}
+            onClick={() => { setRepoVulnTypeFilter?.(null); setTierFilter?.(null); trackTierFilterClicked(null); }}
             aria-pressed={!repoVulnTypeFilter && !tierFilter}
             className={`px-3 py-1.5 rounded-full text-xs font-medium transition-colors ${
               !repoVulnTypeFilter && !tierFilter
@@ -89,7 +90,7 @@ export function FilterBar({
             return (
               <button
                 key={btn.key}
-                onClick={() => setTierFilter?.(isActive ? null : btn.key)}
+                onClick={() => { const next = isActive ? null : btn.key; setTierFilter?.(next); trackTierFilterClicked(next); }}
                 aria-pressed={isActive}
                 className={`px-3 py-1.5 rounded-full text-xs font-medium transition-colors flex items-center gap-1.5 ${
                   isActive
@@ -111,7 +112,7 @@ export function FilterBar({
         /* URL scan filters: tier tabs */
         <div className="flex flex-wrap items-center gap-2" role="toolbar" aria-label="Vulnerability tier filters">
           <button
-            onClick={() => setTierFilter?.(null)}
+            onClick={() => { setTierFilter?.(null); trackTierFilterClicked(null); }}
             aria-pressed={!tierFilter}
             className={`px-3 py-1.5 rounded-full text-xs font-medium transition-colors ${
               !tierFilter
@@ -128,7 +129,7 @@ export function FilterBar({
             return (
               <button
                 key={btn.key}
-                onClick={() => setTierFilter?.(isActive ? null : btn.key)}
+                onClick={() => { const next = isActive ? null : btn.key; setTierFilter?.(next); trackTierFilterClicked(next); }}
                 aria-pressed={isActive}
                 className={`px-3 py-1.5 rounded-full text-xs font-medium transition-colors flex items-center gap-1.5 ${
                   isActive

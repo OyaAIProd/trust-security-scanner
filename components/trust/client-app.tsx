@@ -10,6 +10,7 @@ import { MCPView } from "@/components/trust/mcp-view";
 import { UpgradeModal } from "@/components/trust/UpgradeModal";
 import type { ScanResult, RepoScanResult } from "@/lib/types";
 import { startScan, getScanStatus, startRepoScan, getRepoScanStatus, APIError } from "@/lib/api";
+import { trackScanStarted, trackScanCompleted, trackUpgradeModalOpened } from "@/lib/analytics";
 import { OnboardingTour } from "@/components/trust/OnboardingTour";
 import { useSubscription } from "@/lib/subscription";
 import { createClient } from "@/lib/supabase";
@@ -100,6 +101,7 @@ export function ClientApp() {
     if (subscription.loading) return;
     if (subscription.plan === "free" && subscription.urlScansUsed >= subscription.urlScansLimit) {
       setUpgradeOpen(true);
+      trackUpgradeModalOpened("scan_limit");
       return;
     }
     setScanTarget(target);
@@ -107,6 +109,7 @@ export function ClientApp() {
     setIsRepoScan(false);
     setRepoScanResult(null);
     setAppState("scanning");
+    trackScanStarted("url", target);
 
     try {
       // Start the scan via API (pass auth token so user_id is saved)
@@ -117,6 +120,7 @@ export function ClientApp() {
       if (error instanceof APIError && error.status === 429) {
         setAppState("landing");
         setUpgradeOpen(true);
+        trackUpgradeModalOpened("rate_limit");
         return;
       }
       console.error("Failed to start scan:", error);
@@ -129,6 +133,7 @@ export function ClientApp() {
     if (subscription.loading) return;
     if (subscription.plan === "free" && subscription.repoScansUsed >= subscription.repoScansLimit) {
       setUpgradeOpen(true);
+      trackUpgradeModalOpened("scan_limit");
       return;
     }
     if (subscription.plan === null) {
@@ -142,6 +147,7 @@ export function ClientApp() {
     setScanResult(null);
     setRepoScanResult(null);
     setAppState("scanning");
+    trackScanStarted("repo", repoUrl);
 
     try {
       const response = await startRepoScan(repoUrl, branch || undefined, "full", subscription.accessToken);
@@ -151,6 +157,7 @@ export function ClientApp() {
       if (error instanceof APIError && error.status === 429) {
         setAppState("landing");
         setUpgradeOpen(true);
+        trackUpgradeModalOpened("rate_limit");
         return;
       }
       if (error instanceof APIError && error.status === 401) {
@@ -170,6 +177,12 @@ export function ClientApp() {
       setScanResult(result as ScanResult);
     }
     setAppState("dashboard");
+    trackScanCompleted({
+      type: isRepoScan ? "repo" : "url",
+      score: result.score,
+      grade: result.grade,
+      vuln_count: result.vulnerabilities.length,
+    });
     if (result.scan_id) {
       window.history.pushState(null, "", `/report/${result.scan_id}`);
     }

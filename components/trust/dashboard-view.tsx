@@ -33,6 +33,16 @@ import type {
 } from "@/lib/types";
 import { classifyTier, classifyRepoTier } from "@/lib/types";
 import {
+  trackTierFilterClicked,
+  trackAiAnalysisClicked,
+  trackAiAnalysisAll,
+  trackFixWithAiClicked,
+  trackFixPRClicked,
+  trackReportShared,
+  trackBadgeGenerated,
+  trackUpgradeModalOpened,
+} from "@/lib/analytics";
+import {
   analyzeVulnerabilities,
   analyzeRepoVulnerabilities,
   generateBadge,
@@ -295,6 +305,7 @@ export function DashboardView({ scanResult, isRepoScan, repoScanResult, onNaviga
     try {
       const response = await generateBadge(scanResult.scan_id);
       setBadge(response);
+      trackBadgeGenerated(scanResult.grade ?? "unknown");
     } catch (error) {
       console.error("Failed to generate badge:", error);
     } finally {
@@ -325,6 +336,7 @@ export function DashboardView({ scanResult, isRepoScan, repoScanResult, onNaviga
     try {
       await navigator.clipboard.writeText(url);
       setCopiedShareLink(true);
+      trackReportShared("copy");
       setTimeout(() => setCopiedShareLink(false), 2000);
     } catch (error) {
       console.error("Failed to copy share link:", error);
@@ -334,6 +346,7 @@ export function DashboardView({ scanResult, isRepoScan, repoScanResult, onNaviga
   const handleShareTwitter = () => {
     const url = getShareUrl();
     if (!url) return;
+    trackReportShared("twitter");
     const currentScore = isRepoScan ? repoScanResult?.score : scanResult?.score;
     const currentGrade = isRepoScan ? repoScanResult?.grade : scanResult?.grade;
     const text = `My website security score is ${currentScore ?? "?"}/100 (Grade ${currentGrade ?? "?"})! Scan your site for free with Trust Security`;
@@ -347,6 +360,7 @@ export function DashboardView({ scanResult, isRepoScan, repoScanResult, onNaviga
   const handleShareLinkedIn = () => {
     const url = getShareUrl();
     if (!url) return;
+    trackReportShared("linkedin");
     window.open(
       `https://www.linkedin.com/sharing/share-offsite/?url=${encodeURIComponent(url)}`,
       "_blank",
@@ -355,7 +369,7 @@ export function DashboardView({ scanResult, isRepoScan, repoScanResult, onNaviga
   };
 
   const handleExport = async (format: "pdf" | "csv") => {
-    if (subscription.plan !== "pro") { setUpgradeOpen(true); return; }
+    if (subscription.plan !== "pro") { setUpgradeOpen(true); trackUpgradeModalOpened("export"); return; }
     const currentScanId = isRepoScan ? repoScanResult?.scan_id : scanResult?.scan_id;
     if (!currentScanId) return;
     setExportingFormat(format);
@@ -371,10 +385,13 @@ export function DashboardView({ scanResult, isRepoScan, repoScanResult, onNaviga
   const handleAnalyzeVulnerability = async (vulnId: string) => {
     if (subscription.plan !== "pro" && freeAnalysisCount >= FREE_ANALYSIS_LIMIT) {
       setUpgradeOpen(true);
+      trackUpgradeModalOpened("ai_analysis_limit");
       return;
     }
     if (!scanResult?.scan_id) return;
 
+    const vuln = vulns.find((v) => v.id === vulnId);
+    trackAiAnalysisClicked(vulnId, vuln?.severity ?? "unknown");
     setAnalyzingIds((prev) => new Set([...prev, vulnId]));
 
     try {
@@ -414,10 +431,12 @@ export function DashboardView({ scanResult, isRepoScan, repoScanResult, onNaviga
   const handleAnalyzeAll = async () => {
     if (subscription.plan !== "pro" && freeAnalysisCount >= FREE_ANALYSIS_LIMIT) {
       setUpgradeOpen(true);
+      trackUpgradeModalOpened("ai_analysis_limit");
       return;
     }
     if (!scanResult?.scan_id) return;
 
+    trackAiAnalysisAll(vulns.filter((v) => !v.ai_analyzed).length);
     setIsAnalyzingAll(true);
 
     try {
@@ -472,10 +491,13 @@ export function DashboardView({ scanResult, isRepoScan, repoScanResult, onNaviga
   const handleAnalyzeRepoVulnerability = async (vulnId: string) => {
     if (subscription.plan !== "pro" && freeRepoAnalysisCount >= FREE_ANALYSIS_LIMIT) {
       setUpgradeOpen(true);
+      trackUpgradeModalOpened("ai_analysis_limit");
       return;
     }
     if (!repoScanResult?.scan_id) return;
 
+    const vuln = repoVulns.find((v) => v.id === vulnId);
+    trackAiAnalysisClicked(vulnId, vuln?.severity ?? "unknown");
     setRepoAnalyzingIds((prev) => new Set([...prev, vulnId]));
 
     try {
@@ -519,10 +541,12 @@ export function DashboardView({ scanResult, isRepoScan, repoScanResult, onNaviga
   const handleAnalyzeAllRepo = async () => {
     if (subscription.plan !== "pro" && freeRepoAnalysisCount >= FREE_ANALYSIS_LIMIT) {
       setUpgradeOpen(true);
+      trackUpgradeModalOpened("ai_analysis_limit");
       return;
     }
     if (!repoScanResult?.scan_id) return;
 
+    trackAiAnalysisAll(repoVulns.filter((v) => !v.ai_analyzed).length);
     setIsAnalyzingAllRepo(true);
 
     try {
@@ -613,7 +637,9 @@ export function DashboardView({ scanResult, isRepoScan, repoScanResult, onNaviga
             <Button
               size="sm"
               onClick={() => {
-                if (subscription.plan !== "pro") { setUpgradeOpen(true); return; }
+                if (subscription.plan !== "pro") { setUpgradeOpen(true); trackUpgradeModalOpened("fix_with_ai"); return; }
+                const sid = isRepoScan ? repoScanResult?.scan_id : scanResult?.scan_id;
+                if (sid) trackFixWithAiClicked(sid, !!isRepoScan);
                 setFixPromptOpen(true);
               }}
               className="bg-neon-cyan text-black hover:bg-neon-cyan/90 font-semibold"
@@ -627,7 +653,8 @@ export function DashboardView({ scanResult, isRepoScan, repoScanResult, onNaviga
               size="sm"
               variant="outline"
               onClick={() => {
-                if (subscription.plan !== "pro") { setUpgradeOpen(true); return; }
+                if (subscription.plan !== "pro") { setUpgradeOpen(true); trackUpgradeModalOpened("fix_pr"); return; }
+                if (repoScanResult?.scan_id) trackFixPRClicked(repoScanResult.scan_id);
                 setFixPROpen(true);
               }}
               className="border-neon-cyan/30 text-neon-cyan hover:bg-neon-cyan/10 font-semibold"
@@ -760,7 +787,7 @@ export function DashboardView({ scanResult, isRepoScan, repoScanResult, onNaviga
               {(isRepoScan ? freeRepoAnalysisCount : freeAnalysisCount) >= FREE_ANALYSIS_LIMIT && (
                 <Button
                   size="sm"
-                  onClick={() => setUpgradeOpen(true)}
+                  onClick={() => { setUpgradeOpen(true); trackUpgradeModalOpened("go_pro_banner"); }}
                   className="bg-neon-cyan text-black hover:bg-neon-cyan/90 font-semibold shrink-0 ml-3"
                 >
                   Go Pro

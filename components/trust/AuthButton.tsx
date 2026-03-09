@@ -3,6 +3,7 @@
 import { useState, useEffect, useRef } from "react";
 import { createClient } from "@/lib/supabase";
 import { Github, LogOut, User, History } from "lucide-react";
+import { trackSignupClicked } from "@/lib/analytics";
 import type { User as SupabaseUser, Session } from "@supabase/supabase-js";
 
 /** Delete all Supabase auth cookies from the browser. */
@@ -114,7 +115,7 @@ export function AuthButton({ initialUser, initialPlan }: AuthButtonProps = {}) {
   if (!user) {
     return (
       <button
-        onClick={handleSignIn}
+        onClick={() => { trackSignupClicked("header"); handleSignIn(); }}
         className="flex items-center gap-2 px-4 py-2 rounded-lg border border-neon-cyan/30 text-neon-cyan hover:bg-neon-cyan/10 hover:border-neon-cyan/50 transition-colors text-sm font-medium"
       >
         <Github className="w-4 h-4" />
