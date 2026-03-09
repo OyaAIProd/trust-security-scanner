@@ -1,7 +1,7 @@
 "use client";
 
 import { motion } from "framer-motion";
-import { SEVERITY_CONFIGS } from "@/lib/types";
+import { SEVERITY_CONFIGS, TIER_CONFIGS, classifyTier } from "@/lib/types";
 import type { ScoreBreakdownItem } from "@/lib/types";
 
 interface ScoreBreakdownProps {
@@ -66,6 +66,17 @@ export function ScoreBreakdown({ items, score }: ScoreBreakdownProps) {
                 <span className="text-sm text-foreground truncate">
                   {item.name}
                 </span>
+                {(() => {
+                  const tier = classifyTier(item.severity, item.template_id);
+                  const tierConfig = TIER_CONFIGS[tier];
+                  return (
+                    <span
+                      className={`text-[10px] font-medium px-1.5 py-0.5 rounded ${tierConfig.bgColor} ${tierConfig.color} shrink-0 hidden sm:inline`}
+                    >
+                      {tierConfig.label}
+                    </span>
+                  );
+                })()}
               </div>
               <div className="flex items-center gap-4 shrink-0 ml-3">
                 {item.locations > 1 && (

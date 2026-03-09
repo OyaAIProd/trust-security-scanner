@@ -1,8 +1,14 @@
 "use client";
 
 import { Search } from "lucide-react";
-import type { Severity, RepoVulnType } from "@/lib/types";
-import { SEVERITY_CONFIGS, VULN_TYPE_CONFIGS } from "@/lib/types";
+import type { Severity, RepoVulnType, VulnTier } from "@/lib/types";
+import { SEVERITY_CONFIGS, VULN_TYPE_CONFIGS, TIER_CONFIGS } from "@/lib/types";
+
+interface TierCounts {
+  "must-fix": number;
+  "should-fix": number;
+  "good-to-know": number;
+}
 
 interface FilterBarProps {
   isRepoScan: boolean;
@@ -14,15 +20,15 @@ interface FilterBarProps {
   setSearchQuery: (value: string) => void;
   repoVulnTypeFilter?: RepoVulnType | null;
   setRepoVulnTypeFilter?: (value: RepoVulnType | null) => void;
+  tierFilter?: VulnTier | null;
+  setTierFilter?: (value: VulnTier | null) => void;
+  tierCounts?: TierCounts;
 }
 
-const severityButtons: { key: string | null; label: string }[] = [
-  { key: null, label: "All" },
-  { key: "critical", label: "Critical" },
-  { key: "high", label: "High" },
-  { key: "medium", label: "Medium" },
-  { key: "low", label: "Low" },
-  { key: "info", label: "Info" },
+const tierButtons: { key: VulnTier; label: string }[] = [
+  { key: "must-fix", label: "Must Fix" },
+  { key: "should-fix", label: "Should Fix" },
+  { key: "good-to-know", label: "Good to Know" },
 ];
 
 export function FilterBar({
@@ -35,23 +41,26 @@ export function FilterBar({
   setSearchQuery,
   repoVulnTypeFilter,
   setRepoVulnTypeFilter,
+  tierFilter,
+  setTierFilter,
+  tierCounts,
 }: FilterBarProps) {
   if (totalCount === 0) return null;
 
   const hasActiveFilters = isRepoScan
-    ? !!(severityFilter || searchQuery || repoVulnTypeFilter)
-    : !!(severityFilter || searchQuery);
+    ? !!(tierFilter || searchQuery || repoVulnTypeFilter)
+    : !!(tierFilter || searchQuery);
 
   return (
     <div className="mb-4 space-y-3">
       {isRepoScan ? (
-        /* Repo scan filters: type + severity */
+        /* Repo scan filters: type + tier */
         <div className="flex flex-wrap items-center gap-2" role="toolbar" aria-label="Vulnerability filters">
           <button
-            onClick={() => { setRepoVulnTypeFilter?.(null); setSeverityFilter(null); }}
-            aria-pressed={!repoVulnTypeFilter && !severityFilter}
+            onClick={() => { setRepoVulnTypeFilter?.(null); setTierFilter?.(null); }}
+            aria-pressed={!repoVulnTypeFilter && !tierFilter}
             className={`px-3 py-1.5 rounded-full text-xs font-medium transition-colors ${
-              !repoVulnTypeFilter && !severityFilter
+              !repoVulnTypeFilter && !tierFilter
                 ? "bg-neon-cyan/20 text-neon-cyan border border-neon-cyan/30"
                 : "border border-white/10 text-muted-foreground hover:border-white/20 hover:text-foreground"
             }`}
@@ -64,7 +73,7 @@ export function FilterBar({
             return (
               <button
                 key={type}
-                onClick={() => { setRepoVulnTypeFilter?.(isActive ? null : type); setSeverityFilter(null); }}
+                onClick={() => { setRepoVulnTypeFilter?.(isActive ? null : type); setTierFilter?.(null); }}
                 aria-pressed={isActive}
                 className={`px-3 py-1.5 rounded-full text-xs font-medium transition-colors ${
                   isActive
@@ -77,46 +86,66 @@ export function FilterBar({
             );
           })}
           <span className="text-xs text-muted-foreground/50 mx-1">|</span>
-          {severityButtons.map((btn) => {
-            if (btn.key === null) return null;
-            const isActive = severityFilter === btn.key;
-            const config = SEVERITY_CONFIGS[btn.key as Severity];
+          {tierButtons.map((btn) => {
+            const isActive = tierFilter === btn.key;
+            const config = TIER_CONFIGS[btn.key];
+            const count = tierCounts?.[btn.key] ?? 0;
             return (
               <button
-                key={btn.label}
-                onClick={() => setSeverityFilter(isActive ? null : btn.key)}
+                key={btn.key}
+                onClick={() => setTierFilter?.(isActive ? null : btn.key)}
                 aria-pressed={isActive}
-                className={`px-3 py-1.5 rounded-full text-xs font-medium transition-colors ${
+                className={`px-3 py-1.5 rounded-full text-xs font-medium transition-colors flex items-center gap-1.5 ${
                   isActive
                     ? `${config.bgColor} ${config.color} border ${config.borderColor}`
                     : "border border-white/10 text-muted-foreground hover:border-white/20 hover:text-foreground"
                 }`}
               >
                 {btn.label}
+                {count > 0 && (
+                  <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded-full ${isActive ? "bg-white/10" : config.bgColor} ${config.color}`}>
+                    {count}
+                  </span>
+                )}
               </button>
             );
           })}
         </div>
       ) : (
-        /* URL scan filters: severity only */
-        <div className="flex flex-wrap items-center gap-2" role="toolbar" aria-label="Severity filters">
-          {severityButtons.map((btn) => {
-            const isActive = severityFilter === btn.key;
-            const config = btn.key ? SEVERITY_CONFIGS[btn.key as Severity] : null;
+        /* URL scan filters: tier tabs */
+        <div className="flex flex-wrap items-center gap-2" role="toolbar" aria-label="Vulnerability tier filters">
+          <button
+            onClick={() => setTierFilter?.(null)}
+            aria-pressed={!tierFilter}
+            className={`px-3 py-1.5 rounded-full text-xs font-medium transition-colors ${
+              !tierFilter
+                ? "bg-neon-cyan/20 text-neon-cyan border border-neon-cyan/30"
+                : "border border-white/10 text-muted-foreground hover:border-white/20 hover:text-foreground"
+            }`}
+          >
+            All
+          </button>
+          {tierButtons.map((btn) => {
+            const isActive = tierFilter === btn.key;
+            const config = TIER_CONFIGS[btn.key];
+            const count = tierCounts?.[btn.key] ?? 0;
             return (
               <button
-                key={btn.label}
-                onClick={() => setSeverityFilter(btn.key)}
+                key={btn.key}
+                onClick={() => setTierFilter?.(isActive ? null : btn.key)}
                 aria-pressed={isActive}
-                className={`px-3 py-1.5 rounded-full text-xs font-medium transition-colors ${
+                className={`px-3 py-1.5 rounded-full text-xs font-medium transition-colors flex items-center gap-1.5 ${
                   isActive
-                    ? config
-                      ? `${config.bgColor} ${config.color} border ${config.borderColor}`
-                      : "bg-neon-cyan/20 text-neon-cyan border border-neon-cyan/30"
+                    ? `${config.bgColor} ${config.color} border ${config.borderColor}`
                     : "border border-white/10 text-muted-foreground hover:border-white/20 hover:text-foreground"
                 }`}
               >
                 {btn.label}
+                {count > 0 && (
+                  <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded-full ${isActive ? "bg-white/10" : config.bgColor} ${config.color}`}>
+                    {count}
+                  </span>
+                )}
               </button>
             );
           })}

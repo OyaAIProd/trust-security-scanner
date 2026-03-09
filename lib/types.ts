@@ -350,6 +350,87 @@ export const VULN_TYPE_CONFIGS: Record<RepoVulnType, { label: string; color: str
   sca: { label: "Dependency", color: "text-blue-400", bgColor: "bg-blue-400/20" },
 };
 
+// ==================== VULNERABILITY TIER SYSTEM ====================
+export type VulnTier = "must-fix" | "should-fix" | "good-to-know";
+
+export interface TierConfig {
+  label: string;
+  color: string;
+  bgColor: string;
+  borderColor: string;
+  description: string;
+}
+
+export const TIER_CONFIGS: Record<VulnTier, TierConfig> = {
+  "must-fix": {
+    label: "Must Fix",
+    color: "text-red-400",
+    bgColor: "bg-red-400/20",
+    borderColor: "border-red-400/30",
+    description: "Critical vulnerabilities that need immediate action",
+  },
+  "should-fix": {
+    label: "Should Fix",
+    color: "text-yellow-400",
+    bgColor: "bg-yellow-400/20",
+    borderColor: "border-yellow-400/30",
+    description: "Security issues worth addressing soon",
+  },
+  "good-to-know": {
+    label: "Good to Know",
+    color: "text-blue-400",
+    bgColor: "bg-blue-400/20",
+    borderColor: "border-blue-400/30",
+    description: "Informational findings for awareness",
+  },
+};
+
+// Info-level template IDs that should be elevated to "should-fix"
+const INFO_SHOULD_FIX_PATTERNS = [
+  "missing-csp",
+  "missing-hsts",
+  "missing-x-frame",
+  "missing-x-content-type",
+  "missing-permissions-policy",
+  "missing-referrer-policy",
+  "missing-sri",
+  "sensitive-data",
+  "exposure",
+  "directory-listing",
+  "cors-misconfig",
+];
+
+/**
+ * Classify a URL scan vulnerability into a tier based on severity and template_id.
+ */
+export function classifyTier(severity: string, templateId?: string): VulnTier {
+  const sev = severity.toLowerCase();
+  if (sev === "critical" || sev === "high") return "must-fix";
+  if (sev === "medium") return "should-fix";
+  if (sev === "low") return "good-to-know";
+  // info: check template patterns
+  if (sev === "info" && templateId) {
+    const tid = templateId.toLowerCase();
+    if (INFO_SHOULD_FIX_PATTERNS.some((p) => tid.includes(p))) {
+      return "should-fix";
+    }
+  }
+  return "good-to-know";
+}
+
+/**
+ * Classify a repo scan vulnerability into a tier based on severity and vuln_type.
+ */
+export function classifyRepoTier(severity: string, vulnType?: string): VulnTier {
+  const sev = severity.toLowerCase();
+  if (sev === "critical" || sev === "high") return "must-fix";
+  if (sev === "medium") return "should-fix";
+  if (sev === "low") return "good-to-know";
+  // info: secrets are always should-fix, others good-to-know
+  if (sev === "info" && vulnType === "secret") return "should-fix";
+  return "good-to-know";
+}
+
 // ==================== GITHUB CONNECTION TYPES ====================
 
 export interface GitHubConnection {

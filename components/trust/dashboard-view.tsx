@@ -5,9 +5,11 @@ import { motion, AnimatePresence } from "framer-motion";
 import dynamic from "next/dynamic";
 import {
   Shield,
+  ShieldAlert,
   AlertTriangle,
   Key,
   Eye,
+  Info,
   Bot,
   ArrowRight,
   Sparkles,
@@ -27,7 +29,9 @@ import type {
   ScheduledScan,
   RepoScanResult,
   RepoVulnType,
+  VulnTier,
 } from "@/lib/types";
+import { classifyTier, classifyRepoTier } from "@/lib/types";
 import {
   analyzeVulnerabilities,
   analyzeRepoVulnerabilities,
@@ -94,6 +98,7 @@ export function DashboardView({ scanResult, isRepoScan, repoScanResult, onNaviga
   const [isGeneratingBadge, setIsGeneratingBadge] = useState(false);
   const [copiedAfterCode, setCopiedAfterCode] = useState<string | null>(null);
   const [severityFilter, setSeverityFilter] = useState<string | null>(null);
+  const [tierFilter, setTierFilter] = useState<VulnTier | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [copiedShareLink, setCopiedShareLink] = useState(false);
   const [benchmark, setBenchmark] = useState<BenchmarkData | null>(null);
@@ -214,60 +219,45 @@ export function DashboardView({ scanResult, isRepoScan, repoScanResult, onNaviga
     }
   };
 
-  // Calculate summary cards from actual data
-  const summaryCards = isRepoScan
-    ? [
-        {
-          icon: AlertTriangle,
-          title: "Secrets Found",
-          count: (summary as RepoScanResult["summary"])?.secrets || 0,
-          color: "text-red-400",
-          bgColor: "bg-red-400/10",
-          borderColor: "border-red-400/20",
-        },
-        {
-          icon: Key,
-          title: "Code Issues (SAST)",
-          count: (summary as RepoScanResult["summary"])?.sast || 0,
-          color: "text-yellow-400",
-          bgColor: "bg-yellow-400/10",
-          borderColor: "border-yellow-400/20",
-        },
-        {
-          icon: Eye,
-          title: "Dependency CVEs (SCA)",
-          count: (summary as RepoScanResult["summary"])?.sca || 0,
-          color: "text-blue-400",
-          bgColor: "bg-blue-400/10",
-          borderColor: "border-blue-400/20",
-        },
-      ]
-    : [
-        {
-          icon: AlertTriangle,
-          title: "Critical Issues",
-          count: (summary?.critical || 0) + (summary?.high || 0),
-          color: "text-red-400",
-          bgColor: "bg-red-400/10",
-          borderColor: "border-red-400/20",
-        },
-        {
-          icon: Key,
-          title: "Medium Risk",
-          count: summary?.medium || 0,
-          color: "text-yellow-400",
-          bgColor: "bg-yellow-400/10",
-          borderColor: "border-yellow-400/20",
-        },
-        {
-          icon: Eye,
-          title: "Info Items",
-          count: (summary?.low || 0) + (summary?.info || 0),
-          color: "text-blue-400",
-          bgColor: "bg-blue-400/10",
-          borderColor: "border-blue-400/20",
-        },
-      ];
+  // Calculate tier counts
+  const tierCounts = { "must-fix": 0, "should-fix": 0, "good-to-know": 0 };
+  if (isRepoScan) {
+    for (const v of repoVulns) {
+      tierCounts[classifyRepoTier(v.severity, v.vuln_type)]++;
+    }
+  } else {
+    for (const v of vulns) {
+      tierCounts[classifyTier(v.severity, v.template_id)]++;
+    }
+  }
+
+  // Calculate summary cards from tier data
+  const summaryCards = [
+    {
+      icon: ShieldAlert,
+      title: "Must Fix",
+      count: tierCounts["must-fix"],
+      color: "text-red-400",
+      bgColor: "bg-red-400/10",
+      borderColor: "border-red-400/20",
+    },
+    {
+      icon: Shield,
+      title: "Should Fix",
+      count: tierCounts["should-fix"],
+      color: "text-yellow-400",
+      bgColor: "bg-yellow-400/10",
+      borderColor: "border-yellow-400/20",
+    },
+    {
+      icon: Info,
+      title: "Good to Know",
+      count: tierCounts["good-to-know"],
+      color: "text-blue-400",
+      bgColor: "bg-blue-400/10",
+      borderColor: "border-blue-400/20",
+    },
+  ];
 
   const handleApplyFix = async (id: string) => {
     if (isRepoScan) {
@@ -588,16 +578,16 @@ export function DashboardView({ scanResult, isRepoScan, repoScanResult, onNaviga
     }
   };
 
-  // Filter vulnerabilities
+  // Filter vulnerabilities by tier
   const filteredVulns = vulns.filter((v) => {
-    if (severityFilter && v.severity.toLowerCase() !== severityFilter) return false;
+    if (tierFilter && classifyTier(v.severity, v.template_id) !== tierFilter) return false;
     if (searchQuery && !v.name.toLowerCase().includes(searchQuery.toLowerCase())) return false;
     return true;
   });
 
-  // Filter repo vulnerabilities
+  // Filter repo vulnerabilities by tier + type
   const filteredRepoVulns = repoVulns.filter((v) => {
-    if (severityFilter && v.severity.toLowerCase() !== severityFilter) return false;
+    if (tierFilter && classifyRepoTier(v.severity, v.vuln_type) !== tierFilter) return false;
     if (repoVulnTypeFilter && v.vuln_type !== repoVulnTypeFilter) return false;
     if (searchQuery && !v.name.toLowerCase().includes(searchQuery.toLowerCase())) return false;
     return true;
@@ -756,6 +746,9 @@ export function DashboardView({ scanResult, isRepoScan, repoScanResult, onNaviga
             setSearchQuery={setSearchQuery}
             repoVulnTypeFilter={repoVulnTypeFilter}
             setRepoVulnTypeFilter={setRepoVulnTypeFilter}
+            tierFilter={tierFilter}
+            setTierFilter={setTierFilter}
+            tierCounts={tierCounts}
           />
 
           {/* Free AI Analysis Banner */}
