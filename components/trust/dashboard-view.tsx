@@ -97,7 +97,6 @@ export function DashboardView({ scanResult, isRepoScan, repoScanResult, onNaviga
   const [badge, setBadge] = useState<BadgeResponse | null>(null);
   const [isGeneratingBadge, setIsGeneratingBadge] = useState(false);
   const [copiedAfterCode, setCopiedAfterCode] = useState<string | null>(null);
-  const [severityFilter, setSeverityFilter] = useState<string | null>(null);
   const [tierFilter, setTierFilter] = useState<VulnTier | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [copiedShareLink, setCopiedShareLink] = useState(false);
@@ -740,8 +739,6 @@ export function DashboardView({ scanResult, isRepoScan, repoScanResult, onNaviga
             isRepoScan={!!isRepoScan}
             totalCount={isRepoScan ? repoVulns.length : vulns.length}
             filteredCount={isRepoScan ? filteredRepoVulns.length : filteredVulns.length}
-            severityFilter={severityFilter}
-            setSeverityFilter={setSeverityFilter}
             searchQuery={searchQuery}
             setSearchQuery={setSearchQuery}
             repoVulnTypeFilter={repoVulnTypeFilter}

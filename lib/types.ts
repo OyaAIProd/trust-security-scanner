@@ -393,6 +393,7 @@ const INFO_SHOULD_FIX_PATTERNS = [
   "missing-x-content-type",
   "missing-permissions-policy",
   "missing-referrer-policy",
+  "missing-security-headers",
   "missing-sri",
   "sensitive-data",
   "exposure",

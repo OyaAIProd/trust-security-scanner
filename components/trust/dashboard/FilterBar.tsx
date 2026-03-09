@@ -1,8 +1,8 @@
 "use client";
 
 import { Search } from "lucide-react";
-import type { Severity, RepoVulnType, VulnTier } from "@/lib/types";
-import { SEVERITY_CONFIGS, VULN_TYPE_CONFIGS, TIER_CONFIGS } from "@/lib/types";
+import type { RepoVulnType, VulnTier } from "@/lib/types";
+import { VULN_TYPE_CONFIGS, TIER_CONFIGS } from "@/lib/types";
 
 interface TierCounts {
   "must-fix": number;
@@ -14,8 +14,6 @@ interface FilterBarProps {
   isRepoScan: boolean;
   totalCount: number;
   filteredCount: number;
-  severityFilter: string | null;
-  setSeverityFilter: (value: string | null) => void;
   searchQuery: string;
   setSearchQuery: (value: string) => void;
   repoVulnTypeFilter?: RepoVulnType | null;
@@ -35,8 +33,6 @@ export function FilterBar({
   isRepoScan,
   totalCount,
   filteredCount,
-  severityFilter,
-  setSeverityFilter,
   searchQuery,
   setSearchQuery,
   repoVulnTypeFilter,
