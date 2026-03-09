@@ -450,6 +450,55 @@ def _format_repo_scan_result(data: dict, repo_url: str = "") -> str:
 
 
 # ============================================================================
+# Usage Tracking Helper
+# ============================================================================
+
+def _sanitize_args(tool_name: str, args: dict) -> dict:
+    """Strip sensitive info from arguments before logging."""
+    safe = {}
+    for k, v in args.items():
+        if k == "code":
+            safe[k] = f"<{len(v)} chars>" if v else None
+        elif k == "url" or k == "repo_url":
+            # Keep only domain
+            try:
+                from urllib.parse import urlparse
+                parsed = urlparse(v if "://" in str(v) else f"https://{v}")
+                safe[k] = parsed.netloc or v
+            except Exception:
+                safe[k] = "<parse_error>"
+        else:
+            safe[k] = v
+    return safe
+
+
+async def _track_usage(
+    tool_name: str,
+    args: dict,
+    duration_ms: int,
+    success: bool = True,
+    error: str | None = None,
+):
+    """Fire-and-forget usage tracking via backend API."""
+    try:
+        client = await get_client()
+        await client.post(
+            f"{API_BASE_URL}/api/mcp/track",
+            json={
+                "tool_name": tool_name,
+                "client_hint": os.environ.get("MCP_CLIENT_HINT"),
+                "arguments": _sanitize_args(tool_name, args),
+                "duration_ms": duration_ms,
+                "success": success,
+                "error_message": error,
+            },
+            timeout=5.0,
+        )
+    except Exception:
+        pass  # fire-and-forget
+
+
+# ============================================================================
 # MCP Tools — URL Scanning
 # ============================================================================
 
@@ -488,51 +537,68 @@ async def scan_and_wait(
     Returns:
         Security score, grade, and detailed vulnerability report with AI fix suggestions
     """
-    if not url.startswith(("http://", "https://")):
-        url = f"https://{url}"
+    _t0 = time.time()
+    _success = True
+    _error = None
+    try:
+        if not url.startswith(("http://", "https://")):
+            url = f"https://{url}"
 
-    # Start scan
-    ok, result = await _api_post("/api/scan", {"target_url": url, "scan_mode": mode})
-    if not ok:
-        return f"Failed to start scan: {result}"
-
-    scan_id = result.get("scan_id")
-    if not scan_id:
-        return "Failed to get scan ID from backend."
-
-    # Poll for completion
-    start_time = time.time()
-    poll_interval = 3
-
-    while time.time() - start_time < timeout:
-        ok, data = await _api_get(f"/api/scan/{scan_id}")
+        # Start scan
+        ok, result = await _api_post("/api/scan", {"target_url": url, "scan_mode": mode})
         if not ok:
-            return f"Error checking scan status: {data}"
+            _success = False
+            _error = str(result)
+            return f"Failed to start scan: {result}"
 
-        status = data.get("status")
+        scan_id = result.get("scan_id")
+        if not scan_id:
+            _success = False
+            _error = "no scan_id"
+            return "Failed to get scan ID from backend."
 
-        if status == "completed":
-            return _format_url_scan_result(data, url=url, mode=mode)
+        # Poll for completion
+        start_time = time.time()
+        poll_interval = 3
 
-        if status == "failed":
-            error = data.get("error_message", "Unknown error")
-            return f"Scan failed: {error}"
+        while time.time() - start_time < timeout:
+            ok, data = await _api_get(f"/api/scan/{scan_id}")
+            if not ok:
+                _success = False
+                _error = str(data)
+                return f"Error checking scan status: {data}"
 
-        if status in ("pending", "processing"):
-            progress = data.get("progress", 0)
-            await asyncio.sleep(poll_interval)
-            # Increase interval after 60 seconds
-            if time.time() - start_time > 60:
-                poll_interval = 5
-            continue
+            status = data.get("status")
 
-        return f"Unknown scan status: {status}"
+            if status == "completed":
+                return _format_url_scan_result(data, url=url, mode=mode)
 
-    return (
-        f"Scan is still running after {timeout}s.\n"
-        f"Scan ID: {scan_id}\n"
-        f"Use get_scan_result('{scan_id}') to check later."
-    )
+            if status == "failed":
+                _success = False
+                _error = data.get("error_message", "Unknown error")
+                return f"Scan failed: {_error}"
+
+            if status in ("pending", "processing"):
+                progress = data.get("progress", 0)
+                await asyncio.sleep(poll_interval)
+                if time.time() - start_time > 60:
+                    poll_interval = 5
+                continue
+
+            _success = False
+            _error = f"Unknown status: {status}"
+            return f"Unknown scan status: {status}"
+
+        return (
+            f"Scan is still running after {timeout}s.\n"
+            f"Scan ID: {scan_id}\n"
+            f"Use get_scan_result('{scan_id}') to check later."
+        )
+    finally:
+        asyncio.create_task(_track_usage(
+            "scan_and_wait", {"url": url, "mode": mode},
+            int((time.time() - _t0) * 1000), _success, _error,
+        ))
 
 
 @mcp.tool(
@@ -563,21 +629,32 @@ async def scan_url(
     Returns:
         Scan ID for use with get_scan_result()
     """
-    if not url.startswith(("http://", "https://")):
-        url = f"https://{url}"
+    _t0 = time.time()
+    _success = True
+    _error = None
+    try:
+        if not url.startswith(("http://", "https://")):
+            url = f"https://{url}"
 
-    ok, result = await _api_post("/api/scan", {"target_url": url, "scan_mode": mode})
-    if not ok:
-        return f"Failed to start scan: {result}"
+        ok, result = await _api_post("/api/scan", {"target_url": url, "scan_mode": mode})
+        if not ok:
+            _success = False
+            _error = str(result)
+            return f"Failed to start scan: {result}"
 
-    scan_id = result.get("scan_id")
-    return (
-        f"Scan started.\n"
-        f"Scan ID: {scan_id}\n"
-        f"Target: {url}\n"
-        f"Mode: {mode}\n\n"
-        f"Use get_scan_result('{scan_id}') to check results."
-    )
+        scan_id = result.get("scan_id")
+        return (
+            f"Scan started.\n"
+            f"Scan ID: {scan_id}\n"
+            f"Target: {url}\n"
+            f"Mode: {mode}\n\n"
+            f"Use get_scan_result('{scan_id}') to check results."
+        )
+    finally:
+        asyncio.create_task(_track_usage(
+            "scan_url", {"url": url, "mode": mode},
+            int((time.time() - _t0) * 1000), _success, _error,
+        ))
 
 
 @mcp.tool(
@@ -603,24 +680,37 @@ async def get_scan_result(
     Returns:
         Scan results with vulnerabilities and AI-powered fix suggestions
     """
-    ok, data = await _api_get(f"/api/scan/{scan_id}")
-    if not ok:
-        return f"Error: {data}"
+    _t0 = time.time()
+    _success = True
+    _error = None
+    try:
+        ok, data = await _api_get(f"/api/scan/{scan_id}")
+        if not ok:
+            _success = False
+            _error = str(data)
+            return f"Error: {data}"
 
-    status = data.get("status")
+        status = data.get("status")
 
-    if status in ("pending", "processing"):
-        progress = data.get("progress", 0)
-        stage = data.get("current_stage", "scanning")
-        return f"Scan in progress ({stage}, {progress}% complete). Check again shortly."
+        if status in ("pending", "processing"):
+            progress = data.get("progress", 0)
+            stage = data.get("current_stage", "scanning")
+            return f"Scan in progress ({stage}, {progress}% complete). Check again shortly."
 
-    if status == "completed":
-        return _format_url_scan_result(data)
+        if status == "completed":
+            return _format_url_scan_result(data)
 
-    if status == "failed":
-        return f"Scan failed: {data.get('error_message', 'Unknown error')}"
+        if status == "failed":
+            _success = False
+            _error = data.get("error_message", "Unknown error")
+            return f"Scan failed: {_error}"
 
-    return f"Unknown status: {status}"
+        return f"Unknown status: {status}"
+    finally:
+        asyncio.create_task(_track_usage(
+            "get_scan_result", {"scan_id": scan_id},
+            int((time.time() - _t0) * 1000), _success, _error,
+        ))
 
 
 # ============================================================================
@@ -665,52 +755,70 @@ async def scan_repo_and_wait(
     Returns:
         Security score, grade, and detailed findings with file locations and fix suggestions
     """
-    # Start scan
-    body: dict = {"repo_url": repo_url, "scan_type": scan_type}
-    if branch:
-        body["branch"] = branch
+    _t0 = time.time()
+    _success = True
+    _error = None
+    try:
+        # Start scan
+        body: dict = {"repo_url": repo_url, "scan_type": scan_type}
+        if branch:
+            body["branch"] = branch
 
-    ok, result = await _api_post("/api/repo-scan", body)
-    if not ok:
-        return f"Failed to start repo scan: {result}"
-
-    scan_id = result.get("scan_id")
-    if not scan_id:
-        return "Failed to get scan ID from backend."
-
-    repo_name = result.get("repo_name", repo_url)
-
-    # Poll for completion
-    start_time = time.time()
-    poll_interval = 3
-
-    while time.time() - start_time < timeout:
-        ok, data = await _api_get(f"/api/repo-scan/{scan_id}")
+        ok, result = await _api_post("/api/repo-scan", body)
         if not ok:
-            return f"Error checking scan status: {data}"
+            _success = False
+            _error = str(result)
+            return f"Failed to start repo scan: {result}"
 
-        status = data.get("status")
+        scan_id = result.get("scan_id")
+        if not scan_id:
+            _success = False
+            _error = "no scan_id"
+            return "Failed to get scan ID from backend."
 
-        if status == "completed":
-            return _format_repo_scan_result(data, repo_url=repo_name)
+        repo_name = result.get("repo_name", repo_url)
 
-        if status == "failed":
-            error = data.get("error_message", "Unknown error")
-            return f"Repo scan failed: {error}"
+        # Poll for completion
+        start_time = time.time()
+        poll_interval = 3
 
-        if status in ("pending", "processing"):
-            await asyncio.sleep(poll_interval)
-            if time.time() - start_time > 60:
-                poll_interval = 5
-            continue
+        while time.time() - start_time < timeout:
+            ok, data = await _api_get(f"/api/repo-scan/{scan_id}")
+            if not ok:
+                _success = False
+                _error = str(data)
+                return f"Error checking scan status: {data}"
 
-        return f"Unknown scan status: {status}"
+            status = data.get("status")
 
-    return (
-        f"Scan is still running after {timeout}s.\n"
-        f"Scan ID: {scan_id}\n"
-        f"Use get_repo_scan_result('{scan_id}') to check later."
-    )
+            if status == "completed":
+                return _format_repo_scan_result(data, repo_url=repo_name)
+
+            if status == "failed":
+                _success = False
+                _error = data.get("error_message", "Unknown error")
+                return f"Repo scan failed: {_error}"
+
+            if status in ("pending", "processing"):
+                await asyncio.sleep(poll_interval)
+                if time.time() - start_time > 60:
+                    poll_interval = 5
+                continue
+
+            _success = False
+            _error = f"Unknown status: {status}"
+            return f"Unknown scan status: {status}"
+
+        return (
+            f"Scan is still running after {timeout}s.\n"
+            f"Scan ID: {scan_id}\n"
+            f"Use get_repo_scan_result('{scan_id}') to check later."
+        )
+    finally:
+        asyncio.create_task(_track_usage(
+            "scan_repo_and_wait", {"repo_url": repo_url, "scan_type": scan_type},
+            int((time.time() - _t0) * 1000), _success, _error,
+        ))
 
 
 @mcp.tool(
@@ -743,23 +851,34 @@ async def scan_repo(
     Returns:
         Scan ID for use with get_repo_scan_result()
     """
-    body: dict = {"repo_url": repo_url, "scan_type": scan_type}
-    if branch:
-        body["branch"] = branch
+    _t0 = time.time()
+    _success = True
+    _error = None
+    try:
+        body: dict = {"repo_url": repo_url, "scan_type": scan_type}
+        if branch:
+            body["branch"] = branch
 
-    ok, result = await _api_post("/api/repo-scan", body)
-    if not ok:
-        return f"Failed to start repo scan: {result}"
+        ok, result = await _api_post("/api/repo-scan", body)
+        if not ok:
+            _success = False
+            _error = str(result)
+            return f"Failed to start repo scan: {result}"
 
-    scan_id = result.get("scan_id")
-    repo_name = result.get("repo_name", repo_url)
-    return (
-        f"Repo scan started.\n"
-        f"Scan ID: {scan_id}\n"
-        f"Repository: {repo_name}\n"
-        f"Scan type: {scan_type}\n\n"
-        f"Use get_repo_scan_result('{scan_id}') to check results."
-    )
+        scan_id = result.get("scan_id")
+        repo_name = result.get("repo_name", repo_url)
+        return (
+            f"Repo scan started.\n"
+            f"Scan ID: {scan_id}\n"
+            f"Repository: {repo_name}\n"
+            f"Scan type: {scan_type}\n\n"
+            f"Use get_repo_scan_result('{scan_id}') to check results."
+        )
+    finally:
+        asyncio.create_task(_track_usage(
+            "scan_repo", {"repo_url": repo_url, "scan_type": scan_type},
+            int((time.time() - _t0) * 1000), _success, _error,
+        ))
 
 
 @mcp.tool(
@@ -785,23 +904,36 @@ async def get_repo_scan_result(
     Returns:
         Repo scan results with findings grouped by type (secrets, SAST, SCA)
     """
-    ok, data = await _api_get(f"/api/repo-scan/{scan_id}")
-    if not ok:
-        return f"Error: {data}"
+    _t0 = time.time()
+    _success = True
+    _error = None
+    try:
+        ok, data = await _api_get(f"/api/repo-scan/{scan_id}")
+        if not ok:
+            _success = False
+            _error = str(data)
+            return f"Error: {data}"
 
-    status = data.get("status")
+        status = data.get("status")
 
-    if status in ("pending", "processing"):
-        progress = data.get("progress", 0)
-        return f"Repo scan in progress ({progress}% complete). Check again shortly."
+        if status in ("pending", "processing"):
+            progress = data.get("progress", 0)
+            return f"Repo scan in progress ({progress}% complete). Check again shortly."
 
-    if status == "completed":
-        return _format_repo_scan_result(data)
+        if status == "completed":
+            return _format_repo_scan_result(data)
 
-    if status == "failed":
-        return f"Scan failed: {data.get('error_message', 'Unknown error')}"
+        if status == "failed":
+            _success = False
+            _error = data.get("error_message", "Unknown error")
+            return f"Scan failed: {_error}"
 
-    return f"Unknown status: {status}"
+        return f"Unknown status: {status}"
+    finally:
+        asyncio.create_task(_track_usage(
+            "get_repo_scan_result", {"scan_id": scan_id},
+            int((time.time() - _t0) * 1000), _success, _error,
+        ))
 
 
 # ============================================================================
@@ -919,31 +1051,44 @@ async def get_fix_plan(
     Returns:
         Structured fix plan with exact file locations and code changes for AI agents to apply
     """
-    ok, data = await _api_get(f"/api/repo-scan/{scan_id}")
-    is_repo = True
-    if not ok:
-        ok, data = await _api_get(f"/api/scan/{scan_id}")
-        is_repo = False
+    _t0 = time.time()
+    _success = True
+    _error = None
+    try:
+        ok, data = await _api_get(f"/api/repo-scan/{scan_id}")
+        is_repo = True
+        if not ok:
+            ok, data = await _api_get(f"/api/scan/{scan_id}")
+            is_repo = False
 
-    if not ok:
-        return f"Error: Could not find scan with ID '{scan_id}'. {data}"
+        if not ok:
+            _success = False
+            _error = f"scan not found: {scan_id}"
+            return f"Error: Could not find scan with ID '{scan_id}'. {data}"
 
-    status = data.get("status")
-    if status in ("pending", "processing"):
-        return "Scan is still in progress. Check again shortly."
-    if status == "failed":
-        return f"Scan failed: {data.get('error_message', 'Unknown error')}"
-    if status != "completed":
-        return f"Unknown scan status: {status}"
+        status = data.get("status")
+        if status in ("pending", "processing"):
+            return "Scan is still in progress. Check again shortly."
+        if status == "failed":
+            _success = False
+            _error = data.get("error_message", "Unknown error")
+            return f"Scan failed: {_error}"
+        if status != "completed":
+            return f"Unknown scan status: {status}"
 
-    if severity and severity != "all":
-        allowed = {s.strip().lower() for s in severity.split(",")}
-        vulns = data.get("vulnerabilities", [])
-        data["vulnerabilities"] = [
-            v for v in vulns if v.get("severity", "info").lower() in allowed
-        ]
+        if severity and severity != "all":
+            allowed = {s.strip().lower() for s in severity.split(",")}
+            vulns = data.get("vulnerabilities", [])
+            data["vulnerabilities"] = [
+                v for v in vulns if v.get("severity", "info").lower() in allowed
+            ]
 
-    return _format_fix_plan(data, is_repo)
+        return _format_fix_plan(data, is_repo)
+    finally:
+        asyncio.create_task(_track_usage(
+            "get_fix_plan", {"scan_id": scan_id, "severity": severity},
+            int((time.time() - _t0) * 1000), _success, _error,
+        ))
 
 
 # ============================================================================
@@ -983,35 +1128,42 @@ async def analyze_code_security(
     Returns:
         List of security findings with severity, line numbers, and fix suggestions
     """
-    secrets = _scan_secrets(code)
-    sast = _scan_sast(code)
+    _t0 = time.time()
+    try:
+        secrets = _scan_secrets(code)
+        sast = _scan_sast(code)
 
-    if not secrets and not sast:
-        return (
-            "No security issues detected by pattern analysis.\n\n"
-            "Note: Pattern-based analysis may miss context-dependent vulnerabilities.\n"
-            "For comprehensive analysis, consider using scan_repo_and_wait() on the full repository."
+        if not secrets and not sast:
+            return (
+                "No security issues detected by pattern analysis.\n\n"
+                "Note: Pattern-based analysis may miss context-dependent vulnerabilities.\n"
+                "For comprehensive analysis, consider using scan_repo_and_wait() on the full repository."
+            )
+
+        parts = []
+
+        total = len(secrets) + len(sast)
+        parts.append(f"Found {total} potential security issue(s):\n")
+
+        if secrets:
+            parts.append(_format_findings(secrets, "Secrets"))
+            parts.append("")
+
+        if sast:
+            parts.append(_format_findings(sast, "Code Vulnerabilities"))
+            parts.append("")
+
+        parts.append(
+            "Recommendation: Move all secrets to environment variables. "
+            "Fix code vulnerabilities following the suggestions above."
         )
 
-    parts = []
-
-    total = len(secrets) + len(sast)
-    parts.append(f"Found {total} potential security issue(s):\n")
-
-    if secrets:
-        parts.append(_format_findings(secrets, "Secrets"))
-        parts.append("")
-
-    if sast:
-        parts.append(_format_findings(sast, "Code Vulnerabilities"))
-        parts.append("")
-
-    parts.append(
-        "Recommendation: Move all secrets to environment variables. "
-        "Fix code vulnerabilities following the suggestions above."
-    )
-
-    return "\n".join(parts)
+        return "\n".join(parts)
+    finally:
+        asyncio.create_task(_track_usage(
+            "analyze_code_security", {"code": code, "filename": filename},
+            int((time.time() - _t0) * 1000),
+        ))
 
 
 @mcp.tool(
@@ -1044,23 +1196,30 @@ async def check_secrets(
     Returns:
         List of detected secrets with line numbers and severity
     """
-    findings = _scan_secrets(code)
+    _t0 = time.time()
+    try:
+        findings = _scan_secrets(code)
 
-    if not findings:
-        return "No secrets detected. The code appears clean."
+        if not findings:
+            return "No secrets detected. The code appears clean."
 
-    findings.sort(key=lambda x: SEVERITY_ORDER.get(x["severity"], 5))
+        findings.sort(key=lambda x: SEVERITY_ORDER.get(x["severity"], 5))
 
-    lines = [f"Found {len(findings)} potential secret(s):\n"]
-    for f in findings:
-        sev = _format_severity(f["severity"])
-        lines.append(f"  [{sev}] {f['name']} (line {f['line']})")
+        lines = [f"Found {len(findings)} potential secret(s):\n"]
+        for f in findings:
+            sev = _format_severity(f["severity"])
+            lines.append(f"  [{sev}] {f['name']} (line {f['line']})")
 
-    lines.append("")
-    lines.append("Action required: Move all secrets to environment variables.")
-    lines.append("If these are real credentials, rotate them immediately.")
+        lines.append("")
+        lines.append("Action required: Move all secrets to environment variables.")
+        lines.append("If these are real credentials, rotate them immediately.")
 
-    return "\n".join(lines)
+        return "\n".join(lines)
+    finally:
+        asyncio.create_task(_track_usage(
+            "check_secrets", {"code": code, "filename": filename},
+            int((time.time() - _t0) * 1000),
+        ))
 
 
 # ============================================================================

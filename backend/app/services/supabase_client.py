@@ -1002,6 +1002,24 @@ class SupabaseService:
 
         return result.count or 0
 
+    # ==================== MCP USAGE ====================
+
+    async def log_mcp_usage(self, data: dict) -> dict:
+        """Insert a row into the mcp_usage table."""
+        result = await asyncio.to_thread(
+            lambda: self.client.table("mcp_usage").insert({
+                "tool_name": data["tool_name"],
+                "client_hint": data.get("client_hint"),
+                "arguments": data.get("arguments"),
+                "duration_ms": data.get("duration_ms"),
+                "success": data.get("success", True),
+                "error_message": data.get("error_message"),
+            }).execute()
+        )
+        if result.data:
+            return result.data[0]
+        raise Exception("Failed to log MCP usage")
+
     # ==================== UTILITY ====================
 
     def calculate_summary(self, vulnerabilities: list[dict]) -> VulnerabilitySummary:
