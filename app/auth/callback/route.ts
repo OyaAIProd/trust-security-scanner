@@ -18,8 +18,13 @@ export async function GET(request: Request) {
       next = decodeURIComponent(redirectCookie.value);
     }
 
-    // Validate redirect path: only allow relative paths starting with /
-    if (!next.startsWith("/") || next.startsWith("//")) {
+    // Validate redirect path: only allow safe relative paths
+    if (
+      !next.startsWith("/") ||
+      next.startsWith("//") ||
+      next.includes(":\\") ||
+      next.includes("@")
+    ) {
       next = "/";
     }
 

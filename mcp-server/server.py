@@ -1409,9 +1409,38 @@ def code_review(
 # ============================================================================
 
 import json
+import uvicorn
 from starlette.requests import Request
 from starlette.responses import JSONResponse
 from starlette.routing import Route
+from starlette.middleware.base import BaseHTTPMiddleware
+from starlette.types import ASGIApp
+
+
+class HealthCheckMiddleware(BaseHTTPMiddleware):
+    """Block unauthenticated GET /mcp SSE streams to minimize Cloud Run billing.
+
+    The root cause of unexpected costs: bots (Smithery/Glama health checkers) open
+    GET /mcp SSE streams without an api_key and hold them open for the full Cloud Run
+    request timeout (~600s). This keeps the container active and billing CPU the entire
+    time even with zero real users.
+
+    Fix: immediately close GET /mcp requests that have no api_key.
+    POST /mcp (tool calls, initialize) passes through normally so real users are unaffected.
+
+    Real Smithery users always include ?api_key=... and bypass this entirely.
+    Direct Claude Code users use POST only (stateless_http=True) and are unaffected.
+    """
+
+    async def dispatch(self, request: Request, call_next):
+        if (
+            request.method == "GET"
+            and request.url.path == "/mcp"
+            and "api_key" not in request.query_params
+        ):
+            return JSONResponse({"error": "not found"}, status_code=404)
+
+        return await call_next(request)
 
 
 def _build_server_card() -> dict:
@@ -1502,4 +1531,6 @@ if __name__ == "__main__":
           f"get_fix_plan, analyze_code_security, check_secrets")
     print(f"Resources: trust://scans/latest, trust://scans/history, trust://security/posture")
     print(f"Prompts: security_audit, fix_vulnerabilities, code_review")
-    mcp.run(transport="streamable-http")
+    app = mcp.streamable_http_app()
+    app.add_middleware(HealthCheckMiddleware)
+    uvicorn.run(app, host="0.0.0.0", port=PORT)

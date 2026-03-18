@@ -19,7 +19,7 @@ router = APIRouter(tags=["webhooks"])
 def _verify_signature(payload: bytes, signature: str, secret: str) -> bool:
     """Verify GitHub webhook X-Hub-Signature-256."""
     if not secret:
-        return True  # Skip verification if no secret configured
+        raise ValueError("Webhook secret not configured")
     expected = "sha256=" + hmac.new(
         secret.encode(), payload, hashlib.sha256
     ).hexdigest()

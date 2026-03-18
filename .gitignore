@@ -59,6 +59,9 @@ venv/
 .venv/
 ENV/
 
+# Claude Code local settings (may contain secrets)
+.claude/settings.local.json
+
 # IDE
 .idea/
 .vscode/

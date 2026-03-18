@@ -140,12 +140,11 @@ if _settings.environment == "production":
         allow_headers=["*"],
     )
 else:
-    # Development: allow localhost + all vercel.app subdomains
+    # Development: allow localhost + explicit preview domains only
     _cors_origins = _default_origins + _settings.allowed_origins
     app.add_middleware(
         CORSMiddleware,
         allow_origins=_cors_origins,
-        allow_origin_regex=r"https://.*\.vercel\.app",
         allow_credentials=True,
         allow_methods=["*"],
         allow_headers=["*"],
